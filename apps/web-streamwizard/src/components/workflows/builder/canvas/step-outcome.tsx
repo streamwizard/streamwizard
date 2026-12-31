@@ -40,9 +40,26 @@ const BUBBLE: Record<string, { title: string; className: string } | undefined> =
   rescheduled: { title: "Trying again soon", className: "border-amber-500/50 bg-amber-950 text-amber-100" },
 };
 
-/** Whether a card shows a note beside it; the canvas lifts those cards over their neighbours. */
-export function showsOutcomeBubble(entry: CardOutcomeEntry | undefined): boolean {
-  return !!entry && (BUBBLE[entry.outcome] !== undefined || (entry.outcome === "ok" && !!entry.message));
+function showsOutcomeBubble(entry: CardOutcomeEntry): boolean {
+  return BUBBLE[entry.outcome] !== undefined || (entry.outcome === "ok" && !!entry.message);
+}
+
+/** Whether a card can have a note beside it; the canvas lifts those cards over their neighbours. */
+export function hasNoteBeside(entry: CardOutcomeEntry | undefined): boolean {
+  return !!entry && (entry.outcome === "waiting" || showsOutcomeBubble(entry));
+}
+
+/** Where a note sits: right of the card, and past its remove button. */
+const noteClass = (besideRemove: boolean) =>
+  cn("animate-in fade-in absolute top-1/2 left-full z-10 w-56 -translate-y-1/2 rounded-lg border px-3 py-2 text-left shadow-lg", besideRemove ? "ml-14" : "ml-3");
+
+/** Says something about a step for as long as it waits. */
+export function WaitingNote({ text, besideRemove }: { text: string; besideRemove: boolean }) {
+  return (
+    <p className={cn(noteClass(besideRemove), "bg-popover text-popover-foreground text-sm")} data-record="true">
+      {text}
+    </p>
+  );
 }
 
 type StepOutcomeBubbleProps = { entry: CardOutcomeEntry; besideRemove: boolean; onOpen(): void };
@@ -59,7 +76,8 @@ const NOTE_AFTER_HOVER_MS = 3_000;
 
 /** Hides the note after a while, but never while the pointer is on it. A new outcome shows it again. */
 function useAutoHide(shownAt: number) {
-  const [visible, setVisible] = useState(true);
+  // The outcome whose note is hidden, so a new one shows from its first paint.
+  const [hiddenFor, setHiddenFor] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stop = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -68,16 +86,15 @@ function useAutoHide(shownAt: number) {
   const start = useCallback(
     (ms: number) => {
       stop();
-      timer.current = setTimeout(() => setVisible(false), ms);
+      timer.current = setTimeout(() => setHiddenFor(shownAt), ms);
     },
-    [stop],
+    [stop, shownAt],
   );
   useEffect(() => {
-    setVisible(true);
     start(NOTE_SHOW_MS);
     return stop;
-  }, [shownAt, start, stop]);
-  return { visible, onMouseEnter: stop, onMouseLeave: () => start(NOTE_AFTER_HOVER_MS) };
+  }, [start, stop]);
+  return { visible: hiddenFor !== shownAt, onMouseEnter: stop, onMouseLeave: () => start(NOTE_AFTER_HOVER_MS) };
 }
 
 export function StepOutcomeBubble({ entry, besideRemove, onOpen }: StepOutcomeBubbleProps) {
@@ -91,8 +108,8 @@ export function StepOutcomeBubble({ entry, besideRemove, onOpen }: StepOutcomeBu
       type="button"
       // nodrag/nopan: a click here opens the details instead of moving the canvas.
       className={cn(
-        "nodrag nopan animate-in fade-in absolute top-1/2 left-full z-10 w-56 -translate-y-1/2 cursor-pointer rounded-lg border px-3 py-2 text-left text-xs shadow-lg transition-colors hover:brightness-125",
-        besideRemove ? "ml-14" : "ml-3",
+        noteClass(besideRemove),
+        "nodrag nopan cursor-pointer text-xs transition-colors hover:brightness-125",
         tone?.className ?? "bg-popover text-popover-foreground",
       )}
       onMouseEnter={onMouseEnter}

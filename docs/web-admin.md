@@ -74,7 +74,7 @@ The sidebar has six groups and 30 items (`src/lib/nav/nav-config.ts`). Sub-pages
 | Discord | Server settings | `/discord` | Overview, Welcome, Activity tracking, Go-live, Voice channels, Permissions |
 | Discord | Streamer servers | `/discord/servers` | |
 | Monitoring | Alerts | `/alerts` | Active, History, Rules, Notifications |
-| Monitoring | API | `/http` | |
+| Monitoring | API | `/http` | "Errors" counts the 4xx and 5xx answers, without the ones a route marks as normal (`markExpectedAnswer`), such as OBS that isn't running for the auto switcher |
 | Monitoring | Twitch API | `/twitch` | |
 | Monitoring | EventSub | `/eventsub` | |
 | Monitoring | WebSocket | `/ws` | Metrics, Live feed, Rooms, Topology |
@@ -213,7 +213,7 @@ An id that a save filled in isn't an edit. It gives no *Unpublished changes*, no
 | `REST_API_INTERNAL_SECRET`, `DISCORD_BOT_INTERNAL_SECRET` | no | Older bearer secrets for `/backups` and the bot. While one is set it is sent instead of a service token |
 | `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, `TWITCH_CONDUIT_ID` | no | The Helix panels on `/eventsub`. Without all three they show as not configured |
 | `TWITCH_WEBHOOK_SECRET` | no | EventSub resync on a user's page creates the webhook subscriptions with it. Without it they are only reported |
-| `PVE_HOSTS` | no | The Proxmox hosts, the same value as rest-api's. `/vms` reads IP addresses, agent state and disk use from them |
+| `PVE_HOSTS` | no | The Proxmox hosts, the same value as rest-api's. `/vms` reads IP addresses, agent state and disk use from them. The fields are in `packages/proxmox/README.md` |
 | `POSTHOG_KEY`, `POSTHOG_HOST` | no | Deleting an account takes its email off the PostHog person. Without the key the admin is told that didn't happen |
 | `DISCORD_CLIENT_ID` | no | The bot's own id, for when the token doesn't say it |
 | `LOKI_URL` | no | Grafana Loki with the services' logs, for the Server logs tab of a Live diagnostics bundle. Without it the tab says it isn't set up |

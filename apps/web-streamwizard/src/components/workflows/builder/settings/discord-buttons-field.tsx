@@ -62,7 +62,7 @@ export function DiscordButtonsField({ id, value, max, onChange }: DiscordButtons
               placeholder="count-me-in"
               onChange={(e) => set(index, { name: e.target.value })}
             />
-            <p className="text-muted-foreground text-xs">People don't see this. Use the same name where a workflow listens for the button.</p>
+            <p className="text-muted-foreground text-xs">People don&apos;t see this. Use the same name where a workflow listens for the button.</p>
           </div>
           <div className="space-y-1">
             <Label htmlFor={`${id}-${button.id}-style`} className="text-xs">

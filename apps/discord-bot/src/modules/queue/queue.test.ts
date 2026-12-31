@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { PermissionFlagsBits } from "discord.js";
 import { type CommandInput, CommandSchema, commandToRow } from "@repo/commands/schema";
 import * as bot from "@/test/fake-bot";
 import { functions, outage, rowsOf, type Row } from "@/test/fake-database";
-import { messageAnswers, posted, refusal, resetMessages, textsIn } from "@/test/fake-messages";
+import { messageAnswers, posted, refusal, resetMessages, takeFromBot, textsIn } from "@/test/fake-messages";
 import { accountOf, addServer, limitCommands, save } from "@/modules/workflows/test-support";
 
 // The real bot, with Discord, Twitch and the database in memory. What the
@@ -174,6 +175,14 @@ describe("the card", () => {
     await drawOldCards(client, (error) => errors.push(error));
   };
 
+  test("isn't posted in a channel the bot can't see, and doesn't name it", async () => {
+    queue();
+    bot.gateway("GUILD_ROLE_UPDATE", { guild_id: server, role: bot.rolePayload(server, 0n) });
+    takeFromBot(server, PermissionFlagsBits.ViewChannel);
+    await expect(placeQueueCard(guild(), general())).rejects.toThrow("The bot can't see that channel. Give it View Channel there.");
+    expect(posted).toEqual([]);
+  });
+
   test("is posted once, drawn again in place, and taken away", async () => {
     queue();
     const place = await placeQueueCard(guild(), general());
@@ -243,6 +252,32 @@ describe("somebody's turn", () => {
     await run();
     expect(posted.filter(({ channelId }) => channelId === general)).toMatchObject([{ body: { content: `<@${bot.OTHER_ID}> It's your turn. Get ready!`, allowed_mentions: { users: [bot.OTHER_ID] } } }]);
     expect(textsIn(bot.MEMBER_ID)).toHaveLength(1);
+  });
+
+  test.each([
+    ["Discord has a fault there", () => bot.gateway("GUILD_DELETE", { id: server, unavailable: true })],
+    [
+      "the bot only just started and knows nothing but its id",
+      () => {
+        client.guilds.cache.delete(server);
+        bot.gateway("READY", { user: { id: bot.BOT_ID, username: "bot", discriminator: "0" }, guilds: [{ id: server, unavailable: true }], application: { id: bot.BOT_ID, flags: 0 } });
+      },
+    ],
+  ])("is told while the server is away: %s", async (_why, goAway) => {
+    turn(bot.MEMBER_ID);
+    privately(bot.MEMBER_ID);
+    goAway();
+    expect(client.guilds.cache.get(server)?.available).toBe(false);
+    await run();
+    expect(posted.map(({ channelId, body }) => [channelId, body.content])).toEqual([[bot.MEMBER_ID, `It's your turn to play in **Server ${server.slice(-1)}**. Get ready!`]]);
+  });
+
+  test("isn't told in a server that has ended", async () => {
+    const ended = addServer({ has_plan: false });
+    functions.claim_discord_queue_turns = () => [{ user_id: accountOf(ended), guild_id: ended, discord_user_id: bot.MEMBER_ID }];
+    privately(bot.MEMBER_ID);
+    await run();
+    expect(posted).toEqual([]);
   });
 
   test("without a card there is nowhere else to say it", async () => {

@@ -222,6 +222,14 @@ describe("a workflow for a Discord server", () => {
     // An invite is made to be shared.
     expect(makeShared(oneStep("twitch.send_chat", { message: "https://discord.gg/abc", sendAs: "bot" })).leftOut).toEqual([]);
   });
+
+  test("a long text is cleaned in one pass", () => {
+    const text = "a".repeat(150_000);
+    const start = performance.now();
+    const shared = makeShared(oneStep("twitch.send_chat", { message: text, sendAs: "bot" }));
+    expect(performance.now() - start).toBeLessThan(500);
+    expect(configOf(shared.definition)?.message === text).toBe(true);
+  });
 });
 
 describe("copyShared", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Update } from "../catalog/state";
-import { changedTo, nextValue, testChanges, type ValueSettings, viewerIdOf } from "./value-update";
+import { amountOf, changedTo, nextValue, outputValue, testChanges, type ValueSettings, viewerIdOf } from "./value-update";
 
 const scope = { event: { from: { id: "42", name: "true" }, gift: true, bits: 5 } };
 const any: ValueSettings = { type: null, allowNegative: true };
@@ -29,6 +29,26 @@ describe("changedTo", () => {
   });
 });
 
+describe("amountOf", () => {
+  const amount = (action: "add" | "take", value: string, typed = "") => amountOf({ action, value }, { event: { firstWord: typed, bits: 5 } });
+
+  test("counts up for Increase and down for Decrease, also with a variable", () => {
+    expect([amount("add", "{{ event.firstWord }}", "12"), amount("take", "{{ event.firstWord }}", "12"), amount("take", "{{ event.bits }}")]).toEqual([12, -12, -5]);
+    expect(amount("take", "{{ event.firstWord }}", "0")).toBe(0);
+  });
+
+  test("a variable below 0 is refused, for Increase and for Decrease", () => {
+    for (const typed of ["-5", "-0.5", " -1e6 "]) {
+      expect(() => amount("take", "{{ event.firstWord }}", typed)).toThrow("needs a number of 0 or more");
+      expect(() => amount("add", "{{ event.firstWord }}", typed)).toThrow("needs a number of 0 or more");
+    }
+  });
+
+  test("a number below 0 that the streamer filled in keeps working", () => {
+    expect([amount("add", "-5"), amount("take", "-5")]).toEqual([-5, 5]);
+  });
+});
+
 describe("nextValue", () => {
   const next = (action: Update["action"], value: string, current: unknown, settings = any) => nextValue({ action, value }, scope, current, settings);
 
@@ -45,6 +65,13 @@ describe("nextValue", () => {
     expect([null, false, true].map((current) => next("flip", "", current))).toEqual([true, true, false]);
     expect(() => next("flip", "", 3)).toThrow("isn't a Yes or No");
   });
+});
+
+test("a value too long for an output is cut without half an emoji", () => {
+  const start = "x".repeat(999);
+  expect(outputValue(`${start}\u{1F389}`)).toBe(start);
+  // A list a widget keeps goes as JSON text: ["xxx...
+  expect(outputValue([`${start.slice(2)}\u{1F389}`])).toBe(`["${start.slice(2)}`);
 });
 
 test("whose value: the field, or the event's viewer", () => {

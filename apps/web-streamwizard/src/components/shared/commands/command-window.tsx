@@ -21,6 +21,8 @@ import { WorkflowChoice } from "./workflow-choice";
 type CommandWindowProps = Pick<CommandsPageData, "bot" | "discord" | "values" | "granted" | "startable"> & {
   /** Null makes a new one. */
   id: string | null;
+  /** When it was last saved, for a window that saves by itself. */
+  updatedAt?: string | null;
   draft: CommandDraft;
   /** In the editor of the workflow it starts: takes what was changed, and the editor saves it. Without it, the window saves by itself. */
   onDone?(draft: CommandDraft): void;
@@ -30,7 +32,7 @@ type CommandWindowProps = Pick<CommandsPageData, "bot" | "discord" | "values" | 
 };
 
 /** Makes or changes one command. */
-export function CommandWindow({ id: commandId, draft: start, bot, discord, values, granted, startable, onDone, openAt, onClose }: CommandWindowProps) {
+export function CommandWindow({ id: commandId, updatedAt, draft: start, bot, discord, values, granted, startable, onDone, openAt, onClose }: CommandWindowProps) {
   const id = useId();
   const router = useRouter();
   const [draft, setDraft] = useState(start);
@@ -64,7 +66,7 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
       return;
     }
     startTransition(async () => {
-      const { error, madeWorkflowId } = await saveCommand({ id: commandId, command, timeZone: browserTimeZone() });
+      const { error, madeWorkflowId } = await saveCommand({ id: commandId, command, timeZone: browserTimeZone(), expectedUpdatedAt: updatedAt });
       if (error) {
         setErrors({ form: error });
         return;

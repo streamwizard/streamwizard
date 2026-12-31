@@ -107,7 +107,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   useLeavingLinkGuard(isUnsaved, requestLeave);
   useBackGuard(isUnsaved, requestLeave);
 
-  const validation = useMemo(() => validateDefinition(current, limits), [current, limits]);
+  const validation = useMemo(() => validateDefinition(current, { ...limits, refuseUnreadValues: true }), [current, limits]);
   const missingScopeNodes = useMemo(() => new Set(nodesMissingScopes(current, grantedScopes)), [current, grantedScopes]);
   // Every permission the steps still need, for one trip to Twitch.
   const reconnect = useMemo(
@@ -310,7 +310,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
                   <AlertTitle data-record="true">{reconnect.length === 1 ? "Some steps need one more Twitch permission" : "Some steps need more Twitch permissions"}</AlertTitle>
                   <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
                     <span data-record="true">
-                      The workflow can't be switched on until you reconnect Twitch.{reconnect.length > 1 && " One time covers them all."}
+                      The workflow can&apos;t be switched on until you reconnect Twitch.{reconnect.length > 1 && " One time covers them all."}
                     </span>
                     <TwitchConnectButton feature={reconnect} next={`/dashboard/workflows/${workflowId}`} label="Reconnect Twitch" />
                   </AlertDescription>

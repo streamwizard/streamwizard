@@ -38,7 +38,7 @@ const WELCOMES = [
 export const discordRandomWelcome: WorkflowTemplate = {
   slug: "discord-random-welcome",
   name: "Welcomes that aren't always the same",
-  description: "Greet new Discord members with one of three texts, picked at random. Pick your welcome channel in each of the three.",
+  description: "Greet new Discord members in the channel you pick, with one of three texts at random.",
   icon: "shuffle",
   needsOverlayPlayer: false,
   needsDiscordChannel: true,
@@ -93,7 +93,7 @@ export const discordLinkedHello: WorkflowTemplate = {
 export const discordSoundButton: WorkflowTemplate = {
   slug: "discord-sound-button",
   name: "Sound button in Discord",
-  description: 'Members press a button in Discord and your stream hears a sound. Once every 30 seconds. Name the button "sound" in your Discord message.',
+  description: 'Members press a button in Discord and your stream hears a sound. Once every 30 seconds. Add a button that starts the workflow "sound" to your Discord message.',
   icon: "volume-2",
   needsOverlayPlayer: true,
   needsMedia: true,
@@ -120,7 +120,8 @@ export const discordHelpNewcomers: WorkflowTemplate = {
       { id: "trigger", type: "discord.member_joined", config: {} },
       { id: "wait", type: "flow.wait", config: { seconds: 24 * HOUR } },
       { id: "member", type: "discord.lookup_member", config: { personFrom: "discord", memberId: "{{ event.member.id }}" } },
-      { id: "no_role", type: "flow.condition", config: { when: { field: "steps.member.roles", op: "not_exists" } } },
+      // Somebody who left has no roles either, and no name.
+      { id: "no_role", type: "flow.condition", config: { when: { all: [{ field: "steps.member.name", op: "exists" }, { field: "steps.member.roles", op: "not_exists" }] } } },
       {
         id: "help",
         type: "discord.send_message",

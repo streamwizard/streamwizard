@@ -231,6 +231,18 @@ describe("a command that starts a workflow", () => {
     expect(bot.sent.slice(1)).toMatchObject([{ method: "PATCH", body: { content: TRY_LATER } }]);
   });
 
+  test("when the engine couldn't take it, the next try doesn't wait for the cooldown", async () => {
+    starts({ cooldown: { globalSeconds: 60, userSeconds: 60 } });
+    await saved();
+    redis.is = "away";
+    await use("hype");
+    redis.is = "fine";
+    await use("hype");
+    expect(queued).toHaveLength(1);
+    await use("hype");
+    expect(queued).toHaveLength(1);
+  });
+
   test("one that answers by itself: everybody sees that, and the engine knows where to", async () => {
     starts({}, { answers: true });
     await saved();

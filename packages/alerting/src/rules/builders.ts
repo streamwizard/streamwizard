@@ -2,7 +2,6 @@ import {
   queryLatestObsNodeFields,
   queryLatestHostSystemFields,
   queryHostSystemFieldSums,
-  queryIngestStreamActivity,
   queryHttpErrorRateByService,
   queryHttpP95ByService,
   queryLastWriteByTag,

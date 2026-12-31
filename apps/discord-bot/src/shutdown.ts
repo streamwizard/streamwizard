@@ -9,6 +9,7 @@ import { stopMessageSchedules } from "@/modules/message-schedules/jobs";
 import { stopLeaverChecks } from "@/modules/privacy/leavers";
 import { stopQueueRounds } from "@/modules/queue/jobs";
 import { stopServerChecks } from "@/modules/servers/lifecycle/server-checks";
+import { finishMemberPosts } from "@/modules/welcome/member-post";
 
 /** Docker ends the bot 10 seconds after it asks it to stop, and events and errors still have to be sent after this. */
 const STOP_MS = 3_000;
@@ -19,13 +20,13 @@ const STOP_MS = 3_000;
  * what only our own server has, and get a few seconds: what they leave is
  * picked up after the next start. `requests` resolves when the dashboards have
  * their answers. They get the same seconds: a message that was just posted
- * still has to be saved, or the next try posts it twice.
+ * still has to be saved, or the next try posts it twice. So do the join, leave
+ * and boost messages that wait for their turn.
  */
 export async function stopJobs(requests: Promise<void>): Promise<void> {
-  const everyServer = Promise.allSettled([requests, stopServerChecks(), stopTicketSweeper(), stopMessageSchedules(), stopQueueRounds(), stopInvites(), stopAnalytics(), stopHistory(), stopLeaverChecks()]);
-  await stopLogWorker();
-  await stopAnnouncementScheduler();
-  // Closes open voice sessions, so nobody loses the time they spent there.
-  await shutdownTracker();
+  const everyServer = Promise.allSettled([requests, stopServerChecks(), stopTicketSweeper(), stopMessageSchedules(), stopQueueRounds(), stopInvites(), stopAnalytics(), stopHistory(), stopLeaverChecks(), finishMemberPosts()]);
+  // Closes open voice sessions, so nobody loses the time they spent there. Next
+  // to the others: a post that Discord doesn't answer can take a while.
+  await Promise.all([shutdownTracker(), stopLogWorker(), stopAnnouncementScheduler()]);
   await Promise.race([everyServer, Bun.sleep(STOP_MS)]);
 }

@@ -3,7 +3,7 @@
 import { supabase } from "@repo/supabase/next/client";
 import { subscribeToWsRoomWith } from "@repo/ui/overlay";
 import { WORKFLOW_MESSAGE_TYPES, type WorkflowRunMessage, WorkflowRunMessageSchema } from "@repo/workflows/messages";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useEffectEvent, useMemo } from "react";
 import { env } from "@/lib/env";
 import { useSession } from "@/providers/session-provider";
 
@@ -16,8 +16,8 @@ const CHANNELS = [WORKFLOW_MESSAGE_TYPES.run];
  */
 export function useWorkflowRunFeed(workflowId: string, onMessage: (message: WorkflowRunMessage) => void): void {
   const user = useSession();
-  const handler = useRef(onMessage);
-  handler.current = onMessage;
+  // An effect event, so a new callback doesn't join the room again.
+  const tell = useEffectEvent(onMessage);
 
   const room = useMemo(
     () => ({
@@ -38,7 +38,7 @@ export function useWorkflowRunFeed(workflowId: string, onMessage: (message: Work
       const { type, payload } = (frame ?? {}) as { type?: unknown; payload?: unknown };
       if (type !== WORKFLOW_MESSAGE_TYPES.run) return;
       const parsed = WorkflowRunMessageSchema.safeParse(payload);
-      if (parsed.success && parsed.data.workflowId === workflowId) handler.current(parsed.data);
+      if (parsed.success && parsed.data.workflowId === workflowId) tell(parsed.data);
     });
   }, [room, workflowId]);
 }

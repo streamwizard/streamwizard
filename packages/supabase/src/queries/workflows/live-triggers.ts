@@ -12,6 +12,8 @@ export type LiveWorkflowTrigger = {
   config: Json;
   /** When the workflow was made. */
   createdAt: string;
+  /** When it was last switched on or changed. */
+  changedAt: string;
 };
 
 /**
@@ -26,7 +28,7 @@ export async function listLiveTriggers(client: DBClient, eventTypes: readonly st
   const rows = await fetchAllPages(async () => {
     const { data, error } = await client
       .from("workflow_triggers")
-      .select("workflow_id, user_id, trigger_type, config, workflows!inner(enabled, created_at)")
+      .select("workflow_id, user_id, trigger_type, config, workflows!inner(enabled, created_at, updated_at)")
       .in("event_type", [...eventTypes])
       .eq("workflows.enabled", true)
       .gt("workflow_id", lastId)
@@ -42,6 +44,7 @@ export async function listLiveTriggers(client: DBClient, eventTypes: readonly st
     triggerType: row.trigger_type,
     config: row.config,
     createdAt: row.workflows.created_at,
+    changedAt: row.workflows.updated_at,
   }));
 }
 

@@ -1,10 +1,11 @@
 import { toast } from "sonner";
-import { updateWidget } from "@/actions/widgets/widget-library";
+import { publishWidgetToLibrary, updateWidget } from "@/actions/widgets/widget-library";
 import { cacheSavedWidget } from "@/lib/overlays/widget-cache";
 import { guardRequest } from "@/lib/actions/guard-request";
 import type { Widget } from "@/types/widgets";
 
 type WidgetUpdates = Omit<Parameters<typeof updateWidget>[1], "version">;
+type WidgetListing = Omit<Parameters<typeof publishWidgetToLibrary>[1], "version">;
 
 /** Longer than the default: the message says what to do next. */
 const ERROR_TOAST_MS = 10_000;
@@ -61,4 +62,20 @@ export function saveWidgetDraft(
   });
   stored.underWay = save.catch(() => {});
   return save;
+}
+
+/**
+ * Submits the widget for review. What is submitted is a copy of the stored
+ * widget, so pass `save` while the draft has unsaved changes: when it answers
+ * false, nothing is submitted. False here means not submitted; a toast said why.
+ */
+export async function submitWidgetDraft(
+  stored: StoredWidget,
+  listing: WidgetListing,
+  save: (() => Promise<boolean>) | null,
+): Promise<boolean> {
+  if (save && !(await save())) return false;
+  const { error } = await publishWidgetToLibrary(stored.widget.id, { ...listing, version: stored.version });
+  if (error) toast.error(error, { duration: ERROR_TOAST_MS });
+  return !error;
 }

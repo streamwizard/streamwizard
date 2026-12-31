@@ -127,6 +127,19 @@ answers admin.streamwizard.org page
 run pass "a page of something in front of the app is not its answer" "::warning::admin never answered"
 
 everything_new
+for host in streamwizard.org overlay.streamwizard.org admin.streamwizard.org; do answers "$host" down; done
+run fail "no app can be reached from here" "::error::Not one app could be checked" "::warning::site never answered"
+
+everything_new
+for host in streamwizard.org overlay.streamwizard.org admin.streamwizard.org; do answers "$host" unknown; done
+run fail "no app knows its commit" "::error::Not one app could be checked" "::warning::site doesn't know"
+
+everything_new
+answers streamwizard.org down
+answers overlay.streamwizard.org down
+run pass "one app that could be checked is enough" "::warning::site never answered" "admin runs 11111111" '!::error::'
+
+everything_new
 answers api.invalid "$old"
 secret=$'rest-api https://api.invalid/health\n'
 PRODUCTION_HEALTH_URLS=$secret run fail "an app from the secret" "::error::rest-api is behind" '!given: rest-api'
@@ -157,6 +170,18 @@ SHA=$overlay_only run fail "an app with a change needs the new version" "::error
 
 answers streamwizard.org "$before"
 SHA=$overlay_only run fail "a change in a package the app uses is a change" "::error::site is behind"
+
+# Going back: the pushed commit undoes the last change, so App Images takes the
+# image from before, and that names an older commit.
+git rm -q packages/schemas/a.ts && git -c user.name=t -c user.email=t@example.com commit -q -m "undone"
+undone="$(git rev-parse HEAD)"
+everything_new
+answers overlay.streamwizard.org "$undone"
+answers admin.streamwizard.org "$undone"
+answers streamwizard.org "$before"
+SHA=$undone run pass "after going back, the image from before is fine" "site runs ${before:0:8}. Nothing of it changed since"
+answers streamwizard.org "$shared"
+SHA=$undone run fail "after going back, the version that was undone isn't" "::error::site is behind"
 cd "$tmp"
 
 export BRANCH=staging

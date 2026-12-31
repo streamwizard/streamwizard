@@ -13,6 +13,7 @@ import {
   Rows3,
 } from "lucide-react";
 import { useDemoFire } from "@/hooks/overlays/use-demo-fire";
+import { useKeyedState } from "@/hooks/use-keyed-state";
 import {
   Button,
   cn,
@@ -183,11 +184,8 @@ export function ChatWidgetSettings({ item, updateItem }: OverlayInspectorAppendP
 
   // Edited as free text and only normalised on blur, so typing a login isn't
   // fought character by character.
-  const [hiddenDraft, setHiddenDraft] = useState(() => formatHiddenUsers(cfg.hiddenUsers));
   const hiddenKey = cfg.hiddenUsers.join(",");
-  useEffect(() => {
-    setHiddenDraft(formatHiddenUsers(hiddenKey ? hiddenKey.split(",") : []));
-  }, [item.id, hiddenKey]);
+  const [hiddenDraft, setHiddenDraft] = useKeyedState(`${item.id} ${hiddenKey}`, () => formatHiddenUsers(cfg.hiddenUsers));
 
   // Switching fade off stores 0, so remember the last real value to switch
   // back on to.

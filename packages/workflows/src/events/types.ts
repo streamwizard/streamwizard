@@ -96,6 +96,7 @@ export const ChatMessageEventSchema = envelope(
   z.object({
     user: UserRefSchema,
     messageId: z.string(),
+    /** What the person typed: without the "@Name " Twitch puts in front of a reply. */
     text: z.string(),
     /** The "!command" the message starts with, or "" (splitChatCommand). Stored events from before have none. */
     command: z.string().default(""),

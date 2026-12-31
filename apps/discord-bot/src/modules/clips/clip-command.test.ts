@@ -62,7 +62,15 @@ describe("while somebody types", () => {
 
   test("a long title fits", async () => {
     clip("Long", "long ".repeat(40));
-    expect((await type("long"))![0]!.name.length).toBeLessThanOrEqual(100);
+    clip("Signs", "Road to Diamond | !discord | ranked_all_night | *drops* on ".repeat(3));
+    const names = [...(await type("long"))!, ...(await type("diamond"))!].map(({ name }) => name.length);
+    expect(names).toHaveLength(2);
+    expect(Math.max(...names)).toBeLessThanOrEqual(100);
+  });
+
+  test("a title shows as it is, on one line", async () => {
+    clip("Signs", "a *bold*  title |\n[clutch]");
+    expect(await type("bold")).toEqual([{ name: "a *bold* title | [clutch]", value: "Signs" }]);
   });
 });
 
@@ -109,6 +117,18 @@ describe("/clip", () => {
     expect((await use("dance"))[0]).toMatchObject({ flags: 64 });
     outage.of = null;
     expect((await use("dance"))[0]!.content).toContain("Dance");
+  });
+
+  // Discord's codes for an answer that came after three seconds, and for one that the other copy of the bot was first with.
+  test.each([
+    ["an answer that came too late is no reason to wait", 10062, "clips.twitch.tv/Dance"],
+    ["a clip that the other copy of the bot posted counts", 40060, "One clip at a time."],
+  ])("%s", async (_what, code, next) => {
+    bot.discordAnswers.with = (_method, path) => (path.startsWith("/interactions/") ? Response.json({ code, message: "" }, { status: 400 }) : null);
+    await use("dance");
+    expect(bot.reported).toEqual([]);
+    bot.discordAnswers.with = null;
+    expect((await use("dance"))[0]!.content).toContain(next);
   });
 });
 

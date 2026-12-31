@@ -2,7 +2,7 @@ import type { GuildBan, GuildMember, PartialGuildMember } from "discord.js";
 import { TtlCache } from "@repo/ttl-cache";
 import { readServerAccess } from "@/modules/servers/access";
 import { postAboutMember } from "./greeting";
-import { findPostSetup, leavePost, postInTurn, setPostProblem, type LeaveSettings } from "./member-post";
+import { beforeStop, findPostSetup, leavePost, postInTurn, setPostProblem, type LeaveSettings } from "./member-post";
 
 // Somebody left a streamer's server. A ban arrives as a leave too, with an
 // event of its own right before or after it. The server doesn't say goodbye to
@@ -17,7 +17,7 @@ const keyOf = (guildId: string, userId: string) => `${guildId}:${userId}`;
 export const noteBan = ({ guild, user }: Pick<GuildBan, "guild" | "user">): void => banned.set(keyOf(guild.id, user.id), true);
 
 /** Posts the leave message. Never throws. */
-export async function memberLeft(member: GuildMember | PartialGuildMember, settings: LeaveSettings): Promise<void> {
+export async function memberLeft(member: GuildMember | PartialGuildMember, settings: LeaveSettings, leftAt = Date.now()): Promise<void> {
   // Who still had to accept the rules wasn't welcomed either.
   if (!settings.leave_enabled || member.user.bot || member.pending) return;
   const { guild } = member;
@@ -29,12 +29,15 @@ export async function memberLeft(member: GuildMember | PartialGuildMember, setti
     if (banned.get(keyOf(guild.id, member.id))) return;
     const setup = await findPostSetup(guild, post);
     if ("problem" in setup) return setPostProblem(guild.id, post.feature, setup.problem, setup.missing);
-    await setPostProblem(guild.id, post.feature, await postAboutMember(setup.channel, member, setup.message, post));
+    await setPostProblem(guild.id, post.feature, await postAboutMember(setup.channel, member, setup.message, { ...post, leftAt }));
   });
 }
 
 /** What the event calls. Never throws. */
-export async function sayGoodbye(member: GuildMember | PartialGuildMember): Promise<void> {
-  const access = await readServerAccess(member.guild.id);
-  if (access?.kind === "active") await memberLeft(member, access.server.settings);
+export function sayGoodbye(member: GuildMember | PartialGuildMember): Promise<void> {
+  const leftAt = Date.now();
+  return beforeStop(async () => {
+    const access = await readServerAccess(member.guild.id);
+    if (access?.kind === "active") await memberLeft(member, access.server.settings, leftAt);
+  });
 }

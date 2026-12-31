@@ -126,7 +126,7 @@ export async function useQueue(interaction: QueueInteraction, { server, command 
  */
 function commandOf(server: CommandServer, id: "join" | "leave"): Command {
   const own = server.commands.find(({ builtin, onDiscord }) => builtin === id && onDiscord);
-  return { ...(own ?? { ...defaultCommand(id), id: `queue-card-${id}`, workflow: null }), cooldown: defaultCommand(id).cooldown };
+  return { ...(own ?? { ...defaultCommand(id), id: `queue-card-${id}`, updatedAt: null, workflow: null }), cooldown: defaultCommand(id).cooldown };
 }
 
 /** Somebody pressed a button of the card, or sent the form with their name. */

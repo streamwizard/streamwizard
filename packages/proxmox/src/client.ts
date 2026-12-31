@@ -2,9 +2,11 @@
  * Minimal read-only client for the PBS and PVE JSON APIs. Only GET exists on
  * purpose: the monitoring tokens can't write anyway, and neither can this.
  *
- * TLS is plain verification. PBS and the PVE hosts serve `tailscale cert`
- * certificates, so there is nothing to pin or disable here.
+ * TLS: with a `fingerprint` only the server with exactly that certificate gets
+ * the token (pinned-fetch.ts). Without one the normal certificate checks apply.
  */
+
+import { createPinnedFetch, type ProxmoxFetch } from "./pinned-fetch";
 
 export class ProxmoxApiError extends Error {
   constructor(
@@ -31,7 +33,10 @@ export interface ProxmoxClientOptions {
   authorization: string;
   /** Label used in error messages ("pbs", "pve1"). */
   label: string;
+  /** SHA-256 fingerprint of the server's own certificate, for one no public issuer signed. */
+  fingerprint?: string;
   timeoutMs?: number;
+  /** For tests. Not used together with `fingerprint`. */
   fetchImpl?: typeof fetch;
 }
 
@@ -42,7 +47,7 @@ export const pveAuthorization = (tokenId: string, secret: string) => `PVEAPIToke
 
 export function createProxmoxClient(opts: ProxmoxClientOptions): ProxmoxClient {
   const base = opts.baseUrl.replace(/\/+$/, "");
-  const doFetch = opts.fetchImpl ?? fetch;
+  const doFetch: ProxmoxFetch = opts.fingerprint === undefined ? (opts.fetchImpl ?? fetch) : createPinnedFetch(opts.fingerprint);
   const timeoutMs = opts.timeoutMs ?? 10_000;
 
   async function request(path: string, params: Params, accept: string, requestTimeoutMs: number): Promise<Response> {

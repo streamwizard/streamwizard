@@ -2,8 +2,9 @@ import { LegalNotice } from "@/components/legal/legal-notice";
 import { LegalTabs } from "@/components/legal/legal-tabs";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
+import { DiscordWorkflowsItem, GenZDiscordWorkflowsItem } from "./privacy-policy-discord-workflows";
 
-const LAST_UPDATED = "29 December 2026";
+const LAST_UPDATED = "31 December 2026";
 const CONTACT_EMAIL = LEGAL_CONTACT_EMAIL;
 
 function NormalContent() {
@@ -282,14 +283,7 @@ function NormalContent() {
             the streamer&apos;s team stops you from renaming channels, we save
             your Discord ID and name, who did it and the reason.
           </li>
-          <li>
-            <span className="font-medium text-foreground">Workflows.</span>{" "}
-            If the streamer made a workflow for it, we save it when you use a
-            command, press a button, join the server, get or lose a role, or
-            connect your Twitch account. That includes your Discord name and ID,
-            and what you typed with a command. See &quot;Workflow Run
-            History&quot; above.
-          </li>
+          <DiscordWorkflowsItem />
         </ul>
         <p className="text-muted-foreground leading-relaxed mb-4">
           If the streamer wants to see how busy their server is, we count
@@ -421,7 +415,7 @@ function NormalContent() {
           you answered on the cookie banner. It holds your account ID, your
           email address, your Twitch display name (so an email can greet you
           by name), when you first finished each of those setup steps (so a
-          setup email only mentions what you haven't done yet) and your
+          setup email only mentions what you haven&apos;t done yet) and your
           answer on marketing email (see Emails We Send below), and unless
           you accepted analytics nothing else about you, so we
           can see where new streamers get stuck in setup and reach the
@@ -1461,13 +1455,7 @@ function GenZContent() {
             u from renaming channels, we save ur Discord ID and name, who did it
             and why.
           </li>
-          <li>
-            <span className="font-medium text-foreground">workflows.</span>{" "}
-            if the streamer made a workflow for it, we save it when u use a
-            command, press a button, join, get or lose a role, or connect ur
-            Twitch. that includes ur Discord name and ID, and what u typed with
-            a command. more in &quot;what workflows did&quot; above.
-          </li>
+          <GenZDiscordWorkflowsItem />
         </ul>
         <p className="text-muted-foreground leading-relaxed mb-4">
           if the streamer wants to see how busy their server is, we count
@@ -1586,7 +1574,7 @@ function GenZContent() {
           OBS, making an overlay or a clip folder, linking Discord) we keep a PostHog profile with ur account
           ID + email + Twitch display name (so emails can say hey to u by
           name) + when u first did each setup step (so we only nag about
-          what's left) (+ ur yes/no on marketing email),
+          what&apos;s left) (+ ur yes/no on marketing email),
           cookies or not. it&apos;s never
           glued to ur cookieless browsing if u said no to cookies. delete ur
           account and the email + name are gone from it. when u

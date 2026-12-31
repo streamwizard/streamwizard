@@ -15,6 +15,7 @@ import {
   updateLivePostDetails,
   type DiscordLivePost,
 } from "@repo/supabase/queries/discord/live";
+import { getLiveStream } from "@repo/supabase/queries/stream/live-status";
 import { getUserIdentity } from "@repo/supabase/queries/users/identity";
 import type { Stream } from "@repo/types/helix";
 import { liveEnv, type LiveTarget } from "@/modules/discord-live/target";
@@ -96,10 +97,10 @@ export function buildLiveMessage(stream: LiveEmbedInput, { discordUserId }: { di
   };
 }
 
-/** The same message after the stream ended: no thumbnail, a duration. */
+/** The same message after the stream ended: no thumbnail, and a duration when its end is known. */
 export function buildEndedMessage(
   stream: LiveEmbedInput,
-  { discordUserId, endedAt }: { discordUserId: string; endedAt: string },
+  { discordUserId, endedAt }: { discordUserId: string; endedAt: string | null },
 ): DiscordMessagePayload {
   const url = twitchUrl(stream.userLogin);
   return {
@@ -112,7 +113,7 @@ export function buildEndedMessage(
         color: WIZARD_PURPLE,
         author: { name: stream.userName, url },
         fields: [{ name: "Game", value: stream.gameName || "No game set" }],
-        footer: { text: `Ended. Streamed for ${formatStreamDuration(stream.startedAt, endedAt)}` },
+        footer: { text: endedAt ? `Ended. Streamed for ${formatStreamDuration(stream.startedAt, endedAt)}` : "Ended" },
         timestamp: stream.startedAt,
       },
     ],
@@ -197,8 +198,8 @@ export async function postGoLive(
 
 /**
  * Keeps the open go-live post in step with the channel's title and category
- * (channel.update). Nothing to do when there is no open post or nothing
- * changed. Never throws.
+ * (channel.update). Nothing to do when there is no open post, its stream is
+ * over or nothing changed. Never throws.
  */
 export async function refreshGoLive(
   broadcasterId: string,
@@ -213,6 +214,8 @@ export async function refreshGoLive(
     const title = update.title || null;
     const gameName = update.categoryName || null;
     if (title === latest.title && gameName === latest.game_name) return "skipped";
+    const live = await getLiveStream(supabase, broadcasterId);
+    if (live?.streamId !== latest.stream_id) return "skipped";
 
     const identity = latest.user_id ? await getUserIdentity(supabase, { userId: latest.user_id }) : null;
     const discordUserId = identity?.discord?.userId;
@@ -237,9 +240,27 @@ export async function refreshGoLive(
 }
 
 /**
- * Marks the broadcaster's open go-live post as ended. A message that was
- * deleted in Discord is simply closed in the database. Never throws.
+ * Changes the message to say that the stream is over and closes the row. A
+ * message that was deleted in Discord is simply closed in the database. Throws
+ * when Discord doesn't take the change: the row stays open, and the sweep
+ * (post-sweeper.ts) tries again.
  */
+export async function endLivePost(post: DiscordLivePost, endedAt: string | null): Promise<void> {
+  const identity = post.user_id ? await getUserIdentity(supabase, { userId: post.user_id }) : null;
+  const discordUserId = identity?.discord?.userId;
+
+  try {
+    // Without a Discord id to name, keep the content as it was posted.
+    const payload = buildEndedMessage(fromPost(post), { discordUserId: discordUserId ?? "", endedAt });
+    if (!discordUserId) delete payload.content;
+    await editDiscordChannelMessage(post.channel_id, post.message_id, payload);
+  } catch (error) {
+    if (!(error instanceof DiscordUnknownMessageError)) throw error;
+  }
+  await markLivePostEnded(supabase, post.id, endedAt ?? new Date().toISOString());
+}
+
+/** Marks the broadcaster's open go-live post as ended. Never throws. */
 export async function endGoLive(broadcasterId: string, endedAt = new Date().toISOString()): Promise<"ended" | "skipped"> {
   try {
     if (!liveEnv()) return "skipped";
@@ -247,18 +268,7 @@ export async function endGoLive(broadcasterId: string, endedAt = new Date().toIS
     const latest = await getLatestLivePost(supabase, broadcasterId);
     if (!latest || latest.ended_at) return "skipped";
 
-    const identity = latest.user_id ? await getUserIdentity(supabase, { userId: latest.user_id }) : null;
-    const discordUserId = identity?.discord?.userId;
-
-    try {
-      // Without a Discord id to name, keep the content as it was posted.
-      const payload = buildEndedMessage(fromPost(latest), { discordUserId: discordUserId ?? "", endedAt });
-      if (!discordUserId) delete payload.content;
-      await editDiscordChannelMessage(latest.channel_id, latest.message_id, payload);
-    } catch (error) {
-      if (!(error instanceof DiscordUnknownMessageError)) throw error;
-    }
-    await markLivePostEnded(supabase, latest.id, endedAt);
+    await endLivePost(latest, endedAt);
     return "ended";
   } catch (error) {
     reportBroadcasterError(supabase, error, "eventsub.stream-offline.discord-live", broadcasterId);

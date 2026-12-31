@@ -8917,6 +8917,24 @@ export type Database = {
         }
         Returns: boolean
       }
+      admin_find_users: {
+        Args: { p_filter?: string; p_search?: string }
+        Returns: {
+          avatar_url: string | null
+          created_at: string
+          email: string | null
+          id: string
+          name: string
+          role: string
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "users"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       admin_query_stats: {
         Args: { limit_count?: number }
         Returns: {
@@ -9215,6 +9233,38 @@ export type Database = {
         }
       }
       clear_stale_inactivity_warnings: { Args: never; Returns: number }
+      clips_in_folders: {
+        Args: { p_folder_ids: string[]; p_user_id: string }
+        Returns: {
+          broadcaster_id: string
+          broadcaster_name: string
+          created_at: string
+          created_at_twitch: string
+          creator_id: string
+          creator_name: string
+          duration: number | null
+          embed_url: string | null
+          game_id: string | null
+          game_name: string | null
+          id: string
+          is_featured: boolean
+          language: string | null
+          thumbnail_url: string | null
+          title: string
+          twitch_clip_id: string
+          url: string
+          user_id: string | null
+          video_id: string | null
+          view_count: number | null
+          vod_offset: number | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "clips"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       close_left_viewer_queues: { Args: never; Returns: string[] }
       close_stale_ingest_sessions: {
         Args: { p_batch?: number }
@@ -10438,6 +10488,48 @@ export type Database = {
       overlay_widget_source_snapshot: {
         Args: { p_widget_id: string }
         Returns: Json
+      }
+      pick_random_clip_in_folders: {
+        Args: {
+          p_creator_ids: string[]
+          p_end: string
+          p_exclude_twitch_ids: string[]
+          p_folder_ids: string[]
+          p_game_ids: string[]
+          p_is_featured_only: boolean
+          p_min_view_count: number
+          p_start: string
+          p_user_id: string
+        }
+        Returns: {
+          broadcaster_id: string
+          broadcaster_name: string
+          created_at: string
+          created_at_twitch: string
+          creator_id: string
+          creator_name: string
+          duration: number | null
+          embed_url: string | null
+          game_id: string | null
+          game_name: string | null
+          id: string
+          is_featured: boolean
+          language: string | null
+          thumbnail_url: string | null
+          title: string
+          twitch_clip_id: string
+          url: string
+          user_id: string | null
+          video_id: string | null
+          view_count: number | null
+          vod_offset: number | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "clips"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       pick_random_overlay_clip: {
         Args: {

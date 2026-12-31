@@ -8,7 +8,7 @@ For the person who releases to production. A release does this, in one run of **
 |---|---|
 | The run went red before its step **Push Migrations** | Nothing changed. Fix it on `main` |
 | The run went red in **Push Migrations** | The old apps still run, on a database that has the migrations before the one that failed. Check that the site works. The failed one would fail again, so skip it and add one that does it right: step 6 of [Bring back the database](#bring-back-the-database) |
-| The run went red in the merge after it | The database is ready. Run the job again, or merge the open pull request into `production` by hand |
+| The run went red in the merge after it | The database is ready. Run the job again, or merge by hand: [Refused at the merge](#the-app-that-does-the-merge) says which pull request |
 | The new apps are broken, the data is fine | [Bring back the old apps](#bring-back-the-old-apps) |
 | A migration broke something, but the data is still there | Old apps first if that helps, then a new migration that repairs it ([database hotfixes](../.claude/rules/architecture/database.md)) |
 | A migration destroyed data | [Bring back the database](#bring-back-the-database) |
@@ -20,9 +20,9 @@ Old apps can run on the new database when the migrations only added things. Read
 ## Bring back the old apps
 
 1. Open the last merged pull request named **Deploy: main → production** and press **Revert**. That opens a pull request into `production`.
-2. Is `/home/bun/.doppler/fallback` not in the Dockerfiles of that old version? Then first remove the [volume with settings](./dokploy-deploy.md#starting-while-doppler-doesnt-answer) from each app in Dokploy, or the old version doesn't start. Does that version not have `infra/docker/service.Dockerfile`, and does Dokploy build from it? Then set [**Docker File** back](./dokploy-deploy.md#changing-over-to-the-two-shared-dockerfiles) first, or it doesn't build.
-3. Merge it with a merge commit. Dokploy builds and starts the old version, as with any release.
-4. The workflow **Check Deploy** turns green when the apps it can reach run that commit. Then look at the site, the admin app and one overlay yourself.
+2. Is `/home/bun/.doppler/fallback` not in the Dockerfiles of that old version? Then first remove the [volume with settings](./dokploy-deploy.md#starting-while-doppler-doesnt-answer) from each app in Dokploy, or the old version doesn't start. Does that version not have `infra/docker/service.Dockerfile`, and does Dokploy build from it? Then set [**Docker File** back](./dokploy-deploy.md#changing-over-to-the-two-shared-dockerfiles) first, or it doesn't build. Does an app get its [image from GitHub](./dokploy-deploy.md#changing-over-on-production), and is `production` not in the `branches` of `.github/workflows/app-images.yml` in that old version? Then nothing deploys that app after the merge: let [Dokploy build it again](./dokploy-deploy.md#changing-over-on-production) first.
+3. Merge it with a merge commit. The old version is deployed as with any release. For an app with an image from GitHub that is quick, because the image from before is still there. Dokploy builds the others.
+4. The workflow **Check Deploy** turns green when the apps it can reach run that commit, or an older one with the same files. Then look at the site, the admin app and one overlay yourself.
 
 `production` now differs from `main` on purpose. The next release stops before it changes anything until `main` knows about it:
 
@@ -40,7 +40,7 @@ Keep the `git revert`, also when part of the release should stay away. Without i
 
 ## Bring back the database
 
-You need Docker, a checkout of `main`, production's database URL (`SUPABASE_DB_URL` in Doppler) and the backup passphrase.
+You need Docker, a checkout of `main`, production's database URL (`SUPABASE_DB_URL` in Infisical: environment `prod`, folder `/github`) and the backup passphrase.
 
 If the Supabase project has point-in-time recovery, use that instead: **Database → Backups** in the Supabase dashboard, a moment just before the step **Push Migrations to Production Supabase** started. It puts back everything, sign-in included. The steps below work without it.
 
@@ -70,11 +70,27 @@ What the restore brings back: all our own tables, functions and rights, the migr
 - **Sign-in data** stays as it is now. An account made after the backup is removed, because its data is gone, and that person can sign up again. An account that was deleted after the backup stays deleted.
 - **Files** (clips, overlay images, recordings) aren't in the database. A file that was deleted since then is still gone.
 
+## The app that does the merge
+
+`production` only changes through a pull request, and the release merges it without a review. A **GitHub App** of the organization does that, so a release doesn't stop when one person leaves or their token ends. For each release the app gets a token that works for an hour.
+
+Setting it up, once, by an owner of the organization:
+
+1. On GitHub: the organization's **Settings → Developer settings → GitHub Apps → New GitHub App**. Turn the webhook off. Under **Repository permissions**, set **Contents**, **Pull requests** and **Workflows** to read and write, and nothing else. Only this account may install it.
+2. **Install App**: the organization, and only this repository.
+3. **Generate a private key**. GitHub downloads a `.pem` file.
+4. In Infisical, environment `prod`, folder `/github`: `RELEASE_APP_CLIENT_ID` (the Client ID on the app's page) and `RELEASE_APP_PRIVATE_KEY` (all of the `.pem` file, with its first and last line). Infisical puts them in the GitHub environment `production`. Then delete the file.
+5. In the repository: **Settings → Rules → Rulesets**, the one for `production`: add the app to the **Bypass list**, for pull requests only.
+
+**A new key:** make one on the app's page, put it in Infisical, and delete the old one on that page. A run without a key that works stops at its first step, before anything changes.
+
+**Refused at the merge?** Then the migrations are done. Run the job again, or merge the pull request into `production` by hand with a merge commit. Take the one from `main` of this repository: its page says **from `main`**, without a name in front, and its last commit is the one the run names in its error. Then look at step 5.
+
 ## The backup before each release
 
 With migrations waiting, the run makes a backup of the whole database, encrypts it, stores it in a private bucket and checks that it arrived. Without a finished backup there is no migration. It is separate from the nightly backup (`infra/supabase-backup`).
 
-It needs these secrets in the GitHub environment `production`:
+It needs these secrets in the GitHub environment `production`. Infisical puts them there, from the folder `/github` of `prod`:
 
 | Secret | What it is |
 |---|---|

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useOptimistic, useState } from "react";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { toast } from "sonner";
 import { EllipsisVertical, Pencil, Share2, Trash2, TriangleAlert } from "lucide-react";
@@ -49,23 +49,20 @@ function Facts({ run, shareStatus }: { run: WorkflowListItem["lastRun"]; shareSt
 }
 
 function WorkflowRow({ workflow, shareStatus }: { workflow: WorkflowListItem; shareStatus: ShareStatus | null }) {
-  const [enabled, setEnabled] = useState(workflow.enabled);
+  const [enabled, setEnabled] = useOptimistic(workflow.enabled);
   const [pending, startTransition] = useActionTransition();
   const [confirming, setConfirming] = useState(false);
   const trigger = workflow.triggerType ? getStep(workflow.triggerType) : undefined;
 
   function toggle(next: boolean) {
-    setEnabled(next);
     startTransition(async () => {
+      setEnabled(next);
       const { error } = await requestOrFail(
         () => setWorkflowEnabled(workflow.id, next),
         (error) => ({ success: false, error }),
         `Couldn't switch it ${next ? "on" : "off"}: StreamWizard didn't answer. Check your connection and try again.`,
       );
-      if (error) {
-        setEnabled(!next);
-        toast.error(error);
-      }
+      if (error) toast.error(error);
     });
   }
 
@@ -156,7 +153,7 @@ function WorkflowRow({ workflow, shareStatus }: { workflow: WorkflowListItem; sh
             <AlertDialogTitle>Delete {workflow.name}?</AlertDialogTitle>
             <AlertDialogDescription>
               It stops right away, and its history goes with it.{shareStatus && shareStatus !== "refused" && " It also leaves the library. Copies others made keep working."}
-              {workflow.isReadyMade && " Its command is off then, and you can switch it on again on the Commands page."} This can't be undone.
+              {workflow.isReadyMade && " Its command is off then, and you can switch it on again on the Commands page."} This can&apos;t be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

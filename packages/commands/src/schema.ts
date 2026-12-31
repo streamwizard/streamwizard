@@ -7,7 +7,7 @@ import { templatePaths } from "@repo/workflows/variables/resolve";
 import { stateKeyOf } from "@repo/workflows/variables/state-paths";
 import { z } from "zod";
 import { BUILTIN_IDS, type BuiltinId, builtinOf } from "./builtins";
-import { unknownValues } from "./values";
+import { refuseUnreadValue, unknownValues } from "./values";
 
 /** The database has the same limits (migration chat_commands). */
 export const COMMAND_LIMITS = { commands: 100, names: 10, answer: 500, description: 100, roles: 50 } as const;
@@ -86,6 +86,9 @@ export const CommandSchema = z
     if (unknown) problem("answer", `"${unknown}" isn't a value the bot knows here.`);
   });
 
+/** A command somebody just typed. A saved one with a value that can't be read keeps working. */
+export const TypedCommandSchema = CommandSchema.superRefine(({ answer }, ctx) => refuseUnreadValue(answer ?? "", ctx, ["answer"]));
+
 export type CommandInput = z.input<typeof CommandSchema>;
 export type CommandSettings = z.output<typeof CommandSchema>;
 
@@ -99,7 +102,8 @@ export type StartedWorkflow = {
   answers: boolean;
 };
 
-export type Command = CommandSettings & { id: string; workflow: StartedWorkflow | null };
+/** `updatedAt`: when it was last saved, as the database wrote it, or null when it isn't. A save sends it back, so it never undoes a newer one. */
+export type Command = CommandSettings & { id: string; updatedAt: string | null; workflow: StartedWorkflow | null };
 
 function startedWorkflow({ workflow }: ChatCommandRow): StartedWorkflow | null {
   if (!workflow) return null;
@@ -128,7 +132,7 @@ export function commandFromRow(row: ChatCommandRow): Command | null {
     cooldown: Object.keys(row.cooldown as object).length > 0 ? row.cooldown : undefined,
     activeWhen: row.active_when,
   });
-  return parsed.success ? { ...parsed.data, id: row.id, workflow } : null;
+  return parsed.success ? { ...parsed.data, id: row.id, updatedAt: row.updated_at, workflow } : null;
 }
 
 export const commandsFromRows = (rows: readonly ChatCommandRow[]): Command[] => rows.flatMap((row) => commandFromRow(row) ?? []);

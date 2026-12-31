@@ -1,5 +1,5 @@
 import { builtinOf } from "@repo/commands/builtins";
-import { answerOf, CommandNameSchema, CommandSchema, type CommandSettings, type StartedWorkflow } from "@repo/commands/schema";
+import { answerOf, CommandNameSchema, CommandSchema, type CommandSettings, type StartedWorkflow, TypedCommandSchema } from "@repo/commands/schema";
 import { typedName } from "./describe";
 
 /** A command as it is in the window: name and answer as typed. `newAlias` is what is in the box and not in the list yet. */
@@ -57,7 +57,7 @@ export function addAlias(draft: CommandDraft): { draft: CommandDraft; error: nul
 /** The command to save, or what is wrong with each field. */
 export function fromDraft(draft: CommandDraft): { command: CommandSettings; errors: null } | { command: null; errors: DraftErrors } {
   const { name, aliases, twitchWho, ...rest } = withTypedAlias(draft);
-  const parsed = CommandSchema.safeParse({
+  const parsed = TypedCommandSchema.safeParse({
     ...rest,
     names: [name, ...aliases],
     answer: answerFrom(draft),

@@ -16,6 +16,17 @@ test("no traffic reads as zero requests", async () => {
   expect(page).not.toContain("Metrics unavailable");
 });
 
+test("a normal answer with an error status isn't counted as an error", async () => {
+  const time = "2026-12-31T10:00:00Z";
+  queries[2]!.mockResolvedValue([
+    { time, count: 2864, status: "409", isError: false },
+    { time, count: 7, status: "502", isError: true },
+  ] as never);
+  const page = await html();
+  expect(page).toContain(">2,871<");
+  expect(page).toContain(">7<");
+});
+
 test("metrics that couldn't be read never read as no traffic", async () => {
   queries.forEach((query) => query.mockRejectedValue(new Error("influx down")));
   const page = await html();

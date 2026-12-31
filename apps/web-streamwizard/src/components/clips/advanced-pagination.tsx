@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import { Button } from "@repo/ui"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
+import { useKeyedState } from '@/hooks/use-keyed-state'
 
 interface PaginationProps {
   totalPages: number
@@ -12,14 +12,11 @@ interface PaginationProps {
 
 export function AdvancedPagination({ totalPages = 100, initialPage = 1, }: PaginationProps) {
   const safeTotalPages = Math.max(1, totalPages)
-  const [currentPage, setCurrentPage] = useState(initialPage)
+  // Moves on a click already, and follows the address again once that changes.
+  const [currentPage, setCurrentPage] = useKeyedState(initialPage, () => initialPage)
   const searchParams = useSearchParams()
   const pathname = usePathname()
   const router = useRouter()
-
-  useEffect(() => {
-    setCurrentPage(initialPage)
-  }, [initialPage])
 
   const changePage = (page: number) => {
     if (page >= 1 && page <= safeTotalPages) {

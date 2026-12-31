@@ -36,7 +36,7 @@ export async function runObsCommands(userId: string, commands: ObsCommand[]): Pr
   } catch (err) {
     enabled.delete(userId);
     if (!(err instanceof ObsCommandError)) throw err;
-    console.warn(`[auto-switcher] ${err.message} user=${userId}`);
+    if (err.reason !== "obs_not_running") console.warn(`[auto-switcher] ${err.message} user=${userId}`);
     return { ok: false, error: err.reason };
   }
 }

@@ -1,6 +1,6 @@
 -- Which invite link brings people in (20270228101500): discord_invite_stats(),
 -- what stays of somebody who left, people who came in together, and what a link
--- does for who joins through it (20270315100000).
+-- does for who joins through it (20270315151000).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;

@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, expect, it, setSystemTime, spyOn } fro
 import { PermissionFlagsBits, Status, type APIGuildMember, type Client } from "discord.js";
 import * as bot from "@/test/fake-bot";
 import { rowsOf } from "@/test/fake-database";
-import { linkServer } from "@/test/fill-server";
+import { design, embed, letEmbed } from "@/test/fake-messages";
+import { fillServer, linkServer } from "@/test/fill-server";
 
 // The connection to Discord breaks and comes back, and Discord then sends what
 // happened in between.
@@ -16,7 +17,9 @@ let now = Date.parse("2027-03-01T18:00:00.000Z");
 let sleeps = 0;
 
 const { inviteTracker } = await import("@/modules/invites/live-tracker");
+const { activity } = await import("@/modules/analytics/counter");
 const { dropServerAccess } = await import("@/modules/servers/access");
+const { invalidateTicketConfig } = await import("@/lib/tickets");
 const { noteWhoWaits } = await import("./rules-screen");
 
 /** Until nobody waits for anything any more. Waiting takes no time. */
@@ -36,8 +39,8 @@ const joins = (guildId: string, id: string, patch: Record<string, unknown> = {})
   bot.servers.get(guildId)!.members.set(id, []);
   send("GUILD_MEMBER_ADD", bot.memberPayload(guildId, id, { joined_at: new Date(++now).toISOString(), ...patch }));
 };
-const leaves = (guildId: string, id: string) =>
-  send("GUILD_MEMBER_REMOVE", { guild_id: guildId, user: { id, username: "x", discriminator: "0", avatar: null } });
+const userOf = (id: string) => ({ id, username: `user-${id.slice(-1)}`, discriminator: "0", avatar: null });
+const leaves = (guildId: string, id: string) => send("GUILD_MEMBER_REMOVE", { guild_id: guildId, user: userOf(id) });
 
 /** What Discord sends once the connection is back. */
 async function afterBreak(replay: () => void): Promise<void> {
@@ -132,6 +135,34 @@ it("gives it too when the bot only knows from the member list that they waited",
   expect(roleGivenTo()).toEqual([bot.NEWCOMER_ID]);
 });
 
+it("counts who came and went during the break, and says goodbye", async () => {
+  Object.assign(rowsOf("discord_server_settings")[0]!, {
+    analytics_enabled: true,
+    leave_enabled: true,
+    leave_channel_id: ids.general,
+    leave_message: design(embed("e1", "{name} left.")),
+    leave_texts: [],
+  });
+  letEmbed(SERVER, true);
+  dropServerAccess(SERVER);
+  activity.forget(SERVER);
+  // In a big server the bot doesn't know most of the members.
+  client.guilds.cache.get(SERVER)!.members.cache.delete(bot.OTHER_ID);
+
+  await afterBreak(() => {
+    joins(SERVER, bot.NEWCOMER_ID);
+    leaves(SERVER, bot.MEMBER_ID);
+    leaves(SERVER, bot.OTHER_ID);
+    // Somebody who was banned leaves too, but doesn't get a goodbye.
+    leaves(SERVER, bot.OWNER_ID);
+    send("GUILD_BAN_ADD", { guild_id: SERVER, user: userOf(bot.OWNER_ID) });
+  });
+  expect(activity.take(SERVER)).toMatchObject({ joins: 1, leaves: 3 });
+  const goodbyes = bot.sent.filter(({ method, path }) => method === "POST" && path === `/channels/${ids.general}/messages`);
+  expect(goodbyes.map(({ body }) => (body as { embeds: { description: string }[] }).embeds[0]?.description)).toEqual(["user-2 left.", "user-3 left."]);
+  expect(bot.reported).toEqual([]);
+});
+
 it("tells everybody once with a whole connection", async () => {
   links.bio = 5;
   joins(SERVER, bot.NEWCOMER_ID);
@@ -151,4 +182,23 @@ it("only erases what we counted in our own server, and does nothing in one that 
     }
   });
   expect(bot.trace(SERVER)).toEqual(["database call delete_discord_member_activity"]);
+});
+
+it("closes the ticket of who left during the break, where the server wants that", async () => {
+  for (const id of [SERVER, bot.OWN_SERVER]) {
+    if (id !== SERVER) bot.inServer(id);
+    fillServer(id);
+    invalidateTicketConfig(id);
+  }
+  rowsOf("discord_ticket_settings").find((row) => row.guild_id === SERVER)!.close_on_member_leave = false;
+  const leave = () => afterBreak(() => [SERVER, bot.OWN_SERVER].forEach((id) => leaves(id, bot.MEMBER_ID)));
+  const tickets = () => rowsOf("discord_tickets").map(({ status, close_code }) => [status, close_code]);
+  await leave();
+  expect(tickets()).toEqual([["open", undefined], ["closed", "member_left"]]);
+
+  rowsOf("discord_ticket_settings").find((row) => row.guild_id === SERVER)!.close_on_member_leave = true;
+  invalidateTicketConfig(SERVER);
+  await leave();
+  expect(tickets()).toEqual([["closed", "member_left"], ["closed", "member_left"]]);
+  expect(bot.reported).toEqual([]);
 });

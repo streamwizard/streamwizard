@@ -321,6 +321,39 @@ END;
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.admin_find_users(p_filter text DEFAULT NULL::text, p_search text DEFAULT NULL::text)
+ RETURNS SETOF public.users
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  SELECT u.*
+    FROM public.users u
+   WHERE CASE p_filter
+           WHEN 'paying' THEN EXISTS (
+             SELECT 1 FROM public.user_subscriptions s
+              WHERE s.user_id = u.id AND public.plan_counts(s.status, s.current_period_end))
+           WHEN 'admin' THEN EXISTS (SELECT 1 FROM public.user_roles r WHERE r.user_id = u.id AND r.role = 'admin')
+           WHEN 'discord' THEN EXISTS (SELECT 1 FROM public.integrations_discord d WHERE d.user_id = u.id)
+           WHEN 'no_twitch' THEN NOT EXISTS (SELECT 1 FROM public.integrations_twitch t WHERE t.user_id = u.id)
+           ELSE p_filter IS NULL
+         END
+     -- A part of a name or email address, or a whole id.
+     AND (
+       p_search IS NULL
+       OR u.id::text = lower(p_search)
+       OR strpos(lower(u.name), lower(p_search)) > 0
+       OR strpos(lower(u.email), lower(p_search)) > 0
+       OR EXISTS (
+         SELECT 1 FROM public.integrations_twitch t
+          WHERE t.user_id = u.id AND (t.twitch_user_id = p_search OR strpos(lower(t.twitch_username), lower(p_search)) > 0))
+       OR EXISTS (
+         SELECT 1 FROM public.integrations_discord d
+          WHERE d.user_id = u.id AND (d.discord_user_id = p_search OR strpos(lower(d.discord_username), lower(p_search)) > 0))
+     );
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.admin_query_stats(limit_count integer DEFAULT 50)
  RETURNS TABLE(query text, calls bigint, total_exec_ms double precision, mean_exec_ms double precision, rows_returned bigint)
  LANGUAGE sql
@@ -1790,6 +1823,23 @@ END;
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.clips_in_folders(p_user_id uuid, p_folder_ids uuid[])
+ RETURNS SETOF public.clips
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  SELECT c.*
+    FROM public.clips c
+   WHERE c.twitch_clip_id IN (
+     SELECT j.clip_id
+       FROM public.clip_folder_junction j
+      WHERE j.user_id = p_user_id
+        AND j.folder_id = ANY (p_folder_ids)
+   );
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.close_left_viewer_queues()
  RETURNS SETOF uuid
  LANGUAGE sql
@@ -1802,7 +1852,7 @@ AS $function$
     LEFT JOIN public.broadcaster_live_status l ON l.broadcaster_id = i.twitch_user_id
     WHERE (q.is_open OR EXISTS (SELECT 1 FROM public.viewer_queue_entries e WHERE e.user_id = q.user_id))
       AND l.is_live IS NOT TRUE
-      AND (q.opened_at < now() - interval '24 hours'
+      AND ((q.opened_at < now() - interval '24 hours' AND (l.stream_ended_at IS NULL OR l.stream_ended_at <= q.opened_at))
         OR (l.stream_ended_at > q.opened_at AND l.stream_ended_at < now() - interval '30 minutes'))
     FOR UPDATE OF q SKIP LOCKED
   ), emptied AS (
@@ -7845,6 +7895,26 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.pick_random_clip_in_folders(p_user_id uuid, p_folder_ids uuid[], p_game_ids text[], p_creator_ids text[], p_is_featured_only boolean, p_min_view_count integer, p_start timestamp with time zone, p_end timestamp with time zone, p_exclude_twitch_ids text[])
+ RETURNS SETOF public.clips
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  SELECT *
+    FROM public.pick_random_overlay_clip(
+      NULL, NULL,
+      ARRAY(
+        SELECT j.clip_id
+          FROM public.clip_folder_junction j
+         WHERE j.user_id = p_user_id
+           AND j.folder_id = ANY (p_folder_ids)
+      ),
+      p_game_ids, p_creator_ids, p_is_featured_only, p_min_view_count, p_start, p_end, p_exclude_twitch_ids
+    );
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.pick_random_overlay_clip(p_user_id uuid, p_broadcaster_id text, p_clip_twitch_ids text[], p_game_ids text[], p_creator_ids text[], p_is_featured_only boolean, p_min_view_count integer, p_start timestamp with time zone, p_end timestamp with time zone, p_exclude_twitch_ids text[])
  RETURNS SETOF public.clips
  LANGUAGE plpgsql
@@ -8276,9 +8346,10 @@ AS $function$
 DECLARE
   v_deleted integer;
 BEGIN
-  WITH retention AS (
+  -- MATERIALIZED: without it Postgres puts the limits lookup back into the join.
+  WITH retention AS MATERIALIZED (
     SELECT u.user_id, (public.workflow_limits_for_user(u.user_id)).history_retention_days AS days
-    FROM (SELECT DISTINCT r.user_id FROM public.workflow_runs r WHERE r.status <> 'running') u
+    FROM (SELECT DISTINCT w.user_id FROM public.workflows w) u
   ), doomed AS (
     SELECT r.id
     FROM public.workflow_runs r
@@ -8778,6 +8849,21 @@ CREATE OR REPLACE FUNCTION public.refuse_unfinished_discord_link()
 AS $function$
 BEGIN
   RAISE EXCEPTION 'unfinished_link' USING ERRCODE = 'P0001';
+END;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.refuse_workflow_of_banned_account()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+BEGIN
+  IF EXISTS (SELECT 1 FROM auth.users a WHERE a.id = NEW.user_id AND a.banned_until > now()) THEN
+    RAISE EXCEPTION 'account is banned' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
 END;
 $function$
 ;

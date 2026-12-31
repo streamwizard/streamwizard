@@ -194,8 +194,7 @@ export function useIngestSourceGuard({ obs, obsPullHost, enabled }: UseIngestSou
     const had = seenRef.current.key === removedKey ? seenRef.current.has : true;
     seenRef.current = { key: removedKey, has: hasSource };
     if (stateRef.current === "hidden" || stateRef.current === "restoring") return;
-    if (hasSource && !had) close();
-    else if (!active) close();
+    if ((hasSource && !had) || !active) close();
   }, [removedKey, hasSource, active, close]);
 
   return { state, problem, putBack, leave };

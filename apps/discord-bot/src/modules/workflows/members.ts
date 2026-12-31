@@ -119,7 +119,7 @@ export function listenToMembers(client: Client<true>): void {
   });
 }
 
-/** Somebody agreed to the rules of a streamer's server, with our button or on Discord's own screen. Who does both, or presses again, is one event. */
+/** Somebody agreed to the rules of a streamer's server, with our button or on Discord's own screen. Who does both, or soon presses again, is one event (see `rulesAgreed`). */
 export function agreedToRules(member: GuildMember): void {
   const { guild } = member;
   inBackground("rules", guild.id, async () => {

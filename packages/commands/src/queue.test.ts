@@ -44,7 +44,9 @@ test("the start values are fine, and what is wrong is said in words", () => {
   expect(problem({})).toBeUndefined();
   expect(problem({ turn_text: "" })).toBeUndefined();
   expect(problem({ players_per_game: 0 })).toBe("Pick a number from 1 to 50.");
+  expect(problem({ players_per_game: 2.5 })).toBe("Pick a whole number from 1 to 50.");
   expect(problem({ max_waiting: Number.NaN })).toBe("Pick a number from 1 to 500.");
   expect(problem({ turn_text: "/ban {{ event.names }}" })).toContain("can't start with /");
   expect(problem({ turn_text: "{{ event.uptime }}" })).toContain("doesn't know");
+  expect(problem({ turn_text: "{{ event.names | nobody }}" })).toContain("as it's typed");
 });

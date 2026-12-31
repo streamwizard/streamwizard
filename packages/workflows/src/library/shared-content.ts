@@ -116,7 +116,7 @@ const EMBED_PICTURES = ["authorIconUrl", "thumbnailUrl", "imageUrl"] as const;
  * text names one: <#…>, <@&…>, <@…>, </vote:…>, or a link to a channel,
  * message or event there, with or without https.
  */
-const DISCORD_REFERENCE = /<(?:#|@[&!]?|\/[^:<>]+:)\d{17,20}>|(?:https?:\/\/)?(?:\w+\.)?discord(?:app)?\.com\/(?:channels|events)\/[\w@/-]+/gi;
+const DISCORD_REFERENCE = /<(?:#|@[&!]?|\/[^:<>]+:)\d{17,20}>|(?:https?:\/\/)?(?:\w{1,20}\.)?discord(?:app)?\.com\/(?:channels|events)\/[\w@/-]+/gi;
 
 /** Any setting with texts in it, without the Discord references those texts hold. */
 function withoutReferences<T>(value: T): { value: T; changed: boolean } {

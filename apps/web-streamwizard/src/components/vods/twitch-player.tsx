@@ -239,14 +239,6 @@ export function TwitchPlayerComponent({
     }
   }, [isScriptLoaded, initPlayer]);
 
-  // Check if Twitch script is already loaded (from previous mount)
-  useEffect(() => {
-    console.log("set is script loaded")
-    if (typeof window !== "undefined" && window.Twitch && !isScriptLoaded) {
-      setIsScriptLoaded(true);
-    }
-  }, [isScriptLoaded]);
-
   // Cleanup on unmount
   useEffect(() => {
     return () => {
@@ -256,7 +248,13 @@ export function TwitchPlayerComponent({
 
   return (
     <>
-      <Script src={TWITCH_PLAYER_SCRIPT} strategy="lazyOnload" onLoad={() => setIsScriptLoaded(true)} />
+      {/* onReady: a player shown later finds the script loaded already, and gets no onLoad. */}
+      <Script
+        src={TWITCH_PLAYER_SCRIPT}
+        strategy="lazyOnload"
+        onLoad={() => setIsScriptLoaded(true)}
+        onReady={() => setIsScriptLoaded(true)}
+      />
       <div
         ref={containerRef}
         id={id}

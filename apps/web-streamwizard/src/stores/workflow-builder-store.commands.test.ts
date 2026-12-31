@@ -6,7 +6,7 @@ import { useWorkflowBuilderStore } from "./workflow-builder-store";
 
 const WORKFLOW = "11111111-1111-4111-8111-111111111111";
 const store = () => useWorkflowBuilderStore.getState();
-const hype = savedEdit("hype", CommandSchema.parse({ names: ["hype"], answer: null, startsWorkflow: true, workflowId: WORKFLOW }));
+const hype = savedEdit("hype", CommandSchema.parse({ names: ["hype"], answer: null, startsWorkflow: true, workflowId: WORKFLOW }), null);
 const rename = (name: string) => store().editCommand("hype", hype, (now) => ({ ...now, name }));
 
 beforeEach(() => store().load("Hype", definitionWithTrigger("command.used")));
@@ -34,7 +34,7 @@ test("a saved new command is known by its id, and what was typed during the save
   store().editCommand(NEW_COMMAND_KEY, edit, (now) => ({ ...now, name: "boom" }));
   const sent = store().commandEdits[NEW_COMMAND_KEY]!.draft;
   store().editCommand(NEW_COMMAND_KEY, edit, (now) => ({ ...now, aliases: ["bam"] }));
-  store().commandSaved(NEW_COMMAND_KEY, "boom-id", sent);
+  store().commandSaved(NEW_COMMAND_KEY, "boom-id", sent, null);
   expect(store().openCommand).toBe("boom-id");
   expect(unsavedCommands(store())).toMatchObject([["boom-id", { id: "boom-id", draft: { name: "boom", aliases: ["bam"] } }]]);
 });
@@ -42,7 +42,7 @@ test("a saved new command is known by its id, and what was typed during the save
 test("undo skips what was saved, and goes on with the workflow", () => {
   store().setName("Hype train");
   rename("boom");
-  store().commandSaved("hype", "hype", store().commandEdits.hype!.draft);
+  store().commandSaved("hype", "hype", store().commandEdits.hype!.draft, null);
   store().undo();
   expect(store().name).toBe("Hype");
   expect(store().past).toEqual([]);

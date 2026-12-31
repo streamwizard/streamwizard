@@ -19,6 +19,7 @@ afterEach(() => void Object.assign(initial, { definition: noDefinition, selected
 
 const starting = (name: string): StartingCommand => ({
   id: name,
+  updatedAt: "2027-01-01T00:00:00+00:00",
   command: CommandSchema.parse({ names: [name], answer: null, startsWorkflow: true, workflowId: THIS }),
   workflow: { name: "Some workflow", state: "on", readyMade: null, answers: false },
 });

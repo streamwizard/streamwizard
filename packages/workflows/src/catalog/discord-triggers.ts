@@ -164,7 +164,7 @@ export const discordRulesAgreed = defineTrigger({
   event: "discord.rules_agreed",
   label: "Someone agrees to the rules",
   icon: "clipboard-check",
-  help: "Runs the first time someone agrees to the rules of your Discord server, with the button under your rules or on Discord's own rules screen. Agreeing again doesn't count.",
+  help: "Runs when someone agrees to the rules of your Discord server, with the button under your rules or on Discord's own rules screen. Agreeing again soon after doesn't count, but much later it can.",
   config: z.object({ serverId: DiscordServerSchema, filter }),
   fields: [SERVER_FIELD],
   outputs: [...MEMBER_OUTPUTS, ...SERVER_OUTPUTS],

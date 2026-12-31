@@ -4,8 +4,9 @@
 //! for the environment: a staging token passes on staging only.
 //!
 //! Needs `bun` and this repository's `node_modules` (`bun install`). Without
-//! them the test says so and passes. `STREAMWIZARD_REPO=<path>` checks
-//! against another checkout.
+//! them the test says so and passes; `SWL_TEST_REQUIRE_BUN=1` makes it fail
+//! instead, as the contract job of `rust-check.yml` does.
+//! `STREAMWIZARD_REPO=<path>` checks against another checkout.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -47,28 +48,33 @@ fn repo() -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
+/// The test can't run here. Fine on a computer without bun, not in CI.
+fn skip(why: &str) {
+    if std::env::var("SWL_TEST_REQUIRE_BUN").is_ok_and(|v| v == "1") {
+        panic!("not checked: {why}");
+    }
+    eprintln!("SKIPPED: {why}");
+}
+
 #[test]
 fn rust_tokens_pass_the_typescript_verifier() {
     let Some(repo) = repo() else {
-        eprintln!("SKIPPED: no streamwizard checkout (set STREAMWIZARD_REPO)");
-        return;
+        return skip("no streamwizard checkout (set STREAMWIZARD_REPO)");
     };
     let index = repo.join("packages/service-token/src/index.ts");
     let modules = repo.join("node_modules");
     if !index.is_file() || !modules.is_dir() {
-        eprintln!(
-            "SKIPPED: {} has no service-token or node_modules",
+        return skip(&format!(
+            "{} has no service-token or node_modules",
             repo.display()
-        );
-        return;
+        ));
     }
     let policy = std::fs::read_to_string(repo.join("packages/service-token/src/policy.ts"));
     if !policy.is_ok_and(|p| p.contains("\"auto-switcher\"")) {
-        eprintln!(
-            "SKIPPED: {} has no auto-switcher scope in policy.ts (another branch?)",
+        return skip(&format!(
+            "{} has no auto-switcher scope in policy.ts (another branch?)",
             repo.display()
-        );
-        return;
+        ));
     }
     let signer = Signer::from_jwk(JWK).unwrap().for_environment("staging");
     let tokens: Vec<_> = [Scope::Consumer, Scope::Bot, Scope::AutoSwitcher]
@@ -84,10 +90,7 @@ fn rust_tokens_pass_the_typescript_verifier() {
         .output();
     let out = match child {
         Ok(o) => o,
-        Err(e) => {
-            eprintln!("SKIPPED: bun did not run ({e})");
-            return;
-        }
+        Err(e) => return skip(&format!("bun did not run ({e})")),
     };
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(

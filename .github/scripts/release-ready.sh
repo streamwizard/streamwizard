@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 # First step of a release (deploy-prod.yml), before anything changes: does the
-# deploy token work, is this commit still the newest one on main, and does main
-# hold everything that production has?
+# token of the release app work, is this commit still the newest one on main,
+# and does main hold everything that production has?
 #
-# Env: GH_TOKEN (PROD_DEPLOY_TOKEN), ACTIONS_TOKEN (reads this repo's runs),
+# Env: GH_TOKEN (of the release app), ACTIONS_TOKEN (reads this repo's runs),
 # REPO, SHA. Writes newest=true|false to $GITHUB_OUTPUT.
 set -euo pipefail
+source "$(dirname "$0")/newer-run.sh"
 
 if [ -z "${GH_TOKEN:-}" ]; then
-  echo "::error::The secret PROD_DEPLOY_TOKEN is not set. Nothing was migrated or merged."
+  echo "::error::There is no token of the release app. Nothing was migrated or merged."
   exit 1
 fi
 
 if ! main_sha=$(gh api "repos/$REPO/commits/main" --jq '.sha'); then
-  echo "::error::GitHub refused PROD_DEPLOY_TOKEN. It may have expired: make a new one. Nothing was migrated or merged."
+  echo "::error::GitHub refused the token of the release app. Is the app still installed on this repository? Nothing was migrated or merged."
   exit 1
 fi
 
@@ -31,8 +32,7 @@ if [ "$main_sha" = "$SHA" ]; then
 fi
 
 # A newer commit ships this one too, but only when it has a run of its own.
-state=$(GH_TOKEN="$ACTIONS_TOKEN" gh run list --repo "$REPO" --workflow deploy-prod.yml --branch main --commit "$main_sha" --limit 1 \
-  --json status,conclusion --jq '.[0] | if . == null then "missing" elif .status == "completed" then .conclusion else "waiting" end')
+state=$(newer_run_state "$main_sha")
 case "$state" in
   waiting | success)
     echo "::notice::main is at ${main_sha:0:8}, not ${SHA:0:8}. The run for that commit does this release."

@@ -79,6 +79,7 @@ export async function checkWorkflow(ctx: AuthContext, rawDefinition: unknown, wo
     allowedStepTypes: limits.allowed_step_types,
     products,
     mediaPrefix: mediaPrefix(ctx.user.id),
+    refuseUnreadValues: true,
   });
   const granted = link?.twitch_scopes ?? null;
   const missingScopeNodes = result.definition ? nodesMissingScopes(result.definition, granted) : [];

@@ -20,7 +20,8 @@ export function buildLinkRow(label = "Link your account") {
  * so callers can `if (!userId) return;` without duplicating the unlinked-account UX.
  */
 export async function requireLinkedAccount(interaction: ChatInputCommandInteraction): Promise<string | null> {
-  const { data } = await getDiscordIntegrationByDiscordUserId(supabase, interaction.user.id);
+  const { data, error } = await getDiscordIntegrationByDiscordUserId(supabase, interaction.user.id);
+  if (error) throw error;
 
   if (data?.user_id) return data.user_id;
 

@@ -99,6 +99,23 @@ const MAX_WAITING = 20;
 /** Per server and feature, the messages that still have to go out, one after the other. */
 const lines = new Map<string, { last: Promise<void>; waiting: number }>();
 
+/** What may still post a message: it waits for its turn, or looks something up first. */
+const going = new Set<Promise<void>>();
+
+/** The bot doesn't stop before this is done. Nothing else remembers these messages. */
+export function beforeStop(work: () => Promise<void>): Promise<void> {
+  const started = work();
+  going.add(started);
+  const over = () => void going.delete(started);
+  started.then(over, over);
+  return started;
+}
+
+/** For the stop of the bot. */
+export async function finishMemberPosts(): Promise<void> {
+  while (going.size > 0) await Promise.allSettled([...going]);
+}
+
 /** Posts one after the other. Never throws. */
 export function postInTurn(guildId: string, feature: MemberPostFeature, post: () => Promise<void>): Promise<void> {
   const key = `${feature}:${guildId}`;
@@ -113,5 +130,6 @@ export function postInTurn(guildId: string, feature: MemberPostFeature, post: ()
       line.waiting--;
       if (line.waiting === 0) lines.delete(key);
     });
-  return line.last;
+  const { last } = line;
+  return beforeStop(() => last);
 }

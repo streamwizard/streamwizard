@@ -66,8 +66,9 @@
   `ingest.node_silent` only looks at the age of the point.
   ws-server also writes the `ingest_stream` points of a Rust node, one per
   `ingest_stats` frame (§5.4). The rule `ingest.stream_stall` looks for
-  them: it fires for a session over 2 minutes old without one in the last
-  2 minutes, unless its node is silent, which is an alert of its own. CPU,
+  them: it fires for a session over 2 minutes old without one with `kbps`
+  above 0 in the last 2 minutes, unless its node is silent, which is an
+  alert of its own. CPU,
   memory, bandwidth and disk aren't sent for Rust nodes: those rules stay
   quiet. `probe.node_unreachable` asks port 8090 only on nodes that send no
   `node_health`. ws-server is the only path for these points: with

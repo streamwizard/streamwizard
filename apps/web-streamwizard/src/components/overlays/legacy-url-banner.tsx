@@ -3,7 +3,7 @@ import { ShieldAlert } from "lucide-react";
 import { reportError } from "@repo/sentry";
 import { createClient } from "@repo/supabase/next/server";
 import { getOverlaySceneSlugs } from "@repo/supabase/queries/overlays/overlays";
-import { LEGACY_SLUG_CUTOFF, isLegacySlug } from "@repo/supabase/overlay-slug";
+import { LEGACY_SLUG_CUTOFF, isLegacySlug, isRetiredSlug } from "@repo/supabase/overlay-slug";
 import { Alert, AlertDescription, AlertTitle } from "@repo/ui/components/ui/alert";
 
 interface LegacyOverlayUrlBannerProps {
@@ -28,17 +28,18 @@ export async function LegacyOverlayUrlBanner({ userId }: LegacyOverlayUrlBannerP
     return null;
   }
 
-  const count = (data ?? []).filter((scene) => isLegacySlug(scene.slug)).length;
+  const legacy = (data ?? []).filter((scene) => isLegacySlug(scene.slug));
+  const count = legacy.length;
   if (count === 0) return null;
 
   const overlays = count === 1 ? "1 overlay" : `${count} overlays`;
-  const retired = Date.now() >= LEGACY_SLUG_CUTOFF.getTime();
+  const retired = legacy.some((scene) => isRetiredSlug(scene.slug));
 
   return (
     <Alert className="mb-4 border-amber-500/40">
       <ShieldAlert className="h-4 w-4 text-amber-500" aria-hidden />
       <AlertTitle>
-        {retired ? `${overlays} stopped loading in OBS` : `${overlays} still use an old URL`}
+        {retired ? `${overlays} stopped loading in OBS` : `${overlays} still ${count === 1 ? "uses" : "use"} an old URL`}
       </AlertTitle>
       <AlertDescription>
         <p>

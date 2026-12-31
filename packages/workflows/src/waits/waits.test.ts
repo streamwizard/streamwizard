@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { twitchChatMessage, twitchFollow, twitchGiftSub } from "../catalog/twitch";
+import { mapTwitchEvent } from "../events/twitch";
 import type { NeutralEvent } from "../events/types";
 import { discordAccountLinked, discordButtonClicked, discordCommandUsed } from "../catalog/discord-triggers";
 import { flowWaitFor } from "../catalog/flow";
@@ -16,6 +17,15 @@ describe("waits", () => {
     expect(waitMatches({ personId: "1" }, twitchFollow.sample)).toBe(false);
     expect(waitMatches({ command: "!yes" }, chat("!YES please"))).toBe(true);
     expect(waitMatches({ command: "!yes" }, chat("no"))).toBe(false);
+  });
+
+  test("a reply to the bot counts as the command that is in it", () => {
+    const reply = { parent_message_id: "p", parent_message_body: "Type !yes", parent_user_id: "1", parent_user_name: "StreamWizard", parent_user_login: "streamwizard", thread_message_id: "p", thread_user_id: "1", thread_user_name: "StreamWizard", thread_user_login: "streamwizard" };
+    const people = { broadcaster_user_id: "100", broadcaster_user_login: "s", broadcaster_user_name: "S", chatter_user_id: "7", chatter_user_login: "v", chatter_user_name: "V" };
+    const message = { ...people, message_id: "m", message: { text: "@StreamWizard !yes", fragments: [] }, color: "", badges: [], message_type: "text", reply };
+    const event = mapTwitchEvent({ subscriptionType: "channel.chat.message", messageId: "n", timestamp: "2026-12-17T20:00:00Z", event: message });
+    expect(event && waitMatches({ command: "!yes" }, event)).toBe(true);
+    expect(event && waitValues(event).text).toBe("!yes");
   });
 
   test("a command left from waiting for chat doesn't stop another event", () => {

@@ -84,7 +84,7 @@ export function MessageEditor({ guildId, summary, saved, posted, serverName, ser
               channelId={draft.channelId}
               checked={draft.sendToFollowers}
               disabled={pending}
-              hint="They get it the first time you post it, not when you update it or when it goes out by itself."
+              hint='They get it when you post it, and your updates too. Discord then shows "(edited)" under it. Not when it goes out by itself.'
               onChange={(sendToFollowers) => change({ sendToFollowers })}
             />
           </div>

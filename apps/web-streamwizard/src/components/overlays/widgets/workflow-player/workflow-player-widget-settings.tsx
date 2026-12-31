@@ -37,10 +37,10 @@ export function WorkflowPlayerWidgetSettings({ item, updateItem }: OverlayInspec
       <InspectorSection title="Playback" defaultOpen>
         <div className="space-y-4">
           <div className="flex items-start gap-1 text-xs text-muted-foreground">
-            <span>Your workflows pick this player in their "in my overlay" steps, like "Play a clip in my overlay".</span>
+            <span>Your workflows pick this player in their &quot;in my overlay&quot; steps, like &quot;Play a clip in my overlay&quot;.</span>
             <InspectorHint label="About the Workflow player">
               It stays empty until a workflow sends it something. Clips, videos and messages show one at a time, in the order
-              they arrive. Sounds play right away, next to what's on screen.
+              they arrive. Sounds play right away, next to what&apos;s on screen.
             </InspectorHint>
           </div>
           <SwitchField

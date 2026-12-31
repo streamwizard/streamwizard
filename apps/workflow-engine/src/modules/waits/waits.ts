@@ -1,7 +1,7 @@
 import type { Json } from "@repo/supabase";
 import { eventActor } from "@repo/workflows/events/person";
 import type { NeutralEvent } from "@repo/workflows/events/types";
-import { type EventJob, eventJobId, type StepJob, StepJobSchema, stepJobId } from "@repo/workflows/queues";
+import { ENDED_WAITS_KEPT, type EventJob, eventJobId, type StepJob, StepJobSchema, stepJobId } from "@repo/workflows/queues";
 import { WaitMatchSchema, waitMatches, waitValues } from "@repo/workflows/waits/waits";
 import { z } from "zod";
 import type { CounterStore } from "@/modules/limits/rate";
@@ -90,8 +90,9 @@ export async function claimTimeout(deps: Pick<WaitDeps, "consume" | "store" | "e
 /** The job that moves a waiting run on because the event came. Its id differs from the timeout's. */
 export function happenedJob(waiting: StepJob, waitId: string, event: NeutralEvent): { job: StepJob; jobId: string } {
   const seq = waiting.seq + 1;
+  const endedWaits = [...(waiting.endedWaits ?? []), eventJobId(event)].slice(-ENDED_WAITS_KEPT);
   return {
-    job: { ...waiting, seq, resume: { waitId, outcome: "happened", values: waitValues(event) } },
+    job: { ...waiting, seq, endedWaits, resume: { waitId, outcome: "happened", values: waitValues(event) } },
     jobId: `${stepJobId(waiting.runId, seq)}_event`,
   };
 }
@@ -108,8 +109,9 @@ export async function resumeWaitingRuns(deps: WaitDeps, job: EventJob): Promise<
     if (!match.success || !waitMatches(match.data, job.event)) continue;
     // Without its job an event can't move the run on; the wait stays free for the timeout.
     const waiting = parseStored(StepJobSchema, await deps.store.get(jobKey(wait.id)));
-    // Nor can the event that started the run, handled again after something failed.
-    if (!waiting || eventJobId(waiting.event) === eventJobId(job.event)) continue;
+    if (!waiting) continue;
+    // Nor can the event that started the run or ended an earlier wait of it, handled again after something failed.
+    if ([eventJobId(waiting.event), ...(waiting.endedWaits ?? [])].includes(eventJobId(job.event))) continue;
     await claim(deps.store, wait.id, JSON.stringify(happenedJob(waiting, wait.id, job.event)));
     if (!(await queueClaimedEvent(deps, wait.id))) continue;
     // Closed only now: until the job is queued, a retry of this event must find the row.

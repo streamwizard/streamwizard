@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { PermissionFlagsBits, type Guild } from "discord.js";
+import { discordNonce } from "@repo/discord-api/nonce";
 import {
   resolveAnnouncement,
   toAnnouncementPayload,
@@ -18,7 +20,7 @@ import { createOneAtATime } from "../one-at-a-time";
 /** The slice of a discord.js channel this needs. */
 export interface AnnouncementChannel {
   id: string;
-  send(payload: AnnouncementPayload): Promise<{ id: string }>;
+  send(payload: AnnouncementPayload & { nonce: string; enforceNonce: true }): Promise<{ id: string }>;
   messages: {
     edit(messageId: string, payload: AnnouncementPayload): Promise<{ id: string }>;
     delete(messageId: string): Promise<unknown>;
@@ -63,6 +65,9 @@ export async function postAnnouncement(input: PostAnnouncementInput): Promise<Po
   if (issues.length > 0) throw new AnnouncementError(issues);
 
   const payload = toAnnouncementPayload(resolved);
+  // discord.js sends again when Discord's answer gets lost. With a nonce that isn't a second message.
+  // A new one each time, so staff can post the same announcement again.
+  const send = () => input.channel.send({ ...payload, nonce: discordNonce("announcement", randomUUID()), enforceNonce: true });
   if (input.previousMessageId) {
     try {
       const edited = await input.channel.messages.edit(input.previousMessageId, payload);
@@ -70,10 +75,10 @@ export async function postAnnouncement(input: PostAnnouncementInput): Promise<Po
     } catch (error) {
       if (!isUnknownMessage(error)) throw error;
     }
-    const sent = await input.channel.send(payload);
+    const sent = await send();
     return { messageId: sent.id, resent: true };
   }
-  const sent = await input.channel.send(payload);
+  const sent = await send();
   return { messageId: sent.id, resent: false };
 }
 

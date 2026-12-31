@@ -68,6 +68,18 @@ describe("Answer the command", () => {
     expect(sent.map((args) => (args as unknown[])[2])).toEqual(["first", "first", "more"]);
   });
 
+  test("a second answer isn't sent again after any trouble that leaves it open whether Discord posted it", async () => {
+    const triesFor = async (status: number) => {
+      const { sent, answer } = discord({ fails: () => (sent.length > 1 ? new DiscordWebhookRequestError("status", status) : null) });
+      await answer("Hi");
+      for (const _ of [1, 2]) await answer("More", { ...inDiscord, idempotencyKey: "y" }).catch(() => null);
+      return sent.length - 1;
+    };
+    expect(await Promise.all([500, 502, 504, 520, 524].map(triesFor))).toEqual([1, 1, 1, 1, 1]);
+    // Too busy to take it: that one may go again.
+    expect(await triesFor(503)).toBe(2);
+  });
+
   test("too late, a test and nothing to say are skipped, so the run goes on", async () => {
     for (const late of [discord({ kept: false }), discord({ fails: () => new DiscordWebhookGoneError() })]) {
       expect(JSON.stringify(await late.answer("Hi"))).toContain("too late");

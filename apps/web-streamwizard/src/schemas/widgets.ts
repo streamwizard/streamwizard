@@ -90,9 +90,11 @@ export const widgetIdsSchema = z
 
 export const widgetInstanceSchema = z.object({ overlayItemId: guidSchema, widgetId: guidSchema });
 
+/** `version` as in `updateWidgetSchema`: the widget the author is looking at. */
 export const publishWidgetSchema = z.object({
   widgetId: guidSchema,
   title: z.string().trim().min(1, "Give the listing a title").max(200, "Keep the title under 200 characters"),
   description: widgetDescription,
   tags: widgetTags,
+  version: z.string().max(64).optional(),
 });

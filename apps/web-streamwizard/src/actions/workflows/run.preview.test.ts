@@ -15,7 +15,7 @@ const chat = (message: string) =>
 
 // Spread the real exports: bun shares module mocks across test files.
 const realAuth = await import("@/lib/auth");
-mock.module("@/lib/auth", () => ({ ...realAuth, tryAuthContext: async () => ({ user: { id: "user-1" }, supabase: {}, broadcasterId: "1" }) }));
+mock.module("@/lib/auth", () => ({ ...realAuth, tryAuthContext: async () => ({ user: { id: "user-1", user_metadata: { name: "pia_on_discord" }, identities: [{ provider: "discord", id: "9", identity_data: { name: "pia_on_discord" } }, { provider: "twitch", id: "1", identity_data: { name: "pia_live", nickname: "Pia_Live" } }] }, supabase: {}, broadcasterId: "1" }) }));
 const realManage = await import("@repo/supabase/queries/workflows/manage");
 mock.module("@repo/supabase/queries/workflows/manage", () => ({
   ...realManage,
@@ -61,6 +61,11 @@ test("unsaved edits are what the preview shows, and stay unsaved", async () => {
 test("without edits it previews the saved version", async () => {
   const result = await previewTryWorkflow(WORKFLOW);
   expect(texts(result).join()).toContain("the saved text");
+});
+
+test("the streamer stands in with their own Twitch login and name", async () => {
+  const result = await previewTryWorkflow(WORKFLOW, {}, chat("{{ event.from.name }} is at twitch.tv/{{ event.from.login }}"));
+  expect(texts(result).join()).toContain("Pia_Live is at twitch.tv/pia_live");
 });
 
 test("unfinished or unreadable edits are refused with what is wrong", async () => {

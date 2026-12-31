@@ -30,7 +30,8 @@ describe("buildLastWriteByTagQuery", () => {
   // Flux rejects union() over an unbounded from(), so every branch carries its own range.
   it("bounds every bucket of a multi-bucket measurement", () => {
     const query = buildLastWriteByTagQuery("http_request", "service", "24h");
-    expect(query).toContain('union(tables: [from(bucket: "rest-api") |> range(start: -24h), from(bucket: "ingest-nodes") |> range(start: -24h)])');
+    const only = '|> range(start: -24h) |> filter(fn: (r) => r._measurement == "http_request")';
+    expect(query).toContain(`union(tables: [from(bucket: "rest-api") ${only}, from(bucket: "ws-server") ${only}, from(bucket: "ingest-nodes") ${only}])`);
   });
 });
 

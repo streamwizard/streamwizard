@@ -5,7 +5,7 @@ name: Build Check (Staging)
 # change isn't built. A newer push replaces a running check, and its own check
 # covers what this one didn't get to (staging-check-base.sh). Nothing waits for it.
 #
-# "Re-run all jobs" builds every app, such as after a change in Doppler.
+# "Re-run all jobs" builds every app. Needs no secrets.
 on:
   push:
     branches:
@@ -52,7 +52,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.apps != '[]'
     runs-on: ubuntu-latest
-    environment: staging
     strategy:
       fail-fast: true
       matrix:
@@ -62,9 +61,10 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Made-up settings, for the web apps: this only shows that it builds.
       - name: Build ${{ matrix.app }}
         run: |
-          docker build -t app --build-arg DOPPLER_TOKEN=${{ secrets.DOPPLER_TOKEN }} -f apps/${{ matrix.app }}/Dockerfile .
+          docker build -t app --build-arg SUPABASE_URL=http://127.0.0.1:54321 --build-arg SUPABASE_PUBLIC_KEY=stand-in -f apps/${{ matrix.app }}/Dockerfile .
 
       - name: Starts without Doppler
         run: scripts/docker/doppler-fallback.test.sh app

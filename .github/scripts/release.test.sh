@@ -20,8 +20,15 @@ case "$*" in
   "api repos/o/r/commits/main "*) [ -n "$MAIN" ] && echo "$MAIN" ;;
   "api repos/o/r/compare/production...main "*) echo "$AHEAD" ;;
   "api repos/o/r/compare/main...production "*) echo "$ONLY_ON_PRODUCTION" ;;
-  "run list "*) echo "$NEWER_RUN" ;;
-  "pr list "*) echo "$OPEN_PR" ;;
+  "run list "*)
+    [ "$GH_TOKEN" = read-only ] || exit 65
+    # The Nth call gets the Nth word, and the last one after that.
+    read -ra runs <<<"$NEWER_RUN"
+    call="$(grep -c "^gh run list" "$CALLS")"
+    echo "${runs[call <= ${#runs[@]} ? call - 1 : -1]}" ;;
+  "api repos/o/r/pulls?base=production&head=o:main&state=open "*) echo "$OPEN_PR" ;;
+  # This one goes by the name of the branch only.
+  "pr list "*) echo "${OTHER_PR:-$OPEN_PR}" ;;
   "pr create "*) echo "https://github.com/o/r/pull/12" ;;
   "pr merge "*) [ "$MERGES" = yes ] ;;
   *) echo "unexpected: gh $*" >&2 && exit 64 ;;
@@ -39,7 +46,7 @@ export REPO=o/r SHA=aaaaaaaaaaaaaaaa RETRY_SECONDS=0 ACTIONS_TOKEN=read-only
 export SUPABASE_DB_URL="postgresql://postgres.ref:a-password@db.invalid:5432/postgres" FLAGS="--yes --include-all"
 
 reset() {
-  export GH_TOKEN=token MAIN=$SHA AHEAD=3 NEWER_RUN=waiting OPEN_PR="" MERGES=yes ONLY_ON_PRODUCTION=0
+  export GH_TOKEN=token MAIN=$SHA AHEAD=3 NEWER_RUN=waiting OPEN_PR="" OTHER_PR="" MERGES=yes ONLY_ON_PRODUCTION=0
   export PLAN="Would push these migrations:" PLAN_WORKS=yes
 }
 
@@ -74,9 +81,9 @@ run() { # <pass|fail> <case> <script> [text the output, calls or step outputs mu
 reset
 run pass "ready: the newest commit goes on" release-ready.sh "newest=true"
 
-GH_TOKEN="" run fail "ready: no deploy token" release-ready.sh "PROD_DEPLOY_TOKEN is not set" '!newest='
+GH_TOKEN="" run fail "ready: no token" release-ready.sh "There is no token of the release app" '!newest='
 
-MAIN="" run fail "ready: a refused deploy token" release-ready.sh "GitHub refused PROD_DEPLOY_TOKEN" '!newest='
+MAIN="" run fail "ready: a refused token" release-ready.sh "GitHub refused the token of the release app" '!newest='
 
 ONLY_ON_PRODUCTION=4 run fail "ready: production was rolled back" release-ready.sh "docs/going-back.md" '!newest='
 
@@ -85,6 +92,7 @@ run pass "ready: a newer commit takes over" release-ready.sh "newest=false" "--c
 for state in missing cancelled failure; do
   NEWER_RUN=$state run fail "ready: the newer commit's run is $state" release-ready.sh "is: $state" '!newest='
 done
+NEWER_RUN="missing missing waiting" run pass "ready: the newer commit's run shows up a moment later" release-ready.sh "newest=false"
 
 reset
 run pass "dry run: migrations are waiting" release-dry-run.sh \
@@ -92,13 +100,24 @@ run pass "dry run: migrations are waiting" release-dry-run.sh \
 PLAN="Remote database is up to date." run pass "dry run: nothing is waiting" release-dry-run.sh "pending=false"
 PLAN="something new" run pass "dry run: an answer it doesn't know counts as waiting" release-dry-run.sh "pending=true"
 PLAN="Remote database is up to date." PLAN_WORKS=no run fail "dry run: refused" release-dry-run.sh '!pending='
+SUPABASE_DB_URL="" run fail "dry run: no database address" release-dry-run.sh "SUPABASE_DB_URL is not set" '!supabase db push' '!pending='
 
 run pass "merge: opens a PR and merges it" release-merge.sh \
   "pr create --repo o/r --base production --head main" "pr merge 12 --repo o/r --merge --admin --match-head-commit $SHA"
 OPEN_PR=7 run pass "merge: uses the PR that is open already" release-merge.sh "pr merge 7 " '!pr create'
-MAIN=bbbbbbbbbbbbbbbb run pass "merge: main moved on" release-merge.sh '!gh pr'
+OTHER_PR=666 run pass "merge: opens its own PR, by owner and branch" release-merge.sh "pr create " "pr merge 12 " '!666'
+OPEN_PR=7 OTHER_PR=666 run pass "merge: finds its own PR, by owner and branch" release-merge.sh "pr merge 7 " '!pr create' '!666'
+export MAIN=bbbbbbbbbbbbbbbb
+for state in waiting success "missing missing waiting"; do
+  NEWER_RUN=$state run pass "merge: main moved on, and its run is $state" release-merge.sh "--commit bbbbbbbbbbbbbbbb" "::notice::" '!gh pr'
+done
+for state in missing cancelled failure; do
+  NEWER_RUN=$state run fail "merge: main moved on, and its run is $state" release-merge.sh \
+    "::error::" "is: $state" "The migrations are done" '!gh pr'
+done
+reset
 AHEAD=0 run pass "merge: nothing to deploy" release-merge.sh '!gh pr'
-MERGES=no run fail "merge: refused every time" release-merge.sh "::error::Could not merge #12"
+MERGES=no run fail "merge: refused every time" release-merge.sh "::error::Could not merge #12" "from o:main at aaaaaaaa"
 
 # --- the workflow ---
 job() { awk -v job="  $1:" '$0 == job { on = 1; next } /^  [a-z]/ { on = 0 } on' "$workflow"; }
@@ -133,18 +152,33 @@ holds "workflow: only a tick on a manual run replaces the backup" grep -qxF \
   "        if: steps.plan.outputs.pending == 'true' && !inputs.own_backup" "$workflow"
 holds "workflow: nothing goes on after a failure" absent 'always\(\)|failure\(\)|cancelled\(\)|continue-on-error' "$workflow"
 holds "workflow: the merge has the environment's approval" grep -qxF "    environment: production" <(job release)
-holds "workflow: the builds can have an environment of their own" grep -qxF \
-  "    environment: \${{ vars.PRODUCTION_BUILD_ENVIRONMENT || 'production' }}" <(job build)
-holds "workflow: the builds only get the build token" absent "secrets\.(PROD|BACKUP)" <(job build)
+holds "workflow: the builds get no secret, and wait for no approval" absent "secrets[.[]|environment:" <(job build)
 for file in "$scripts/../workflows/"*.yml; do
   grep -qE "^ +packages: write" "$file" || continue
-  # The app images have one of their own: it holds the addresses that start a deploy.
+  # The app images have two of their own, one per branch: those hold the addresses
+  # that start a deploy.
   environment=node-images
-  if [ "$(basename "$file")" = app-images.yml ]; then environment=app-images; fi
-  holds "images: $(basename "$file") pushes from its own environment" grep -qxF "    environment: $environment" "$file"
+  if [ "$(basename "$file")" = app-images.yml ]; then
+    environment="\${{ github.ref == 'refs/heads/production' && 'app-images-production' || 'app-images' }}"
+  fi
+  holds "images: $(basename "$file") pushes from its own environment" \
+    test "$(grep -cxF "    environment: $environment" "$file")" = "$(grep -cE "^ +packages: write" "$file")"
 done
-holds "workflow: no other workflow holds the deploy token" absent 'PROD_DEPLOY_TOKEN' \
+# The production apps are deployed as soon as this branch moves, without a wait.
+holds "workflow: the merge is done by the release app: a push by the Actions token starts no workflow" \
+  grep -qxF "          GH_TOKEN: \${{ steps.merge-app.outputs.token }}" "$workflow"
+holds "workflow: only the release merges into production" absent 'release-merge\.sh|--base production' \
   --exclude=deploy-prod.yml "$scripts/../workflows"
+holds "workflow: no other workflow holds the key of the release app" absent 'RELEASE_APP_' \
+  --exclude=deploy-prod.yml "$scripts/../workflows"
+holds "workflow: the app is tried before anything changes, and again just before the merge" in_order \
+  "        id: app" "run: .github/scripts/release-ready.sh" "- name: Push Migrations" "        id: merge-app" "run: .github/scripts/release-merge.sh"
+holds "workflow: both steps that look for a newer run may read the runs" \
+  test "$(grep -cxF "          ACTIONS_TOKEN: \${{ github.token }}" <<<"$(job release)")" = 2
+for right in contents pull-requests workflows; do
+  holds "workflow: both tokens of the app get $right" test "$(grep -cxF "          permission-$right: write" "$workflow")" = 2
+done
+holds "workflow: no token of a person" absent 'DEPLOY_TOKEN' "$scripts/../workflows"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures case(s) failed."

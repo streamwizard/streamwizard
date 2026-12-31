@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { discordRulesAgreed } from "../catalog/discord-triggers";
 import { eventJobId } from "../queues";
 import { eventActor, eventMember, eventPerson } from "./person";
 import { accountLinked, buttonClicked, commandUsed, memberJoined, memberLeft, pollEnded, pollResult, roleChanged, rulesAgreed, serverBoosted, voiceChanged } from "./discord";
@@ -50,6 +51,11 @@ describe("events from a Discord server", () => {
     const first = rulesAgreed({ ...e, joinedAt: at }).id;
     expect(rulesAgreed({ ...later(3600), joinedAt: at }).id).toBe(first);
     expect(rulesAgreed({ ...e, joinedAt: later(3600).at }).id).not.toBe(first);
+  });
+
+  test("the trigger doesn't promise that somebody agrees only once: an old event is forgotten", () => {
+    expect(discordRulesAgreed.help).not.toMatch(/first time|again doesn't count/);
+    expect(discordRulesAgreed.help).toContain("Agreeing again soon after doesn't count, but much later it can.");
   });
 
   test("a role that goes on and off starts a workflow at most once a minute each way", () => {

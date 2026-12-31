@@ -1,5 +1,5 @@
 import { DiscordAPIError, type Guild, type GuildBasedChannel, type Message, MessageType, PermissionFlagsBits, RESTJSONErrorCodes, SnowflakeUtil } from "discord.js";
-import { pollEnded, pollResult, type PollResult } from "@repo/workflows/events/discord";
+import { POLL_LOOK_BACK_MS, pollEnded, pollResult, type PollResult } from "@repo/workflows/events/discord";
 import { atMost } from "@/lib/at-most";
 import { readServerAccess } from "@/modules/servers/access";
 import { handIn, inBackground, reportWorkflowError } from "./hand-in";
@@ -12,8 +12,6 @@ import { workflowServer, type WorkflowServer } from "./server";
 // asks who voted for what.
 
 const ENDED = "discord.poll_ended";
-/** How far back the bot looks after it was away. The engine remembers what it had for a day, so nothing starts twice. */
-const LOOK_BACK_MS = 12 * 60 * 60_000;
 /** The most messages Discord gives at once. */
 const PAGE = 100;
 /** Only a workflow ends a poll of the bot itself, and one that does so at once can start itself again and again. */
@@ -83,10 +81,13 @@ export async function hearPollResult(message: Message): Promise<void> {
   });
 }
 
-/** From when a poll that ended can start something here: not from before the first workflow for it was made. Null without one. */
+/**
+ * From when a poll that ended can start something here: not from before a workflow for it was switched on or got this start. Null without one.
+ * The engine remembers what it had for a day, so nothing starts twice.
+ */
 function lookFrom(server: WorkflowServer, triggers: LiveTriggers): number | null {
-  const made = triggersIn(server, triggers, ENDED).map(({ createdAt }) => Date.parse(createdAt));
-  return made.length === 0 ? null : Math.max(Date.now() - LOOK_BACK_MS, Math.min(...made));
+  const changed = triggersIn(server, triggers, ENDED).map(({ changedAt }) => Date.parse(changedAt));
+  return changed.length === 0 ? null : Math.max(Date.now() - POLL_LOOK_BACK_MS, Math.min(...changed));
 }
 
 /** The results in a channel since `from`, the oldest first. Nothing where nobody wrote since, or where the bot may not look back. */

@@ -4,7 +4,8 @@ import { getStep, listSteps } from "@repo/workflows/catalog/registry";
 import type { StepDef } from "@repo/workflows/catalog/types";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Button, cn, Input } from "@repo/ui";
 import { GripVertical, Search, TriangleAlert, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useBrowserValue } from "@/hooks/use-browser-value";
 import { filterSteps, groupSteps, hasStep, slotLabel, stepNote } from "@/lib/workflows/step-sheet";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { StepIcon } from "@/components/shared/workflows/step-icon";
@@ -55,9 +56,17 @@ function StepRow({ step, note, canClick, draggable, onPick }: StepRowProps) {
 /** Which providers the step list shows open, per browser. */
 const OPEN_KEY = "sw.workflows.step-list-open";
 
-function readOpenProviders(): string[] {
+function readStored(): string | null {
   try {
-    const raw = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]");
+    return localStorage.getItem(OPEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function toProviders(stored: string | null): string[] {
+  try {
+    const raw = JSON.parse(stored ?? "[]");
     return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === "string").slice(0, 20) : [];
   } catch {
     return [];
@@ -85,8 +94,10 @@ export function StepsPanel() {
   const openPicker = useWorkflowBuilderStore((s) => s.openPicker);
   const [query, setQuery] = useState("");
   // Providers the streamer opened, kept in this browser. All closed at first; a search opens them all.
-  const [opened, setOpened] = useState<readonly string[]>([]);
-  useEffect(() => setOpened(readOpenProviders()), []);
+  const stored = useBrowserValue(readStored, null);
+  // What was opened since: it also works with storage off.
+  const [changed, setChanged] = useState<readonly string[] | null>(null);
+  const opened = changed ?? toProviders(stored);
 
   const { plan } = useBuilderOptions();
   const select = useWorkflowBuilderStore((s) => s.select);
@@ -150,7 +161,7 @@ export function StepsPanel() {
               value={open}
               onValueChange={(next) => {
                 if (searching) return;
-                setOpened(next);
+                setChanged(next);
                 saveOpenProviders(next);
               }}
               className="-mt-2"

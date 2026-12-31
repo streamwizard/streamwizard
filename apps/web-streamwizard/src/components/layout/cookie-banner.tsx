@@ -5,6 +5,7 @@ import { denyConsent, getConsentStatus, grantConsent, hasGlobalPrivacyControl } 
 import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useBrowserValue } from "@/hooks/use-browser-value";
 import { enableSentryReplay } from "@/lib/tracking/sentry-replay";
 
 const content = {
@@ -39,9 +40,14 @@ type Tab = keyof typeof content;
 const choiceButton =
   "flex-1 rounded-lg border border-border bg-secondary px-3 py-3 text-xs font-medium text-secondary-foreground transition-colors hover:bg-secondary/80 cursor-pointer sm:py-2";
 
+/** Nobody answered yet: not the visitor, and not their browser for them. */
+const mustAsk = () => getConsentStatus() === "pending" && !hasGlobalPrivacyControl();
+
 export function CookieBanner() {
-  const [mounted, setMounted] = useState(false);
-  const [visible, setVisible] = useState(false);
+  // Only the browser knows the answer, so the server's page never has the banner.
+  const unanswered = useBrowserValue(mustAsk, false);
+  const [answered, setAnswered] = useState(false);
+  const visible = unanswered && !answered;
   const [tab, setTab] = useState<Tab>("normal");
   // Phones only: the long text and the voice switch stay folded away until
   // asked for, so the card does not cover the page. From sm up both always show.
@@ -72,35 +78,29 @@ export function CookieBanner() {
       root.style.removeProperty("--cookie-banner-left");
       window.dispatchEvent(new Event("cookie-banner-change"));
     };
-  }, [visible, mounted]);
+  }, [visible]);
 
   useEffect(() => {
-    setMounted(true);
-    if (getConsentStatus() !== "pending") return;
     // The browser already answered for them. Same path as the Decline button,
     // recorded so we don't ask again; Cookie settings in the footer still
     // lets them change it.
-    if (hasGlobalPrivacyControl()) {
-      denyConsent("gpc");
-      return;
-    }
-    setVisible(true);
+    if (getConsentStatus() === "pending" && hasGlobalPrivacyControl()) denyConsent("gpc");
   }, []);
 
   function accept() {
     grantConsent();
     void enableSentryReplay();
-    setVisible(false);
+    setAnswered(true);
     toast(content[tab].acceptToast.title, { description: content[tab].acceptToast.description });
   }
 
   function decline() {
     denyConsent("button");
-    setVisible(false);
+    setAnswered(true);
     toast(content[tab].declineToast.title, { description: content[tab].declineToast.description });
   }
 
-  if (!mounted || !visible) return null;
+  if (!visible) return null;
 
   const c = content[tab];
 

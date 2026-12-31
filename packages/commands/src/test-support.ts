@@ -10,6 +10,7 @@ let made = 0;
 export const command = (settings: Partial<CommandInput> = {}): Command => ({
   ...CommandSchema.parse({ names: [`command${++made}`], answer: "Hi", ...settings }),
   id: `id-${made}`,
+  updatedAt: "2027-01-01T00:00:00+00:00",
   workflow: settings.workflowId ? { name: "Hype", state: "on", readyMade: null, answers: false } : null,
 });
 

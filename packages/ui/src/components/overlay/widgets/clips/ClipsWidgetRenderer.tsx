@@ -155,7 +155,8 @@ export function ClipsWidgetRenderer<TCursor>({ fetchNextClip, config, editor }: 
       ) : null}
 
       {currentClip ? (
-        <div style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
+        // Above both players (0 and 1), below the "No clips match" message and the editor's own layers (10).
+        <div style={{ position: "absolute", inset: 0, zIndex: 2, pointerEvents: "none" }}>
           {config.displayFieldOrder.map((key: DisplayFieldKey) => {
             if (!config.displayFields[key]) return null;
             const layout = config.displayFieldLayouts[key] ?? DEFAULT_FIELD_LAYOUT;

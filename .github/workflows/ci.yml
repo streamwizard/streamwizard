@@ -3,6 +3,10 @@ name: CI
 # The one workflow every PR runs. It works out what the PR touches, calls the
 # matching check workflows, and reports a single result: ci-ok.
 #
+# It also runs for GitHub's merge queue, which tests a PR once more, merged onto
+# staging and the PRs before it in the queue. Without ci-ok on merge_group, a
+# queue would wait until its timeout and merge nothing.
+#
 # ci-ok is meant to be the only required status check. A workflow skipped by a
 # `paths:` filter never reports, so requiring one of those would leave PRs
 # waiting forever; ci-ok always runs and treats a skipped check as fine.
@@ -14,19 +18,29 @@ on:
     branches:
       - staging
       - main
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
 
+# A new push to a PR replaces its running check. An entry in the merge queue has
+# a commit of its own, so it never cancels another entry.
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
+  group: ci-${{ github.event.pull_request.number || github.event.merge_group.head_sha }}
   cancel-in-progress: true
+
+env:
+  # In the merge queue: the commit this entry is merged onto, which is staging or
+  # the entry before it. Staging itself can be behind that. Empty for a PR.
+  QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
 
 jobs:
   changes:
     name: Changed areas
     runs-on: ubuntu-latest
     outputs:
+      base: ${{ steps.areas.outputs.base }}
       code: ${{ steps.areas.outputs.code }}
       packages: ${{ steps.areas.outputs.packages }}
       db: ${{ steps.areas.outputs.db }}
@@ -40,10 +54,11 @@ jobs:
       scripts: ${{ steps.areas.outputs.scripts }}
     steps:
       # A PR run checks out the merge commit, so its first parent is the base
-      # branch and the diff against it is exactly what the PR changes.
+      # branch and the diff against it is exactly what the PR changes. The base of
+      # a queue entry can be further back, so that run gets the whole history.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
           persist-credentials: false
 
       - name: Match changed files to areas
@@ -51,13 +66,17 @@ jobs:
         # Naming the shell turns on pipefail. Without it a crash in the script
         # is hidden by tee, every check is skipped and ci-ok goes green.
         shell: bash
-        run: bash .github/scripts/changed-areas.sh HEAD^1 HEAD | tee -a "$GITHUB_OUTPUT"
+        run: |
+          echo "base=$QUEUE_BASE" | tee -a "$GITHUB_OUTPUT"
+          bash .github/scripts/changed-areas.sh "${QUEUE_BASE:-HEAD^1}" HEAD | tee -a "$GITHUB_OUTPUT"
 
   code:
     name: Code
     needs: changes
     if: needs.changes.outputs.code == 'true'
     uses: ./.github/workflows/pr-check.yml
+    with:
+      base: ${{ needs.changes.outputs.base }}
 
   packages:
     name: Packages
@@ -70,6 +89,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.db == 'true'
     uses: ./.github/workflows/db-check.yml
+    with:
+      base: ${{ needs.changes.outputs.base }}
 
   docs:
     name: Docs
@@ -119,6 +140,11 @@ jobs:
     if: needs.changes.outputs.scripts == 'true'
     uses: ./.github/workflows/scripts-check.yml
 
+  # Always, whatever the PR touches: these tests read files in many folders.
+  cross-folder:
+    name: Cross-folder
+    uses: ./.github/workflows/cross-folder-check.yml
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest
@@ -142,12 +168,12 @@ jobs:
       # added and removed again is still in the public history. --redact keeps
       # the value out of this public log.
       - name: Scan the PR's commits
-        run: /tmp/gitleaks git --config .github/gitleaks.toml --redact --verbose --no-banner --log-opts="HEAD^1..HEAD" .
+        run: /tmp/gitleaks git --config .github/gitleaks.toml --redact --verbose --no-banner --log-opts="${QUEUE_BASE:-HEAD^1}..HEAD" .
 
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, code, packages, db, docs, rust, android, obs-plugin, obs-container, backup, app-images, scripts, secrets]
+    needs: [changes, code, packages, db, docs, rust, android, obs-plugin, obs-container, backup, app-images, scripts, cross-folder, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any check failed or was cancelled

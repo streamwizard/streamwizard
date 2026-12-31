@@ -55,10 +55,6 @@ jobs:
     name: Build ${{ matrix.app.name }}
     needs: only-main
     runs-on: ubuntu-latest
-    # The builds only need the settings that end up in the pages, so they have an
-    # environment of their own (production-build) with a Doppler token for just
-    # those. The repository variable names it once it exists.
-    environment: ${{ vars.PRODUCTION_BUILD_ENVIRONMENT || 'production' }}
     permissions:
       contents: read
     strategy:
@@ -81,12 +77,21 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Only to see that it builds: App Images or Dokploy makes the images that run,
+      # after the merge. So a web app gets made-up settings, and no secret is within
+      # reach of the build.
       - name: Build ${{ matrix.app.name }}
         run: |
-          docker build --build-arg DOPPLER_TOKEN=${{ secrets.DOPPLER_TOKEN }} -f ${{ matrix.app.dockerfile }} .
+          docker build --build-arg SUPABASE_URL=http://127.0.0.1:54321 --build-arg SUPABASE_PUBLIC_KEY=stand-in -f ${{ matrix.app.dockerfile }} .
 
   # Migration and merge share one job, so nothing can come between them and one
   # approval on the environment covers both.
+  #
+  # Infisical puts the secrets in the GitHub environment, from the folder /github
+  # of prod. Change them there, not in GitHub.
+  #
+  # The merge is done by a GitHub App of the organization, so a release doesn't
+  # hang on one person's token. docs/going-back.md says how the app is set up.
   release:
     name: Migrate & merge into production
     needs: build
@@ -101,18 +106,26 @@ jobs:
         with:
           persist-credentials: false
 
+      # With every right the merge needs, so a release stops here when one is
+      # missing: before anything changes.
+      - name: Get a token of the release app
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
       - name: Is this still the newest commit?
         id: ready
         env:
-          GH_TOKEN: ${{ secrets.PROD_DEPLOY_TOKEN }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           ACTIONS_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: .github/scripts/release-ready.sh
-
-      - name: Install Doppler CLI
-        if: steps.ready.outputs.newest == 'true'
-        uses: dopplerhq/cli-action@4819d808ab99e5cde19a0637a16536a4038fad73 # v4
 
       - name: Install Supabase CLI
         if: steps.ready.outputs.newest == 'true'
@@ -139,17 +152,17 @@ jobs:
       - name: Dry run against Production Supabase
         if: steps.ready.outputs.newest == 'true'
         id: plan
-        run: doppler run -- .github/scripts/release-dry-run.sh
+        run: .github/scripts/release-dry-run.sh
         env:
-          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
 
       # The BACKUP_ settings are secrets of the `production` environment. Without
       # them this step fails and names the ones that are missing.
       - name: Back up production
         if: steps.plan.outputs.pending == 'true' && !inputs.own_backup
-        run: doppler run -- infra/supabase-backup/release/backup.sh
+        run: infra/supabase-backup/release/backup.sh
         env:
-          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
           BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
           BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
@@ -167,21 +180,35 @@ jobs:
       # Can go once production has migration 20261222152000.
       - name: Hold the stream event clean-up
         if: steps.plan.outputs.pending == 'true'
-        run: doppler run -- .github/scripts/hold-event-cleanup.sh
+        run: .github/scripts/hold-event-cleanup.sh
         env:
-          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
 
       - name: Push Migrations to Production Supabase
         if: steps.ready.outputs.newest == 'true'
         run: |
-          doppler run --command="supabase db push --db-url \$SUPABASE_DB_URL $FLAGS"
+          # shellcheck disable=SC2086 # FLAGS holds several flags
+          supabase db push --db-url "$SUPABASE_DB_URL" $FLAGS
         env:
-          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+
+      # A token works for an hour, and the backup and the migrations take time.
+      - name: Get a fresh token for the merge
+        if: steps.ready.outputs.newest == 'true'
+        id: merge-app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
 
       - name: Merge main into production through a PR
         if: steps.ready.outputs.newest == 'true'
         env:
-          GH_TOKEN: ${{ secrets.PROD_DEPLOY_TOKEN }}
+          GH_TOKEN: ${{ steps.merge-app.outputs.token }}
+          ACTIONS_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: .github/scripts/release-merge.sh

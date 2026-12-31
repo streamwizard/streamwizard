@@ -9,6 +9,7 @@ import { findCategory, getTicketConfig, type TicketConfig } from "@/lib/tickets/
 import { feedbackRow } from "@/lib/tickets/close/feedback";
 import { CONTENT_MAX, cutFilledText } from "@/lib/tickets/fit-text";
 import { ticketVariableValues } from "@/lib/tickets/intro";
+import { isOpenerDeleted } from "@/lib/tickets/opener";
 import { canOpenAnother } from "@/lib/tickets/open/open-again";
 import { ticketStatsValues } from "@/lib/tickets/stats";
 import { renderTranscriptText, transcriptFileName } from "@/lib/tickets/transcript/transcript-file";
@@ -62,6 +63,7 @@ async function closingText(guild: Guild, ticket: DiscordTicket, config: TicketCo
 }
 
 export async function sendCloseDm(guild: Guild, ticket: DiscordTicket): Promise<void> {
+  if (isOpenerDeleted(ticket)) return;
   try {
     const config = await getTicketConfig(guild.id);
     if (!config.settings?.dm_on_close) return;

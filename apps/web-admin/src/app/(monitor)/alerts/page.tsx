@@ -31,6 +31,7 @@ function formatSince(iso: string | null): string {
 export default async function AlertsPage() {
   const env = homeEnv();
   const [states, worker] = await Promise.all([getAlertStates(supabaseAdmin, env), getAlertWorkerStatus()]);
+  // eslint-disable-next-line react-hooks/purity -- a server component: it runs once per request, and never again in the browser
   const now = Date.now();
 
   const firing = states

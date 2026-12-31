@@ -6,9 +6,11 @@ import { nextNodeId } from "@repo/workflows/definition/graph";
 import type { RunCounts, SkippedRunReason } from "@/modules/counts/counts";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
 import { type EventJob, eventJobId, MAX_CHAIN_DEPTH, type StepJob, stepJobId } from "@repo/workflows/queues";
+import { POLL_LOOK_BACK_MS } from "@repo/workflows/events/discord";
 import { eventActor, eventChatMessage } from "@repo/workflows/events/person";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 import type { WorkflowRunMessage } from "@repo/workflows/messages";
+import { storedEvent } from "@repo/workflows/run-detail";
 import type { ActiveWorkflowTrigger } from "@repo/supabase/queries/workflows/triggers";
 import type { Json } from "@repo/supabase";
 import { type RunBudget, runBudget } from "@/modules/limits/rate";
@@ -24,6 +26,9 @@ import { commandCooldown, onlyWhileLive, triggerMatches, usageRules } from "./ma
 
 /** Older than this (the engine was down), an event is news to nobody. Longer than an event job's retries take. */
 const MAX_EVENT_AGE_MS = 10 * 60_000;
+
+/** The result of a poll is still news later: the bot hands in the ones that ended while it was away. */
+const maxAgeOf = (event: NeutralEvent): number => MAX_EVENT_AGE_MS + (event.type === "discord.poll_ended" ? POLL_LOOK_BACK_MS : 0);
 
 type RunRow = {
   id: string;
@@ -83,7 +88,10 @@ export type IntakeResult = {
 const AUDIENCE_MESSAGE = "Skipped: we couldn't check whether this person may use it.";
 const GONE_MESSAGE = "This version of the workflow is gone. Reload the page and try again.";
 const CHECK_MESSAGE = "Skipped: we couldn't check whether this may run now.";
-const LATE_MESSAGE = "Skipped: this happened more than 10 minutes before we could handle it.";
+const lateMessage = (event: NeutralEvent): string => {
+  const minutes = maxAgeOf(event) / 60_000;
+  return `Skipped: this happened more than ${minutes < 60 ? `${minutes} minutes` : `${Math.floor(minutes / 60)} hours`} before we could handle it.`;
+};
 const LOOP_MESSAGE = "Skipped: this looked like a loop between chat bots.";
 
 /** Who started too many runs in one minute, per budget. */
@@ -150,9 +158,10 @@ export function createIntake(deps: IntakeDeps) {
   /**
    * Throws when "who can use this" couldn't be checked, so the event is tried
    * again. The other workflows still start; on a retry their run already
-   * exists. On the last attempt the history says why nothing ran.
+   * exists. On the last attempt the history says why nothing ran. `retry`: this
+   * event was handled before, so a run of it may be there without its first step.
    */
-  async function handle(job: EventJob, lastAttempt = false): Promise<IntakeResult> {
+  async function handle(job: EventJob, lastAttempt = false, retry = false): Promise<IntakeResult> {
     const result: IntakeResult = { started: [], skipped: [] };
     const { event } = job;
 
@@ -182,7 +191,7 @@ export function createIntake(deps: IntakeDeps) {
     const budget = runBudget(event);
     const eventId = eventJobId(event);
 
-    const late = now() - Date.parse(event.occurredAt) > MAX_EVENT_AGE_MS;
+    const late = now() - Date.parse(event.occurredAt) > maxAgeOf(event);
 
     let checkFailure: { error: unknown } | null = null;
     const missed: { trigger: ActiveWorkflowTrigger; reason: SkippedRunReason }[] = [];
@@ -194,19 +203,20 @@ export function createIntake(deps: IntakeDeps) {
         workflowId: trigger.workflow_id,
         userId: job.userId,
         version: trigger.version,
-        triggerEvent: event as unknown as Json,
+        triggerEvent: storedEvent(event) as unknown as Json,
         isTest: job.test,
         chainDepth: depth,
       };
       if (late) {
-        await refuse(run, "too_late", LATE_MESSAGE);
+        await refuse(run, "too_late", lateMessage(event));
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "too_late" });
         missed.push({ trigger, reason: "too_late" });
         continue;
       }
       let allowed: boolean;
       try {
-        allowed = await allowedNow(job, trigger);
+        // A run that was written may start: it was allowed then, and refusing it now would leave it on "running".
+        allowed = (retry && (await deps.hasNoSteps(run.id))) || (await allowedNow(job, trigger));
       } catch (error) {
         checkFailure ??= { error };
         missed.push({ trigger, reason: "check_failed" });

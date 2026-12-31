@@ -2,7 +2,7 @@
 
 import { cn } from "@repo/ui";
 import { CircleAlert, CircleCheck, Loader2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { findTwitchCategories, findTwitchChannels, type TwitchCategoryMatch, type TwitchChannelMatch } from "@/actions/workflows/twitch-lookup";
 import { requestOrFail } from "@/lib/actions/guard-request";
 
@@ -46,9 +46,8 @@ export function TwitchLookupHint({
   const text = value.trim();
   const dynamic = text.includes("{{");
   const [result, setResult] = useState<{ text: string; result: Result } | null>(null);
-  // Kept in a ref so a new callback each render doesn't ask Twitch again.
-  const foundRef = useRef(onFound);
-  foundRef.current = onFound;
+  // An effect event, so a new callback each render doesn't ask Twitch again.
+  const tellFound = useEffectEvent((match: Match) => onFound?.(match));
 
   useEffect(() => {
     if (!text || dynamic) return;
@@ -61,7 +60,7 @@ export function TwitchLookupHint({
       ).then((next) => {
         if (!live) return;
         setResult({ text, result: next });
-        if (next.exact) foundRef.current?.(next.exact);
+        if (next.exact) tellFound(next.exact);
       });
     }, WAIT_MS);
     return () => {

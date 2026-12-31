@@ -3,10 +3,11 @@ import type { Guild } from "discord.js";
 import { discordNonce } from "@repo/discord-api/nonce";
 import type { BuiltMessage } from "@repo/discord-message";
 import { reportError } from "@repo/sentry";
-import { BuiltMessageError, BuiltMessageSendError, publishBuiltMessage, type ExtraActionRow } from "@/lib/built-message";
+import { BuiltMessageError, BuiltMessageSendError, CantEditError, publishBuiltMessage, type ExtraActionRow, type PublishBuiltMessageInput } from "@/lib/built-message";
 import type { MessageChannel } from "@/lib/channel-checks";
 import { deletePosts } from "@/modules/messages/delete-posts";
 import { fillMessage } from "@/modules/messages/fill-message";
+import { readFollowers } from "@/modules/messages/followers";
 import { mediaBaseOf, readMessageFacts, serverPictures } from "@/modules/messages/message-facts";
 import { checkPostChannel, findOldChannel } from "@/modules/messages/post-channel";
 import { refuse, type Refused } from "@/modules/messages/refusal";
@@ -36,15 +37,21 @@ export interface PostDesignInput extends Subject {
   design: BuiltMessage;
   /** Rows under the design that aren't part of it. */
   extraRows?: ExtraActionRow[];
+  /**
+   * For what can go to the servers that follow the channel: whether it should
+   * be there. Discord knows better, so this is for when it doesn't say.
+   */
+  sentToFollowers?: boolean;
 }
 
 /**
  * `posted` is what is in Discord now. Save it, also with a refusal: then a part
  * is there, and the next try replaces it. Or the new one didn't get through, and
  * the old one is where it was. Or all of it is there (`isWhole`), and an old one too.
+ * `atFollowers`: the messages the servers that follow the channel already have.
  */
 export type PostDesignResult =
-  | { posted: { channel: MessageChannel; messageIds: string[]; isWhole: boolean }; refused: Refused | null }
+  | { posted: { channel: MessageChannel; messageIds: string[]; isWhole: boolean; atFollowers?: string[] }; refused: Refused | null }
   | { posted: null; refused: Refused };
 
 const NO_ANSWER = refuse("other", "Discord didn't answer. Try again in a minute.");
@@ -57,11 +64,13 @@ interface OldPost {
 
 /**
  * Posts the design in the channel. What was there before goes once the new one
- * is there, and is never edited: Discord writes "(edited)" under a message that
+ * is there, and isn't edited: Discord writes "(edited)" under a message that
  * was. The price is that it moves to the bottom of the channel, without its
- * reactions and its pin.
+ * reactions and its pin. Only a message that servers follow is edited where it
+ * stands, when it can be: they lose their copy when the old one goes.
  */
-export async function postDesign({ guild, what, postedAt, userId, channelId, design, extraRows }: PostDesignInput): Promise<PostDesignResult> {
+export async function postDesign(input: PostDesignInput): Promise<PostDesignResult> {
+  const { guild, what, postedAt, userId, channelId, design, extraRows, sentToFollowers } = input;
   const channels = await findChannels({ guild, what, postedAt }, channelId, design).catch((error: unknown) => {
     reportError(error, `discord-bot ${what}: find channel`, { guildId: guild.id });
     return null;
@@ -73,29 +82,62 @@ export async function postDesign({ guild, what, postedAt, userId, channelId, des
   const attempt = randomUUID();
   const old: OldPost | null = before && postedAt.message_ids.length > 0 ? { channel: before, messageIds: postedAt.message_ids } : null;
   try {
-    const { messageIds } = await publishBuiltMessage({
+    const message = {
       channel: sendOnce(channel, (index) => discordNonce("post-design", attempt, String(index))),
       message: fillMessage(design, await readMessageFacts(guild, userId)),
       values: {},
       extraRows,
       pictures: serverPictures(guild),
       allowedUploadBase: mediaBaseOf(userId),
-    });
-    const left = old ? (await deletePosts(old.channel, old.messageIds)).left : [];
-    if (!old || left.length === 0) return { refused: null, posted: { channel, messageIds, isWhole: true } };
+    };
+    const edited = old && sentToFollowers !== undefined ? await editForFollowers(message, old, channel, sentToFollowers) : null;
+    if (edited && "failure" in edited) {
+      // All that was there still is, so the next try goes on with it.
+      const { messageIds, cause, done } = edited.failure;
+      return { refused: explainHalfEdit(explainFailure(cause, what, guild.id, done > 0), channel, done), posted: { channel, messageIds, isWhole: false } };
+    }
+    const { messageIds } = edited ?? (await publishBuiltMessage(message));
+    const atFollowers = edited?.atFollowers ?? [];
+    const left = old ? (await deletePosts(old.channel, old.messageIds.filter((id) => !messageIds.includes(id)))).left : [];
+    if (!old || left.length === 0) return { refused: null, posted: { channel, messageIds, isWhole: true, atFollowers } };
     const moved = old.channel.id !== channel.id;
     const refused = refuse("partly_sent", moved ? explainLeftover(what, channel.name, old.channel.name) : explainTwice(what, channel.name));
     // In the same channel the row can remember the old one too, and the next try deletes it. First,
     // because isPosted() looks at the last one.
-    return { refused, posted: { channel, messageIds: moved ? messageIds : [...left, ...messageIds], isWhole: true } };
+    return { refused, posted: { channel, messageIds: moved ? messageIds : [...left, ...messageIds], isWhole: true, atFollowers } };
   } catch (error) {
     if (error instanceof BuiltMessageError) return { refused: refuse("design", error.message), posted: null };
     if (!(error instanceof BuiltMessageSendError)) throw error;
-    if (old) return stayThere(explainFailure(error.cause, what, guild.id, false), channel, error.messageIds, old);
-    const { messageIds } = error;
-    return { refused: explainFailure(error.cause, what, guild.id, messageIds.length > 0), posted: { channel, messageIds, isWhole: false } };
+    const { messageIds, cause } = error;
+    if (old) return stayThere(explainFailure(cause, what, guild.id, false), channel, messageIds, old);
+    return { refused: explainFailure(cause, what, guild.id, messageIds.length > 0), posted: { channel, messageIds, isWhole: false } };
   }
 }
+
+/** Edits what the servers that follow the channel have. Null when they have nothing, or when it has to be posted again. */
+async function editForFollowers(
+  message: PublishBuiltMessageInput,
+  old: OldPost,
+  channel: MessageChannel,
+  expected: boolean,
+): Promise<{ messageIds: string[]; atFollowers: string[] } | { failure: BuiltMessageSendError } | null> {
+  if (old.channel.id !== channel.id) return null;
+  const { published, areThere, isIncomplete } = await readFollowers(channel, old.messageIds, expected);
+  if (!areThere || isIncomplete) return null;
+  // In the order of the channel. The row can have one first that couldn't be deleted.
+  const messageIds = [...old.messageIds].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1));
+  try {
+    const edited = await publishBuiltMessage({ ...message, previous: { channel, messageIds }, onlyEdit: true });
+    return { messageIds: edited.messageIds, atFollowers: published };
+  } catch (error) {
+    if (error instanceof CantEditError) return null;
+    if (error instanceof BuiltMessageSendError) return { failure: error };
+    throw error;
+  }
+}
+
+const explainHalfEdit = (refused: Refused, channel: MessageChannel, done: number): Refused =>
+  refused.code === "partly_sent" ? refused : refuse(refused.code, `${refused.error} ${done > 0 ? "A part of it has changed already." : `Nothing changed in #${channel.name}.`}`);
 
 /** The new one didn't get to its channel whole. The old one still works, so what there is of the new one goes. */
 async function stayThere(refused: Refused, channel: MessageChannel, sent: string[], old: OldPost): Promise<PostDesignResult> {

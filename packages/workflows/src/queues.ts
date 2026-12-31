@@ -49,6 +49,9 @@ export type StepOutputs = z.infer<typeof StepOutputsSchema>;
 /** Most jobs one run may take, retries of a step included: a hard stop for a step Twitch keeps putting off. */
 export const MAX_RUN_JOBS = 200;
 
+/** How many events that ended a wait a run remembers. An event is tried again for minutes only, so the last few do. */
+export const ENDED_WAITS_KEPT = 10;
+
 export const StepJobSchema = z.object({
   runId: uuid,
   workflowId: uuid,
@@ -70,6 +73,8 @@ export const StepJobSchema = z.object({
   outputs: StepOutputsSchema,
   /** The steps that failed while the run went on, and the ones skipped because they needed those: a later step that needs their values is skipped too. */
   failed: z.array(z.string().max(40)).max(100).optional(),
+  /** The events (`eventJobId`) that ended this run's last waits: handled again, they must not end the next one. */
+  endedWaits: z.array(z.string().max(300)).max(ENDED_WAITS_KEPT).optional(),
   /** Set on the job that moves a "Wait for" step on: the event came, or the time ran out. */
   resume: z
     .object({
