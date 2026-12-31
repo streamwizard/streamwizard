@@ -125,13 +125,14 @@ export async function dropPendingOnline(client: DBClient, broadcasterId: string,
   if (error) throw error;
 }
 
-/** The kept events that came in after `since`, each with the user whose channel it is for. */
-export async function listPendingOnline(client: DBClient, since: Date): Promise<{ event: Json; userId: string }[]> {
-  const { data, error } = await client
+/** The kept events that came in after `since`, and with `before` up to then, each with the user whose channel it is for. */
+export async function listPendingOnline(client: DBClient, since: Date, before?: Date): Promise<{ event: Json; userId: string }[]> {
+  const kept = client
     .from("broadcaster_live_status")
     .select("pending_online_event, integrations_twitch!inner(user_id)")
     .not("pending_online_event", "is", null)
     .gte("pending_online_at", since.toISOString());
+  const { data, error } = await (before ? kept.lt("pending_online_at", before.toISOString()) : kept);
   if (error) throw error;
   return (data ?? []).flatMap((row) =>
     row.pending_online_event ? [{ event: row.pending_online_event, userId: row.integrations_twitch.user_id }] : []
