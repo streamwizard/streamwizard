@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { type Condition, evaluateCondition } from "../conditions/evaluate";
 import { choosePath, type WorkflowPath } from "../conditions/paths";
 import { getStep } from "../catalog/registry";
 import { valueKey } from "../catalog/state";
@@ -107,6 +108,13 @@ describe("workflow templates", () => {
       { to: "tell", kind: "yes" },
       { to: "help", kind: "no" },
     ]);
+  });
+
+  test("a new member is only nudged while they are there without a role", () => {
+    const { nodes } = getTemplate("discord-help-newcomers")!.build({ overlayItemId: null });
+    const { when } = nodes.find((node) => node.id === "no_role")!.config as { when: Condition };
+    const nudges = (member: Record<string, unknown>) => evaluateCondition(when, { event: {}, steps: { member } });
+    expect([nudges({ name: "Pia", roles: "" }), nudges({ name: "Pia", roles: "Gamer" }), nudges({ name: "", roles: "" }), nudges({})]).toEqual([true, false, false, false]);
   });
 
   test("without a player, only the overlay steps need a setting", () => {

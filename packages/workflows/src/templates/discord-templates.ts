@@ -120,7 +120,8 @@ export const discordHelpNewcomers: WorkflowTemplate = {
       { id: "trigger", type: "discord.member_joined", config: {} },
       { id: "wait", type: "flow.wait", config: { seconds: 24 * HOUR } },
       { id: "member", type: "discord.lookup_member", config: { personFrom: "discord", memberId: "{{ event.member.id }}" } },
-      { id: "no_role", type: "flow.condition", config: { when: { field: "steps.member.roles", op: "not_exists" } } },
+      // Somebody who left has no roles either, and no name.
+      { id: "no_role", type: "flow.condition", config: { when: { all: [{ field: "steps.member.name", op: "exists" }, { field: "steps.member.roles", op: "not_exists" }] } } },
       {
         id: "help",
         type: "discord.send_message",
