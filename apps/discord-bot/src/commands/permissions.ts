@@ -43,7 +43,7 @@ export default {
     const focused = interaction.options.getFocused().toLowerCase();
     const access = interaction.guildId ? await getServerAccess(interaction.guildId) : null;
     const choices = [...interaction.client.commands.keys()]
-      .filter((name) => name.includes(focused) && access !== null && hasCommand(access, name))
+      .filter((name) => name.toLowerCase().includes(focused) && access !== null && hasCommand(access, name))
       .slice(0, 25)
       .map((name) => ({ name, value: name }));
 
@@ -66,10 +66,12 @@ export default {
     }
 
     const subcommand = interaction.options.getSubcommand();
-    const commandName = interaction.options.getString("command")?.toLowerCase();
+    const typed = interaction.options.getString("command");
+    // Right-click entries have capitals in their name, slash commands never do.
+    const commandName = [...interaction.client.commands.keys()].find((name) => name.toLowerCase() === typed?.toLowerCase());
 
-    if (commandName && !(interaction.client.commands.has(commandName) && hasCommand(await getServerAccess(interaction.guildId), commandName))) {
-      await interaction.reply({ content: `Unknown command \`/${commandName}\`.`, flags: MessageFlags.Ephemeral });
+    if (typed !== null && !(commandName && hasCommand(await getServerAccess(interaction.guildId), commandName))) {
+      await interaction.reply({ content: `Unknown command \`/${typed}\`.`, flags: MessageFlags.Ephemeral });
       return;
     }
 
