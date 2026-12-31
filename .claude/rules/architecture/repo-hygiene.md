@@ -29,6 +29,7 @@ The rulebook only holds if machines check it. Every rule a tool can check should
 | Secrets in the PR's commits (gitleaks) | `ci.yml` |
 | Links in the docs, and links the PR changes | `docs-check.yml`, `link-check.yml` |
 | A ticket number on a maintainer's PR (a reminder, it never fails) | `ticket-check.yml` |
+| A second look at sign-in, tokens, payments, the database and releases (one comment, it never blocks) | `second-review.yml` |
 | The database backup, the workflows and their scripts | `backup-check.yml`, `scripts-check.yml` |
 | Rust, Android, the OBS plugin and the Cloud OBS image | `rust-check.yml`, `android-check.yml`, `obs-plugin-check.yml`, `obs-container-check.yml` |
 
@@ -93,6 +94,10 @@ Today ESLint checks the three Next apps, and an error fails the PR; a warning do
   - The queue has to merge with merge commits: `check-migrations.sh` finds the PR's own branch through the second parent, and fails an entry that has none.
 - **`staging-check.yml` tests staging after every merge,** because two green PRs can still break each other: types, tests and lint, the tests that read other folders, and the database tests when the database changed, for everything since the last merge it passed on. A deploy never waits for it. When it is red, the newest merges don't fit together: fix that before you merge more.
 - **`build-check-staging.yml` builds the images of the apps that changed** since its last green run, from the Dockerfiles Dokploy uses for production. `changed-apps.sh` decides which; "Re-run all jobs" builds every app. The builds here and in `deploy-prod.yml` only show that an app builds: they get made-up settings and no secrets.
+- **`second-review.yml` lets Claude read a PR that touches a risky part.** The files that count as risky are in its `paths:` list: a new folder for sign-in, tokens or payments goes in there. It skips drafts, bots and forks, runs again on a push, and stops at $3 or 15 minutes. It is not a required check: red means the review didn't finish.
+  - Claude only gets to read the checkout. Another job posts the comment. Nothing else of what it says ends up in the log.
+  - The comment only describes what the PR itself brings in, on or next to a changed line (`second-review.sh`). Anything else is counted, not named, because everybody can read it. Ask for a review of the branch in your own Claude Code session for the rest.
+  - Without its secret it does nothing and stays green.
 - **Caches come from `staging`.** GitHub lets a PR read the caches of its base branch, not those of other PRs or of the merge queue, so `warm-caches.yml` runs the Rust and Android checks on `staging` when their dependencies change. A new slow check that downloads or compiles dependencies joins it.
 - **A secret in a workflow comes from a GitHub environment**, never from the repository's own list, so only the branches of that environment can use it. Infisical fills those environments: add or change a secret there, not on GitHub, and never use the token of a person. A new workflow that needs one goes in the environment it belongs to:
 
@@ -103,6 +108,7 @@ Today ESLint checks the three Next apps, and an error fails the PR; a warning do
   | `node-images` | `staging`, `production` | no | `GHCR_PUSH_TOKEN` |
   | `deploy-check` | `staging`, `production` | no | `PRODUCTION_HEALTH_URLS`, `STAGING_HEALTH_URLS` (both optional) |
   | `staging` | `staging` | no | `SUPABASE_DB_URL` (Infisical puts it there, from the folder `/github` of staging) |
+  | `second-review` | `refs/pull/*/merge` (the PRs) | no | `ANTHROPIC_API_KEY`, a key of its own workspace with a monthly limit (Infisical puts it there, from the folder `/github/second-review` of staging) |
 
 - **A gitleaks false positive** gets a `gitleaks:allow` comment on the line; a whole class of them goes in `.github/gitleaks.toml`. A real hit means the secret is already public: rotate it first, then clean up.
 - **Ratchet, never loosen.** Checks that start with existing violations (dupes threshold, knip, dependency-cruiser) record a baseline. A PR may lower it, never raise it.
