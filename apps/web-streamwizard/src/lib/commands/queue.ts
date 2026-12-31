@@ -26,6 +26,12 @@ export function cardPlace(server: Pick<DiscordServerChoices, "channels" | "probl
   return { options, isLost: picked !== "" && !options.some(({ value }) => value === picked) };
 }
 
+/** What stands above that list. It is about the picked channel, which isn't the one the message is in until it moved. */
+export function cardLabel(postedIn: string | null, picked: string): string {
+  if (postedIn === null || picked === "") return "Pick a channel";
+  return picked === postedIn ? "It's in this channel" : "It's not in this channel yet";
+}
+
 /** What is typed in the window. */
 export type QueueDraft = Omit<QueueSettings, "players_per_game" | "max_waiting"> & { players_per_game: string; max_waiting: string };
 export type QueueErrors = Partial<Record<keyof QueueSettings, string>>;

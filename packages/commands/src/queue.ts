@@ -21,7 +21,9 @@ export const QUEUE_VALUES: readonly CommandValue[] = [
 
 const known = new Set(QUEUE_VALUES.map(({ path }) => path));
 const between = (max: number) => `Pick a number from 1 to ${max}.`;
-const count = (max: number) => z.number(between(max)).int(between(max)).min(1, between(max)).max(max, between(max));
+const whole = (max: number) => `Pick a whole number from 1 to ${max}.`;
+// .int() goes last: only a number in range hears that it has to be a whole one.
+const count = (max: number) => z.number(between(max)).min(1, between(max)).max(max, between(max)).int(whole(max));
 
 export const QueueSettingsSchema = z.object({
   players_per_game: count(QUEUE_LIMITS.playersPerGame),
