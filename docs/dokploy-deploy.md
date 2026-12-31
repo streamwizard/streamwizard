@@ -1,9 +1,10 @@
 # Dokploy deployment settings
 
 On staging, Dokploy builds none of the apps: it downloads their
-[images from GitHub](#images-from-github). On production it still builds them, from
-the branch `production`. The build settings below are for an app that Dokploy
-builds.
+[images from GitHub](#images-from-github). On production you
+[change the apps over](#changing-over-on-production) one at a time. Until then
+Dokploy builds an app, from the branch `production`. The build settings below are
+for an app that Dokploy builds.
 
 All app Dockerfiles in this monorepo expect the **Docker build context to be the
 repository root** (`.`), because they install the whole Bun workspace and copy
@@ -66,9 +67,10 @@ In the build log, check the context transfer near the top:
 Nine apps have a Dockerfile of their own, and those are copies of two:
 `infra/docker/service.Dockerfile` for the services and
 `infra/docker/web.Dockerfile` for the web apps. The build argument `APP` says
-which app to build. The images for staging come from the two shared files already.
-On production, Dokploy still builds from the nine. This is how each app changes
-over there, one at a time. The image stays the same, so nothing changes for users.
+which app to build. The [images from GitHub](#images-from-github) come from the two
+shared files. An app that Dokploy builds on production uses its own file until you
+change it, and this is how, one app at a time. The image stays the same, so nothing
+changes for users. An app that gets its image from GitHub can skip this.
 
 | App | Docker File | Build argument |
 | --- | --- | --- |
@@ -110,7 +112,8 @@ files.
 
 ### When every app has changed over
 
-Then the nine files can go, in one pull request. `git grep -E 'apps/.+/Dockerfile'` finds what else uses them: the workflows that
+That is: each app on production builds from a shared file, or gets its image from
+GitHub. Then the nine files can go, in one pull request. `git grep -E 'apps/.+/Dockerfile'` finds what else uses them: the workflows that
 build images, the local stacks, the checks in `.github/scripts` and this page.
 The Compose files of the local stacks start a web app with
 `bun apps/<app>/server.js`. In an image from the shared file that is
@@ -135,8 +138,8 @@ doesn't bring a database back.
 
 After each push to `production`, the workflow **Check Deploy** waits up to an
 hour until the apps answer with the new commit. It turns red and names the app
-when one keeps running an older version: look at that app's last build here in
-Dokploy. An app that never answers is only a warning, but when it could check no
+when one keeps running an older version: look at that app's job in **App Images**,
+and at its last deploy in Dokploy. An app that never answers is only a warning, but when it could check no
 app at all the run is red too: open the site yourself. To check staging, start
 the workflow by hand on the branch `staging`.
 
@@ -154,13 +157,19 @@ Apps without an address are listed in the run as not checked. The addresses are
 never printed.
 
 An app that keeps an older commit is fine when nothing it is made of changed
-since. That happens once its watch paths are set, see below.
+since. That happens with an image from GitHub, and once its watch paths are set, see
+below. After going back it names the commit of the image from before.
 
 ## Images from GitHub
 
-The workflow **App Images** builds the apps after each push to `staging` and puts
-the images on GHCR. Dokploy then only downloads them, and only for the apps whose
-files changed. The images for staging are private: `<app>-staging`.
+The workflow **App Images** builds the apps after each push to `staging` or
+`production` and puts the images on GHCR. Dokploy then only downloads them, and only
+for the apps whose files changed. The images are private, and each environment has
+its own: `<app>-staging` and `<app>-production`.
+
+On staging it does this for every app. On production only for the apps in the
+repository variable `PRODUCTION_IMAGES`. Dokploy builds the others itself, and
+without that variable the workflow does nothing there.
 
 **An image has to be there, and be private, before its first build.** An image that
 a workflow makes is as public as the repository, and GitHub can't make a public one
@@ -170,15 +179,19 @@ private again. The workflow checks it and builds nothing otherwise. Per app:
    own login (it needs `write:packages`). Don't give it a label with the address of
    the repository.
 2. On GitHub, the package > Package settings: change **Internal** to **Private** if
-   it says that, and never pick **Public**. Under **Manage Actions access**, add
-   this repository with the role **Write**.
+   it says that, and never pick **Public**. For staging, add this repository under
+   **Manage Actions access** with the role **Write**. For production, leave that
+   empty: those images are pushed with a token that only the branch `production` has
+   (`GHCR_PUSH_TOKEN`, below).
 
 **Dokploy needs a login to download them**, once for all apps: Settings > Registry,
 address `ghcr.io`, your GitHub name, and a personal access token (classic) that can
 only do `read:packages`. When that token ends, new images don't arrive and the apps
 keep running the version they have.
 
-Then an app changes over, one at a time:
+### Changing over on staging
+
+One app at a time:
 
 1. In Dokploy, the app > **General** > Provider **Docker**: image
    `ghcr.io/streamwizard/<app>-staging:edge`. No username or password: Dokploy
@@ -191,6 +204,61 @@ Then an app changes over, one at a time:
    `app-images`, which only the branch `staging` can use.
 
 An app without a line there gets an image and no deploy.
+
+### Changing over on production
+
+**Once, before the first app.** The files of this workflow have to be on the branch
+`production`, so after they were in a release. Keep this order:
+
+1. On GitHub: Settings > Environments > New environment, `app-images-production`.
+   Under **Deployment branches and tags**, choose **Selected branches and tags** and
+   add only the branch `production`. No reviewers: the release was approved already.
+2. In Infisical, environment `prod`, make the folder `/github/app-images`, and a sync
+   from it to that GitHub environment, like the one for staging. It holds:
+   - `DEPLOY_HOOKS`: leave it out until step 5 of the first app.
+   - `GHCR_PUSH_TOKEN`: a personal access token (classic) that can only do
+     `write:packages`. Without it nothing is built for production.
+   - `SENTRY_AUTH_TOKEN`.
+   - The settings of the web apps, with the values of production: the same names as in
+     staging's folder.
+   - Only when needed: `MORE_BUILD_ARGS` and `SERVER_ACTIONS_KEY_…`, see
+     [The web apps](#the-web-apps).
+
+**For each app.** `alert-worker` first, then `web-admin`, and when both run well, the
+others. Not during a release, and do steps 4 and 5 right after each other: in between,
+nobody deploys the app.
+
+1. Make the private package `<app>-production`, with the tag `private`, as described
+   above. Give this repository no access to it.
+2. On GitHub: Settings > Secrets and variables > Actions > **Variables**, the
+   repository variable `PRODUCTION_IMAGES`: add the name of the app. The names have a
+   space between them: `alert-worker web-admin`. From now on the app gets an image
+   with each release that changes it. Dokploy keeps building and deploying the app.
+3. Start **App Images** by hand and choose the branch `production`. The job of the app
+   is green and says that there is a new image. Apps that changed over before are left
+   alone.
+4. In Dokploy, the app > **General** > Provider **Docker**: image
+   `ghcr.io/streamwizard/<app>-production:edge`. No username or password. Leave
+   **Autodeploy** on. Save and deploy. From here Dokploy doesn't build it anymore.
+   Check that the app works and is healthy.
+5. Copy the webhook address from the app's **Deployments** tab. In Infisical, `prod`,
+   `/github/app-images`: add a line to `DEPLOY_HOOKS` with the name of the app, a space
+   and that address. Never do this before step 4: Dokploy would then deploy the app
+   twice, from its own build and once more for the address.
+6. When the secret is on GitHub, start **App Images** by hand on `production` again.
+   The job says `Dokploy deploys <app>.`, and Dokploy shows a new deploy. Now the
+   address works too, and the next release does it by itself. Does it say that the app
+   didn't change? Then it ran on these images before: start the job of this app again.
+
+**Nothing waits for the migrations here.** The release merges a commit into the branch
+`production` when its migrations are done, and only then App Images starts.
+
+**To let Dokploy build an app again:** remove its line from `DEPLOY_HOOKS` and its name
+from `PRODUCTION_IMAGES`, then set Provider **GitHub** with the branch `production` and
+deploy. Do this too before you go back to a version from before App Images worked for
+production: [going-back.md](./going-back.md#bring-back-the-old-apps).
+
+### Staging waits for its migrations
 
 **The database goes first.** The images are built right away, but an app is only
 deployed once **Deploy Staging Database Migrations** is green for the same commit.
@@ -208,36 +276,58 @@ hand.
 - **When the log says that the migrations never ran,** start them by hand on
   `staging`. With nothing new to apply they change nothing.
 
-**Going back, and doing it again:**
+### Going back, and doing it again
 
 - **To go back to an earlier version:** put its tag in the image field, such as
-  `sha-<commit>`, and deploy. New images then don't reach the app until it says
-  `edge` again.
+  `sha-<commit>`, and deploy. The package on GitHub lists the tags, and an app's
+  [health answer](#which-version-runs) names the commit of the image it runs. New
+  images then don't reach the app until it says `edge` again. For a whole release on
+  production, use [going-back.md](./going-back.md).
 - **When Dokploy didn't take a deploy,** the job is red and the next run tries
   again, also when the app didn't change in between. The tag `deployed` is the last
   image Dokploy said yes to.
 - **When the registry doesn't answer,** the workflow asks a few times, then the job
   is red with the error in its log. Start that job again.
-- **To deploy again:** start the workflow by hand on `staging`, or the job of one
-  app again in the newest run. An older run leaves it to the newest one.
+- **To deploy one app again:** start its job again in the newest run. An older run
+  leaves it to the newest one.
+- **To deploy every app again:** start the workflow by hand on `staging`. On
+  `production` that only builds and deploys what is missing, so it doesn't restart
+  apps that are fine.
 - **To let Dokploy build again:** Provider **GitHub**, and remove its line from
-  `DEPLOY_HOOKS`.
+  `DEPLOY_HOOKS`. For production, see [above](#changing-over-on-production).
 - The settings don't change: they come from the app's **Environment** when it
   starts. The Build tab and watch paths do nothing with an image.
 
-**The web apps** also need settings while they build, and those end up in the pages.
-They are secrets of the environment `app-images` on GitHub. Infisical fills them in,
-from the folder `/github/app-images`. The names are in the workflow. After a change
-there, start the workflow by hand: a changed setting makes a new image. The image of
-a web app must never be public, also not for production: the key of its server
-actions is in it (see "Server actions key").
+### The web apps
+
+These also need settings while they build, and those end up in the pages. They are
+secrets of the environment on GitHub: `app-images` for staging and
+`app-images-production` for production. Infisical fills them in, from the folder
+`/github/app-images` of `staging` and of `prod`. The names are in the workflow. After a
+change there, start the workflow by hand on that branch: a changed setting makes a new
+image.
+
+Two of them are optional, and staging can do without:
+
+- `MORE_BUILD_ARGS`: other `NEXT_PUBLIC_*` settings that the environment has, one
+  `NAME=value` per line. All three web apps get them. `infra/docker/web.Dockerfile`
+  lists the names. **Before a web app on production changes over,** compare that list
+  with the build arguments it has in Dokploy, or with Doppler when it still has a
+  `DOPPLER_TOKEN`. A setting that is forgotten here is missing from the pages.
+- `SERVER_ACTIONS_KEY_WEB_STREAMWIZARD`, `SERVER_ACTIONS_KEY_WEB_ADMIN` and
+  `SERVER_ACTIONS_KEY_WEB_OVERLAY`: the [server actions key](#server-actions-key-web-streamwizard-web-admin-web-overlay)
+  of each app. When the app has that key in Dokploy or Doppler now, put the same value
+  here before it changes over.
+
+The image of a web app must never be public, also not for production: that key is in it.
 
 ## Rebuild only what changed
 
 Without watch paths Dokploy builds every app again on every push. With them it
 only builds an app when a file changed that ends up in its image: the app
-itself, the shared packages it uses, the lockfile and a few root files. This is for
-production: on staging, App Images looks at the same files.
+itself, the shared packages it uses, the lockfile and a few root files. This is only for
+an app on production that Dokploy builds. For an app with an image from GitHub, App
+Images looks at the same files and Dokploy ignores its watch paths.
 
 [`infra/dokploy/watch-paths.txt`](../infra/dokploy/watch-paths.txt) has the line
 for each app. Start with one app:
@@ -251,9 +341,10 @@ for each app. Start with one app:
 3. Do the other apps.
 
 Dokploy writes nothing back to the repository, so when a pull request changes
-`watch-paths.txt`, change the same line in Dokploy after the merge. CI fails
-when the file is out of date: `.github/scripts/app-paths.sh --watch` makes it
-again. To see the paths of one app: `.github/scripts/app-paths.sh rest-api`.
+`watch-paths.txt`, change the same line in Dokploy after the merge, for each app that
+Dokploy still builds. CI fails when the file is out of date:
+`.github/scripts/app-paths.sh --watch` makes it again. To see the paths of one app:
+`.github/scripts/app-paths.sh rest-api`.
 
 Two things don't start a build, so press **Deploy** yourself:
 
@@ -419,8 +510,9 @@ Then set it in **one** of these places:
 
 If both are set, Doppler's value wins, at build and at runtime.
 
-- [Images from GitHub](#images-from-github) don't get the key: App Images only
-  passes `SENTRY_AUTH_TOKEN` as a build secret.
+- [Images from GitHub](#the-web-apps) get the key from a secret with a name per app,
+  such as `SERVER_ACTIONS_KEY_WEB_ADMIN`. Without it each new image has a key of its
+  own. The app must not have another key in its **Environment** or in Doppler then.
 - Docker doesn't rebuild a cached layer because a secret or a Doppler value
   changed. Deploy a new commit, or build without cache, after adding the key.
 - The first deploy with the key still gives every action a new id. Tabs stay

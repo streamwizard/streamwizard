@@ -155,11 +155,20 @@ holds "workflow: the merge has the environment's approval" grep -qxF "    enviro
 holds "workflow: the builds get no secret, and wait for no approval" absent "secrets[.[]|environment:" <(job build)
 for file in "$scripts/../workflows/"*.yml; do
   grep -qE "^ +packages: write" "$file" || continue
-  # The app images have one of their own: it holds the addresses that start a deploy.
+  # The app images have two of their own, one per branch: those hold the addresses
+  # that start a deploy.
   environment=node-images
-  if [ "$(basename "$file")" = app-images.yml ]; then environment=app-images; fi
-  holds "images: $(basename "$file") pushes from its own environment" grep -qxF "    environment: $environment" "$file"
+  if [ "$(basename "$file")" = app-images.yml ]; then
+    environment="\${{ github.ref == 'refs/heads/production' && 'app-images-production' || 'app-images' }}"
+  fi
+  holds "images: $(basename "$file") pushes from its own environment" \
+    test "$(grep -cxF "    environment: $environment" "$file")" = "$(grep -cE "^ +packages: write" "$file")"
 done
+# The production apps are deployed as soon as this branch moves, without a wait.
+holds "workflow: the merge is done by the release app: a push by the Actions token starts no workflow" \
+  grep -qxF "          GH_TOKEN: \${{ steps.merge-app.outputs.token }}" "$workflow"
+holds "workflow: only the release merges into production" absent 'release-merge\.sh|--base production' \
+  --exclude=deploy-prod.yml "$scripts/../workflows"
 holds "workflow: no other workflow holds the key of the release app" absent 'RELEASE_APP_' \
   --exclude=deploy-prod.yml "$scripts/../workflows"
 holds "workflow: the app is tried before anything changes, and again just before the merge" in_order \

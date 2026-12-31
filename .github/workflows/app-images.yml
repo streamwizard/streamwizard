@@ -1,24 +1,29 @@
 name: App Images
 
-# Builds the images of the apps on staging and pushes them to GHCR. Dokploy only
-# downloads them, so the server that runs production builds nothing for these.
-# How an app changes over: "Images from GitHub" in docs/dokploy-deploy.md.
+# Builds the images of the apps on staging and production and pushes them to GHCR.
+# Dokploy only downloads them, so the server that runs production builds nothing
+# for these. How an app changes over: "Images from GitHub" in docs/dokploy-deploy.md.
 #
 #   files-<hash>   named after the files in it; never moves
 #   sha-<commit>   the commit that built it; never moves
-#   edge           what staging should run: Dokploy downloads this one
+#   edge           what the branch should run: Dokploy downloads this one
 #   deployed       the last image Dokploy agreed to deploy
 #
 # An app whose files didn't change isn't built or deployed, unless Dokploy didn't
-# take its last deploy. The others are built right away, and deployed once
-# deploy-staging-db.yml is green for the same commit.
+# take its last deploy. The others are built right away. On staging they are
+# deployed once deploy-staging-db.yml is green for the same commit. The branch
+# production only moves after its migrations (deploy-prod.yml).
 #
-# All of them are private and only for staging: <app>-staging. A web app needs an
-# image per environment anyway: the addresses of one end up in its pages.
+# On production an app is skipped until its name is in the repository variable
+# PRODUCTION_IMAGES: Dokploy builds it then. Without that variable nothing runs,
+# because GitHub makes an environment that isn't there yet, open to every branch.
+#
+# All of them are private, one per environment: <app>-staging, <app>-production. A
+# web app needs that anyway: the addresses of one end up in its pages.
 on:
   push:
-    branches: [staging]
-  # Builds what is missing and deploys every app again.
+    branches: [staging, production]
+  # Builds what is missing. On staging it also deploys every app again.
   workflow_dispatch:
 
 permissions:
@@ -32,13 +37,13 @@ concurrency:
 jobs:
   image:
     name: ${{ matrix.app }}
-    if: github.ref == 'refs/heads/staging'
+    if: github.ref == 'refs/heads/staging' || (github.ref == 'refs/heads/production' && vars.PRODUCTION_IMAGES != '')
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # Limited to the branch staging. Holds the addresses that start a deploy.
-    environment: app-images
+    # Each one is limited to its branch. Holds the addresses that start a deploy.
+    environment: ${{ github.ref == 'refs/heads/production' && 'app-images-production' || 'app-images' }}
     permissions:
-      # To see how the migrations went.
+      # To see how the migrations of staging went.
       actions: read
       contents: read
       packages: write
@@ -62,7 +67,7 @@ jobs:
             file: infra/docker/switcher/Dockerfile
     env:
       APP: ${{ matrix.app }}
-      PRIVATE_IMAGE: ${{ matrix.app }}-staging
+      PRIVATE_IMAGE: ${{ matrix.app }}-${{ github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,7 +77,8 @@ jobs:
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          # Production has a token of its own: only that branch may push its images.
+          password: ${{ secrets.GHCR_PUSH_TOKEN || secrets.GITHUB_TOKEN }}
 
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
@@ -81,6 +87,10 @@ jobs:
         # Naming the shell turns on pipefail: a crash in the script stops here.
         shell: bash
         run: .github/scripts/app-image.sh find "$APP" | tee -a "$GITHUB_OUTPUT"
+        env:
+          BRANCH: ${{ github.ref_name }}
+          PRODUCTION_IMAGES: ${{ vars.PRODUCTION_IMAGES }}
+          DEPLOY_HOOKS: ${{ secrets.DEPLOY_HOOKS }}
 
       - name: Build and push
         if: steps.image.outputs.build == 'true'
@@ -96,10 +106,13 @@ jobs:
           tags: |
             ghcr.io/streamwizard/${{ env.PRIVATE_IMAGE }}:${{ steps.image.outputs.tag }}
             ghcr.io/streamwizard/${{ env.PRIVATE_IMAGE }}:sha-${{ github.sha }}
-          cache-from: type=gha,scope=app-${{ matrix.app }}
-          cache-to: type=gha,mode=max,scope=app-${{ matrix.app }}
+          # Production builds everything itself, from its own commit.
+          cache-from: ${{ github.ref_name == 'staging' && format('type=gha,scope=app-{0}', matrix.app) || '' }}
+          cache-to: ${{ github.ref_name == 'staging' && format('type=gha,mode=max,scope=app-{0}', matrix.app) || '' }}
 
-      - name: Deploy it to staging
+      - name: Deploy it
+        # Skipped for an app that Dokploy still builds.
+        if: steps.image.outputs.tag != ''
         run: .github/scripts/app-image.sh release "$APP" "$TAG"
         env:
           TAG: ${{ steps.image.outputs.tag }}
@@ -108,18 +121,19 @@ jobs:
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           DEPLOY_HOOKS: ${{ secrets.DEPLOY_HOOKS }}
-          # A run started again: maybe the deploy is what went wrong.
-          FORCE: ${{ github.event_name == 'workflow_dispatch' || github.run_attempt > 1 }}
+          # A run started again: maybe the deploy is what went wrong. By hand on
+          # production is for one app, and leaves the ones that run alone.
+          FORCE: ${{ (github.event_name == 'workflow_dispatch' && github.ref_name == 'staging') || github.run_attempt > 1 }}
 
   web:
     name: ${{ matrix.app }}
-    if: github.ref == 'refs/heads/staging'
+    if: github.ref == 'refs/heads/staging' || (github.ref == 'refs/heads/production' && vars.PRODUCTION_IMAGES != '')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # Infisical fills in the settings below (docs/dokploy-deploy.md).
-    environment: app-images
+    environment: ${{ github.ref == 'refs/heads/production' && 'app-images-production' || 'app-images' }}
     permissions:
-      # To see how the migrations went.
+      # To see how the migrations of staging went.
       actions: read
       contents: read
       packages: write
@@ -129,17 +143,21 @@ jobs:
         include:
           - app: web-streamwizard
             dsn: SENTRY_DSN_WEB_STREAMWIZARD
+            key: SERVER_ACTIONS_KEY_WEB_STREAMWIZARD
           - app: web-admin
             dsn: SENTRY_DSN_WEB_ADMIN
+            key: SERVER_ACTIONS_KEY_WEB_ADMIN
           - app: web-overlay
             dsn: SENTRY_DSN_WEB_OVERLAY
+            key: SERVER_ACTIONS_KEY_WEB_OVERLAY
     env:
       APP: ${{ matrix.app }}
-      PRIVATE_IMAGE: ${{ matrix.app }}-staging
-      # All of it ends up in the pages. A change here is a new image.
+      PRIVATE_IMAGE: ${{ matrix.app }}-${{ github.ref_name }}
+      # All of it ends up in the pages. A change here is a new image. The secret
+      # MORE_BUILD_ARGS holds what only one environment has, one NAME=value per line.
       BUILD_ARGS: |
         APP=${{ matrix.app }}
-        APP_ENV=staging
+        APP_ENV=${{ github.ref_name }}
         SUPABASE_URL=${{ secrets.SUPABASE_URL }}
         SUPABASE_PUBLIC_KEY=${{ secrets.SUPABASE_PUBLIC_KEY }}
         WS_SERVER_URL=${{ secrets.WS_SERVER_URL }}
@@ -157,7 +175,8 @@ jobs:
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          # Production has a token of its own: only that branch may push its images.
+          password: ${{ secrets.GHCR_PUSH_TOKEN || secrets.GITHUB_TOKEN }}
 
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
@@ -165,6 +184,11 @@ jobs:
         id: image
         shell: bash
         run: .github/scripts/app-image.sh find "$APP" | tee -a "$GITHUB_OUTPUT"
+        env:
+          BRANCH: ${{ github.ref_name }}
+          PRODUCTION_IMAGES: ${{ vars.PRODUCTION_IMAGES }}
+          DEPLOY_HOOKS: ${{ secrets.DEPLOY_HOOKS }}
+          MORE_SETTINGS: ${{ secrets.MORE_BUILD_ARGS }}${{ secrets[matrix.key] }}
 
       # No cache: GitHub's is readable from pull requests, and the layers of the
       # build hold what the image has to keep private.
@@ -176,15 +200,19 @@ jobs:
           file: infra/docker/web.Dockerfile
           build-args: |
             ${{ env.BUILD_ARGS }}
+            ${{ secrets.MORE_BUILD_ARGS }}
             SENTRY_RELEASE=${{ github.sha }}
           secrets: |
             SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}
+            ${{ secrets[matrix.key] && format('NEXT_SERVER_ACTIONS_ENCRYPTION_KEY={0}', secrets[matrix.key]) }}
           push: true
           tags: |
             ghcr.io/streamwizard/${{ env.PRIVATE_IMAGE }}:${{ steps.image.outputs.tag }}
             ghcr.io/streamwizard/${{ env.PRIVATE_IMAGE }}:sha-${{ github.sha }}
 
-      - name: Deploy it to staging
+      - name: Deploy it
+        # Skipped for an app that Dokploy still builds.
+        if: steps.image.outputs.tag != ''
         run: .github/scripts/app-image.sh release "$APP" "$TAG"
         env:
           TAG: ${{ steps.image.outputs.tag }}
@@ -193,4 +221,4 @@ jobs:
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           DEPLOY_HOOKS: ${{ secrets.DEPLOY_HOOKS }}
-          FORCE: ${{ github.event_name == 'workflow_dispatch' || github.run_attempt > 1 }}
+          FORCE: ${{ (github.event_name == 'workflow_dispatch' && github.ref_name == 'staging') || github.run_attempt > 1 }}

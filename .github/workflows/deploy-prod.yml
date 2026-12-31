@@ -77,8 +77,9 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Only to see that it builds: Dokploy makes the images that run. So a web app
-      # gets made-up settings, and no secret is within reach of the build.
+      # Only to see that it builds: App Images or Dokploy makes the images that run,
+      # after the merge. So a web app gets made-up settings, and no secret is within
+      # reach of the build.
       - name: Build ${{ matrix.app.name }}
         run: |
           docker build --build-arg SUPABASE_URL=http://127.0.0.1:54321 --build-arg SUPABASE_PUBLIC_KEY=stand-in -f ${{ matrix.app.dockerfile }} .

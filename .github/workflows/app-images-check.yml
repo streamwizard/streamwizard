@@ -1,7 +1,7 @@
 name: App Images Check
 
 # Builds one service and one web app from the shared Dockerfiles in infra/docker,
-# and starts them. Nothing else builds from these two until Dokploy does
+# and starts them. App Images builds the images that run from these two
 # (docs/dokploy-deploy.md). Called by ci.yml when they change. Needs no secrets.
 on:
   workflow_call:

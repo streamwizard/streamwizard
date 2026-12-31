@@ -11,18 +11,23 @@
 #       that image already, except in a run that was started again or by hand.
 #       So a deploy that Dokploy refused is done by the next run. Before anything
 #       moves, it waits for the migrations of this commit (staging-migration.sh).
+#       Not on production: that branch only gets a commit after its migrations.
 #
 # The log is public: it never prints the address that starts a deploy.
 #
-# Env for both: PRIVATE_IMAGE, the name of an image that isn't for everybody, such as
-# each one for staging. `find` stops when it isn't private: an image a workflow
-# makes is as public as the repository, and a public one can never become private
-# again. So it has to be there before the first build, with the tag `private`.
-# BUILD_ARGS: the settings of a web app's build, which are in the name too.
+# Env for both: BRANCH, and PRIVATE_IMAGE, the name of an image that isn't for
+# everybody, such as each one for staging. `find` stops when it isn't private: an
+# image a workflow makes is as public as the repository, and a public one can never
+# become private again. So it has to be there before the first build, with the tag
+# `private`.
 #
-# Env for release: SHA (the commit), BRANCH, REPO, GH_TOKEN (reads the repo and its
-# workflow runs), and DEPLOY_HOOKS: one "<app> <address>" per line. An app without a line only gets
-# its image. FORCE=true deploys again.
+# Env for find: BUILD_ARGS and MORE_SETTINGS, the settings of a web app's build,
+# which are in the name too. PRODUCTION_IMAGES: the apps that changed over on
+# production. For another app it only says so there, and gives no tag.
+#
+# Env for release: SHA (the commit), REPO, GH_TOKEN (reads the repo and its
+# workflow runs), and DEPLOY_HOOKS: one "<app> <address>" per line. An app without
+# a line only gets its image. FORCE=true deploys again.
 #
 # RETRY_SECONDS: the wait before the registry is asked again (default 10).
 set -euo pipefail
@@ -77,6 +82,15 @@ stop_unless_private() {
 
 find_image() {
   local paths files there
+  if [ "${BRANCH:-}" = production ] && ! grep -qxF -- "$app" < <(tr -s ', \t\r' '\n' <<<"${PRODUCTION_IMAGES:-}"); then
+    # It has a deploy address, so it changed over and Dokploy doesn't build it.
+    if grep -q "^${app}[[:space:]]" <<<"${DEPLOY_HOOKS:-}"; then
+      echo "::error::$app has an address in DEPLOY_HOOKS but isn't in PRODUCTION_IMAGES, so nobody deploys it. Add its name there, or see \"To let Dokploy build an app again\" in docs/dokploy-deploy.md." >&2
+      exit 1
+    fi
+    echo "::notice::$app isn't in PRODUCTION_IMAGES, so nothing is done for it here. Dokploy builds it." >&2
+    return
+  fi
   mapfile -t paths < <("$(dirname "$0")/app-paths.sh" "$app")
   if [ "${#paths[@]}" = 0 ]; then
     echo "::error::app-paths.sh knows no files for $app." >&2
@@ -85,6 +99,7 @@ find_image() {
   if [ -n "${PRIVATE_IMAGE:-}" ]; then stop_unless_private; fi
   files="$(git ls-tree -r HEAD -- "${paths[@]}")"
   if [ -n "${BUILD_ARGS:-}" ]; then files+=$'\n'"$BUILD_ARGS"; fi
+  if [ -n "${MORE_SETTINGS:-}" ]; then files+=$'\n'"$MORE_SETTINGS"; fi
   tag="files-$(sha256sum <<<"$files" | cut -c1-20)"
   echo "tag=$tag"
   there="$(digest "$tag")"
@@ -92,7 +107,7 @@ find_image() {
 }
 
 release() {
-  local tip new hook line address answer edge deployed problem
+  local tip new hook line address answer edge deployed problem=""
   # This run just pushed it, or just saw it.
   new="$(digest "$tag" wait)"
   if [ -z "$new" ]; then
@@ -113,7 +128,7 @@ release() {
     return
   fi
 
-  if ! problem="$("$(dirname "$0")/staging-migration.sh")"; then
+  if [ "$BRANCH" != production ] && ! problem="$("$(dirname "$0")/staging-migration.sh")"; then
     problem="${problem:-The check on the migrations of ${SHA:0:8} broke off.}"
   fi
   # After the wait: a newer commit can have come in, and can have taken the place

@@ -20,9 +20,9 @@ Old apps can run on the new database when the migrations only added things. Read
 ## Bring back the old apps
 
 1. Open the last merged pull request named **Deploy: main → production** and press **Revert**. That opens a pull request into `production`.
-2. Is `/home/bun/.doppler/fallback` not in the Dockerfiles of that old version? Then first remove the [volume with settings](./dokploy-deploy.md#starting-while-doppler-doesnt-answer) from each app in Dokploy, or the old version doesn't start. Does that version not have `infra/docker/service.Dockerfile`, and does Dokploy build from it? Then set [**Docker File** back](./dokploy-deploy.md#changing-over-to-the-two-shared-dockerfiles) first, or it doesn't build.
-3. Merge it with a merge commit. Dokploy builds and starts the old version, as with any release.
-4. The workflow **Check Deploy** turns green when the apps it can reach run that commit. Then look at the site, the admin app and one overlay yourself.
+2. Is `/home/bun/.doppler/fallback` not in the Dockerfiles of that old version? Then first remove the [volume with settings](./dokploy-deploy.md#starting-while-doppler-doesnt-answer) from each app in Dokploy, or the old version doesn't start. Does that version not have `infra/docker/service.Dockerfile`, and does Dokploy build from it? Then set [**Docker File** back](./dokploy-deploy.md#changing-over-to-the-two-shared-dockerfiles) first, or it doesn't build. Does an app get its [image from GitHub](./dokploy-deploy.md#changing-over-on-production), and is `production` not in the `branches` of `.github/workflows/app-images.yml` in that old version? Then nothing deploys that app after the merge: let [Dokploy build it again](./dokploy-deploy.md#changing-over-on-production) first.
+3. Merge it with a merge commit. The old version is deployed as with any release. For an app with an image from GitHub that is quick, because the image from before is still there. Dokploy builds the others.
+4. The workflow **Check Deploy** turns green when the apps it can reach run that commit, or an older one with the same files. Then look at the site, the admin app and one overlay yourself.
 
 `production` now differs from `main` on purpose. The next release stops before it changes anything until `main` knows about it:
 

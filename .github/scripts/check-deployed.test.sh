@@ -170,6 +170,18 @@ SHA=$overlay_only run fail "an app with a change needs the new version" "::error
 
 answers streamwizard.org "$before"
 SHA=$overlay_only run fail "a change in a package the app uses is a change" "::error::site is behind"
+
+# Going back: the pushed commit undoes the last change, so App Images takes the
+# image from before, and that names an older commit.
+git rm -q packages/schemas/a.ts && git -c user.name=t -c user.email=t@example.com commit -q -m "undone"
+undone="$(git rev-parse HEAD)"
+everything_new
+answers overlay.streamwizard.org "$undone"
+answers admin.streamwizard.org "$undone"
+answers streamwizard.org "$before"
+SHA=$undone run pass "after going back, the image from before is fine" "site runs ${before:0:8}. Nothing of it changed since"
+answers streamwizard.org "$shared"
+SHA=$undone run fail "after going back, the version that was undone isn't" "::error::site is behind"
 cd "$tmp"
 
 export BRANCH=staging

@@ -34,7 +34,7 @@ DOCKER
 cat >"$tmp/bin/gh" <<'GH'
 #!/usr/bin/env bash
 case "$*" in
-  "api repos/o/r/commits/staging --jq .sha")
+  "api repos/o/r/commits/$BRANCH --jq .sha")
     if [ -n "${LATER:-}" ] && [ -f "$REGISTRY/../migration" ]; then echo "$LATER"; else echo "$TIP"; fi ;;
   "api repos/o/r/actions/workflows/deploy-staging-db.yml/runs?"*)
     echo asked >>"$REGISTRY/../migration"
@@ -123,6 +123,16 @@ rm -f "$tmp/migration"
 release pass "migration: an app that didn't change doesn't wait for them" sha256:new $SHA "" 200 "$hooks" no 0 "didn't change"
 if [ -f "$tmp/migration" ]; then report "migration: and doesn't ask" no "it asked"; else report "migration: and doesn't ask" yes; fi
 
+# Production only gets a commit after its migrations (release.test.sh).
+rm -f "$tmp/migration"
+export BRANCH=production
+release pass "production: a new image is moved and deployed" sha256:old $SHA "" 200 "$hooks" yes 1 "Dokploy deploys ws-server."
+release pass "production: an older run never moves it back" sha256:old bbbbbbbbbb "" 200 "$hooks" no 0 "newer commit"
+release pass "production: an app that has no address yet only gets its image" sha256:old $SHA "" 200 "" yes 0 "no address for it"
+release fail "production: Dokploy says no" sha256:old $SHA "" 400 "$hooks" yes 1 "(answer 400)"
+if [ -f "$tmp/migration" ]; then report "production: nothing waits for the migrations of staging" no "it asked"; else report "production: nothing waits for the migrations of staging" yes; fi
+export BRANCH=staging
+
 # find: a small repository with the real script that names the paths of an app.
 repo="$tmp/repo"
 mkdir -p "$repo/.github/scripts" "$repo/apps/ws-server/src" "$repo/apps/rest-api" "$repo/packages/logger"
@@ -147,10 +157,28 @@ is "find: a package it uses does" "$(found | grep build)" "build=true"
 rm "$repo/packages/logger/index.ts" && commit "undone"
 is "find: undone, the image from before" "$(found)" "tag=$tag"$'\n'"build=false"
 
+# On production, only the apps that changed over.
+listed() { # <case> <PRODUCTION_IMAGES> <output without the notice>
+  local out
+  rm -f "$tmp/asked"
+  out="$(cd "$repo" && BRANCH=production PRODUCTION_IMAGES=$2 PATH="$tmp/bin:$PATH" .github/scripts/app-image.sh find ws-server 2>"$tmp/log")" || out=failed
+  is "$1" "$out" "$3"
+  if [ -z "$3" ]; then is "$1: and it says so, without asking the registry" "$(grep -c "^::notice::ws-server isn't in PRODUCTION_IMAGES" "$tmp/log") $([ -f "$tmp/asked" ] && echo asked)" "1 "; fi
+}
+listed "production: no app changed over" "" ""
+listed "production: another app did" "rest-api web-admin" ""
+listed "production: a name that only looks like it" "ws-server-two my-ws-server" ""
+DEPLOY_HOOKS="$hooks" listed "production: has an address but was taken off the list" "web-admin" failed
+is "production: and it names the mistake" "$(grep -c '^::error::ws-server has an address in DEPLOY_HOOKS' "$tmp/log") $(grep -c hook.test "$tmp/log")" "1 0"
+DEPLOY_HOOKS="ws-server-two https://hook.test/two" listed "production: an address of an app with a longer name" "web-admin" ""
+listed "production: this one did" "rest-api ws-server" "tag=$tag"$'\n'"build=false"
+listed "production: one name per line" $'rest-api\r\nws-server\r\n' "tag=$tag"$'\n'"build=false"
+listed "production: with commas" "rest-api, ws-server,web-admin" "tag=$tag"$'\n'"build=false"
+
 # find for an image that has to be private.
 private() { # <build|stop> <case> <answer without a login> <text>
   local out status=build
-  out="$(cd "$repo" && PATH="$tmp/bin:$PATH" PRIVATE_IMAGE=ws-server-staging ANYBODY=$3 BUILD_ARGS="${5:-}" .github/scripts/app-image.sh find ws-server 2>&1)" || status=stop
+  out="$(cd "$repo" && PATH="$tmp/bin:$PATH" PRIVATE_IMAGE=ws-server-staging ANYBODY=$3 BUILD_ARGS="${5:-}" MORE_SETTINGS="${6:-}" .github/scripts/app-image.sh find ws-server 2>&1)" || status=stop
   if [ "$status" = "$1" ] && grep -qF -- "$4" <<<"$out" && { [ "$status" = build ] || ! grep -q "build=" <<<"$out"; }; then
     report "$2" yes
   else
@@ -170,6 +198,7 @@ private stop "private: nor is a page of something else" '<html>' "says nothing"
 echo sha256:one >"$REGISTRY/$tag"
 private build "settings: without them, the name of the files" "$denied" "build=false"
 private build "settings: they are in the name" "$denied" "build=true" "WS_SERVER_URL=one"
+private build "settings: the ones of one environment too" "$denied" "build=true" "" "NEXT_PUBLIC_DOCS_URL=one"
 
 # The registry answers with an error. Only "not found" means a tag isn't there.
 timeout='failed to do request: Head "https://ghcr.io/v2/x/manifests/y": net/http: TLS handshake timeout'
@@ -235,14 +264,31 @@ for app in $apps; do
 done
 
 
-# Everything for staging is private. Of the web apps, nothing is in GitHub's cache.
+# Every image is private. Of the web apps, nothing is in GitHub's cache.
 web="$(sed -n '/^  web:$/,$p' "$workflow")"
 is "workflow: each web app is in the job of the private ones" \
   "$(sed -nE 's/^ +- app: (.*)$/\1/p' <<<"$web" | sort | xargs)" "$(cd "$scripts/../../apps" && echo web-*)"
 is "workflow: it only pushes private images" \
   "$(grep -oE 'ghcr.io/streamwizard/[^:]+' "$workflow" | sort -u)" "ghcr.io/streamwizard/\${{ env.PRIVATE_IMAGE }}"
-is "workflow: both jobs name the one for staging" \
-  "$(grep -cF "      PRIVATE_IMAGE: \${{ matrix.app }}-staging" "$workflow")" 2
+is "workflow: both jobs name the one for the branch" \
+  "$(grep -cxF "      PRIVATE_IMAGE: \${{ matrix.app }}-\${{ github.ref_name }}" "$workflow")" 2
 is "workflow: the web apps keep no cache" "$(grep -cE '^ +cache-(to|from):' <<<"$web")" 0
+is "workflow: the others only for staging" \
+  "$(grep -E '^ +cache-(to|from):' "$workflow" | grep -c "github.ref_name == 'staging' && ")" "$(grep -cE '^ +cache-(to|from):' "$workflow")"
+# Before the variable is there, nothing may touch the environment of production.
+is "workflow: only staging, and production once an app changed over" \
+  "$(grep -cxF "    if: github.ref == 'refs/heads/staging' || (github.ref == 'refs/heads/production' && vars.PRODUCTION_IMAGES != '')" "$workflow")" 2
+is "workflow: both jobs know which apps changed over" \
+  "$(grep -cxF "          PRODUCTION_IMAGES: \${{ vars.PRODUCTION_IMAGES }}" "$workflow")" 2
+is "workflow: by hand on production leaves the apps that run alone" \
+  "$(grep -cxF "          FORCE: \${{ (github.event_name == 'workflow_dispatch' && github.ref_name == 'staging') || github.run_attempt > 1 }}" "$workflow")" 2
+is "workflow: the settings of one environment are in the name of the image" \
+  "$(grep -cxF "          MORE_SETTINGS: \${{ secrets.MORE_BUILD_ARGS }}\${{ secrets[matrix.key] }}" <<<"$web")" 1
+is "workflow: both jobs see an app that has an address but isn't on the list" \
+  "$(grep -A5 -E '^          PRODUCTION_IMAGES:' "$workflow" | grep -cxF "          DEPLOY_HOOKS: \${{ secrets.DEPLOY_HOOKS }}")" 2
+is "workflow: production can push with a token of its own" \
+  "$(grep -cxF "          password: \${{ secrets.GHCR_PUSH_TOKEN || secrets.GITHUB_TOKEN }}" "$workflow")" 2
+is "workflow: an app without a tag isn't deployed" \
+  "$(grep -A3 -xF "      - name: Deploy it" "$workflow" | grep -cxF "        if: steps.image.outputs.tag != ''")" 2
 
 if [ "$failures" -gt 0 ]; then echo "$failures failed" && exit 1; fi
