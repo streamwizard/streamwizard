@@ -26,6 +26,25 @@ import { DatePickerWithPresets } from "@/components/shared/date-picker";
 import TwitchCategorySearch from "@/components/shared/twitch/twitch-category-search";
 import TwitchSearchBar from "./twitch-channel-search";
 
+const userName = (id: string) => LookupTwitchUser(id).then((user) => user?.display_name);
+const categoryName = (id: string) => LookupTwitchGame(id).then((game) => game?.name);
+
+/** The name to show for an id in the address: empty until Twitch has answered for that id. */
+function useTwitchName(id: string | null, lookUp: (id: string) => Promise<string | undefined>) {
+  const [found, setFound] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    let replaced = false;
+    void lookUp(id).then((name) => {
+      if (name && !replaced) setFound({ id, name });
+    });
+    return () => {
+      replaced = true;
+    };
+  }, [id, lookUp]);
+  return found && found.id === id ? found.name : "";
+}
+
 export default function TwitchClipSearchForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -33,29 +52,14 @@ export default function TwitchClipSearchForm() {
 
   const { user_metadata } = useSession();
 
-  // Display names for ID-based filters — kept in state so chips show readable labels
-  const [broadcasterName, setBroadcasterName] = useState("");
-  const [creatorName, setCreatorName] = useState("");
-  const [gameName, setGameName] = useState("");
-
   const broadcasterId = searchParams.get("broadcaster_id");
   const creatorId = searchParams.get("creator_id");
   const gameId = searchParams.get("game_id");
 
-  useEffect(() => {
-    if (!broadcasterId) { setBroadcasterName(""); return; }
-    LookupTwitchUser(broadcasterId).then((d) => d && setBroadcasterName(d.display_name));
-  }, [broadcasterId]);
-
-  useEffect(() => {
-    if (!creatorId) { setCreatorName(""); return; }
-    LookupTwitchUser(creatorId).then((d) => d && setCreatorName(d.display_name));
-  }, [creatorId]);
-
-  useEffect(() => {
-    if (!gameId) { setGameName(""); return; }
-    LookupTwitchGame(gameId).then((d) => d && setGameName(d.name));
-  }, [gameId]);
+  // Display names for ID-based filters, so chips show readable labels
+  const broadcasterName = useTwitchName(broadcasterId, userName);
+  const creatorName = useTwitchName(creatorId, userName);
+  const gameName = useTwitchName(gameId, categoryName);
 
   // The URL is the single source of truth. Every control commits its value
   // here the moment it's complete — no Apply button, no form state to sync.

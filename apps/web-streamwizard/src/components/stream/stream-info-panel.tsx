@@ -33,10 +33,7 @@ export function StreamInfoPanel({
   const router = useRouter();
 
   useEffect(() => {
-    if (!gameId) {
-      setGameBoxArt(null);
-      return;
-    }
+    if (!gameId) return;
     LookupTwitchGame(gameId).then((game) => {
       if (game) {
         setGameBoxArt(game.box_art_url.replace("{width}", "52").replace("{height}", "72"));
@@ -49,6 +46,8 @@ export function StreamInfoPanel({
     setTitle(currentTitle ?? "");
     setGameId(currentGameId ?? "");
     setGameName(currentCategory ?? "");
+    // With a category, the effect above finds its art.
+    if (!currentGameId) setGameBoxArt(null);
   }
 
   function handleEdit() {

@@ -175,7 +175,7 @@ export function ConditionField({ value, onChange }: ConditionFieldProps) {
   if (!groups) {
     return (
       <div className="space-y-2 text-sm">
-        <p className="text-muted-foreground">This condition has nested groups the builder can't show yet.</p>
+        <p className="text-muted-foreground">This condition has nested groups the builder can&apos;t show yet.</p>
         <Button type="button" variant="outline" size="sm" onClick={() => onChange({ all: [] })}>
           Start over
         </Button>

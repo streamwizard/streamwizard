@@ -90,12 +90,10 @@ export function GoogleFontSelect({
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, SEARCH_DEBOUNCE_MS);
 
-  const [fullCatalog, setFullCatalog] = useState<readonly string[]>(() =>
-    familiesProp?.length ? familiesProp : []
-  );
-  const [catalogStatus, setCatalogStatus] = useState<"loading" | "ready">(
-    () => (familiesProp?.length ? "ready" : "loading")
-  );
+  // Every Google font; null until it has loaded, and not needed with a list of our own.
+  const [catalog, setCatalog] = useState<readonly string[] | null>(null);
+  const hasOwnList = !!familiesProp?.length;
+  const catalogStatus = hasOwnList || catalog ? "ready" : "loading";
 
   useGoogleFont(value);
 
@@ -119,32 +117,21 @@ export function GoogleFontSelect({
   }, [open, allowUploaded]);
 
   useEffect(() => {
-    if (familiesProp?.length) {
-      setFullCatalog(familiesProp);
-      setCatalogStatus("ready");
-      return;
-    }
+    if (hasOwnList) return;
 
     let cancelled = false;
-    setCatalogStatus("loading");
     getGoogleFontsCatalog()
       .then((list) => {
-        if (!cancelled) {
-          setFullCatalog(list);
-          setCatalogStatus("ready");
-        }
+        if (!cancelled) setCatalog(list);
       })
       .catch(() => {
-        if (!cancelled) {
-          setFullCatalog([...FALLBACK_GOOGLE_FONT_FAMILIES]);
-          setCatalogStatus("ready");
-        }
+        if (!cancelled) setCatalog([...FALLBACK_GOOGLE_FONT_FAMILIES]);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [familiesProp]);
+  }, [hasOwnList]);
 
   const defaultVisible = useMemo(() => {
     if (familiesProp?.length) {
@@ -156,11 +143,10 @@ export function GoogleFontSelect({
     return [...FEATURED_GOOGLE_FONT_FAMILIES];
   }, [familiesProp]);
 
-  const searchPool = useMemo(
-    () =>
-      fullCatalog.length > 0 ? fullCatalog : [...FEATURED_GOOGLE_FONT_FAMILIES],
-    [fullCatalog]
-  );
+  const searchPool = useMemo(() => {
+    if (familiesProp?.length) return familiesProp;
+    return catalog?.length ? catalog : [...FEATURED_GOOGLE_FONT_FAMILIES];
+  }, [familiesProp, catalog]);
 
   const { displayedFamilies, totalMatchCount, isTruncated } = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();

@@ -18,7 +18,7 @@ env:
   BASE: ${{ inputs.base || format('origin/{0}', github.base_ref) }}
 
 jobs:
-  # Either one uses every core it gets, and neither needs the other. On one runner
+  # Each one uses every core it gets, and none needs another. On one runner
   # together they take much longer.
   check:
     name: ${{ matrix.name }}
@@ -31,6 +31,9 @@ jobs:
             task: check-types
           - name: Tests
             task: test
+          # An error fails it, a warning doesn't.
+          - name: Lint
+            task: lint
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -128,6 +128,7 @@ export function usePostSaves({ id, type, draft, newest, show, page, copy, readOn
       if (final || kind !== "autosave") toast.error(message, { id: SAVE_TOAST });
     },
   };
+  // eslint-disable-next-line react-hooks/refs -- the handlers read their refs when a save answers, never while rendering
   const [post] = useState(() => createPostSaves({ type, draft, opened: page, copy, ...handlers }));
   useEffect(() => post.update(handlers));
 

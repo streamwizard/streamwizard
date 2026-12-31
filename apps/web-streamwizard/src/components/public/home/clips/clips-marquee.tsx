@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useDemoTracking } from "@/components/public/analytics/use-demo-tracking";
 import Image from "next/image";
 import Link from "next/link";
@@ -338,6 +338,8 @@ function DraggableMarquee({ renderSet }: { renderSet: (clone: boolean) => React.
   );
 }
 
+const noSubscribe = () => () => {};
+
 export function ClipsMarquee({ clips }: { clips: RealClipCard[] }) {
   const reduceMotion = useReducedMotion();
   const [openIndex, setOpenIndex] = useState<number | null>(null);
@@ -346,8 +348,11 @@ export function ClipsMarquee({ clips }: { clips: RealClipCard[] }) {
   // there); swapping to the static row only after mount keeps hydration
   // clean. The strip only starts moving client-side, so nothing animates
   // before the swap.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
 
   const renderCards = (clone = false) =>
     clips.map((clip, i) => (

@@ -26,7 +26,7 @@ export function CommandUsageNote({ hasIssue }: { hasIssue: boolean }) {
   const { enabled } = useBuilderStatus();
   // Without the bot's invite the step itself says so.
   if (!plan.products.includes("discord_bot")) return null;
-  if (!commands) return <Notice>We can't count your slash commands right now. Reload the page in a minute.</Notice>;
+  if (!commands) return <Notice>We can&apos;t count your slash commands right now. Reload the page in a minute.</Notice>;
   const { count, full } = usageText(commands, enabled);
   return (
     <>

@@ -1,7 +1,7 @@
 "use client";
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Badge, cn } from "@repo/ui";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { OUTCOME_NOTES } from "@repo/workflows/outcome-notes";
 import { RUN_STATUS, RUN_TIME } from "@/components/workflows/history/run-history";
 import type { StepRunEntry } from "@/lib/workflows/step-runs";
@@ -12,9 +12,11 @@ export function StepRunsList({ runs }: { runs: StepRunEntry[] }) {
   const newest = runs[0]?.runId;
   const [open, setOpen] = useState<string[]>(newest ? [newest] : []);
   // A run that just came in opens by itself; the ones the streamer opened stay open.
-  useEffect(() => {
-    if (newest) setOpen((current) => (current.includes(newest) ? current : [newest, ...current]));
-  }, [newest]);
+  const [lastNewest, setLastNewest] = useState(newest);
+  if (newest !== lastNewest) {
+    setLastNewest(newest);
+    if (newest && !open.includes(newest)) setOpen([newest, ...open]);
+  }
 
   if (runs.length === 0) {
     return (

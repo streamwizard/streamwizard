@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import type { ClipsWidgetConfig } from "@repo/ui/components/overlay/types/clips";
 import type { NextClipResult } from "@repo/ui/overlay";
 import type { ClipCursor } from "@repo/supabase/queries/clips/clip-rotation";
 import { getNextPreviewClip } from "@/actions/overlays/preview-clips";
+import { useKeyedState } from "@/hooks/use-keyed-state";
 
 /**
  * Where the clips widget in the editor gets its clips. `fetchNextClip` only
@@ -26,8 +27,7 @@ export function useNextPreviewClip(config: ClipsWidgetConfig) {
   const filter = useMemo(() => JSON.parse(filterKey) as Partial<ClipsWidgetConfig>, [filterKey]);
 
   /** `failed` stays `loading`: the rotation asks again. */
-  const [status, setStatus] = useState<"loading" | "clip" | "empty">("loading");
-  useEffect(() => setStatus("loading"), [filter]);
+  const [status, setStatus] = useKeyedState<"loading" | "clip" | "empty">(filterKey, () => "loading");
 
   const fetchNextClip = useCallback(
     async (cursor: ClipCursor | null, excludeClipIds: string[]): Promise<NextClipResult<ClipCursor>> => {
@@ -35,7 +35,7 @@ export function useNextPreviewClip(config: ClipsWidgetConfig) {
       if (next.status !== "failed") setStatus(next.status);
       return next;
     },
-    [filter],
+    [filter, setStatus],
   );
 
   return { fetchNextClip, status };
