@@ -9,6 +9,8 @@ import * as bot from "./fake-bot";
 export interface FakePost {
   id: string;
   channelId: string;
+  /** Sent on to the servers that follow the channel. */
+  isPublished?: boolean;
   body: { embeds?: { description?: string }[]; nonce?: string; enforce_nonce?: boolean; [other: string]: unknown };
 }
 
@@ -32,17 +34,16 @@ export const fault = (): Response => new Response("", { status: 500 });
 let nextId = 0;
 
 function answer(method: string, path: string): Response | null {
-  if (method === "GET") return null;
-  const body = (bot.sent.at(-1)?.body ?? {}) as FakePost["body"];
+  const body = (method === "GET" ? {} : (bot.sent.at(-1)?.body ?? {})) as FakePost["body"];
   const own = messageAnswers.with?.(method, path, body);
   if (own) return own;
-  const [, channelId, messageId] = /^\/channels\/(\d+)\/messages(?:\/(\d+))?$/.exec(path) ?? [];
-  if (!channelId) return null;
+  const [, channelId, messageId, crosspost] = /^\/channels\/(\d+)\/messages(?:\/(\d+)(\/crosspost)?)?$/.exec(path) ?? [];
+  if (!channelId || (method === "GET" && !messageId)) return null;
 
-  const json = ({ id, body: { nonce } }: FakePost) =>
-    Response.json({ id, channel_id: channelId, author: { id: bot.BOT_ID, username: "bot", discriminator: "0" }, content: "", nonce, timestamp: new Date().toISOString(), embeds: [], attachments: [], mentions: [], components: [], type: 0, flags: 0 });
+  const json = ({ id, isPublished, body: { nonce, flags } }: FakePost) =>
+    Response.json({ id, channel_id: channelId, author: { id: bot.BOT_ID, username: "bot", discriminator: "0" }, content: "", nonce, timestamp: new Date().toISOString(), embeds: [], attachments: [], mentions: [], components: [], type: 0, flags: (isPublished ? 1 : 0) | Number(flags ?? 0) });
 
-  if (method === "POST") {
+  if (method === "POST" && !crosspost) {
     const known = body.enforce_nonce ? postsIn(channelId).find((post) => post.body.nonce === body.nonce) : undefined;
     if (known) return json(known);
     const post = { id: `6500000000000000${100 + nextId++}`, channelId, body };
@@ -55,7 +56,8 @@ function answer(method: string, path: string): Response | null {
     posted.splice(posted.indexOf(post), 1);
     return new Response(null, { status: 204 });
   }
-  post.body = { ...post.body, ...body };
+  if (crosspost) post.isPublished = true;
+  else post.body = { ...post.body, ...body };
   return json(post);
 }
 
