@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, setSystemTime, spyOn } fro
 import { PermissionFlagsBits, Status, type APIGuildMember, type Client } from "discord.js";
 import * as bot from "@/test/fake-bot";
 import { rowsOf } from "@/test/fake-database";
+import { design, embed, letEmbed } from "@/test/fake-messages";
 import { fillServer, linkServer } from "@/test/fill-server";
 
 // The connection to Discord breaks and comes back, and Discord then sends what
@@ -16,6 +17,7 @@ let now = Date.parse("2027-03-01T18:00:00.000Z");
 let sleeps = 0;
 
 const { inviteTracker } = await import("@/modules/invites/live-tracker");
+const { activity } = await import("@/modules/analytics/counter");
 const { dropServerAccess } = await import("@/modules/servers/access");
 const { invalidateTicketConfig } = await import("@/lib/tickets");
 const { noteWhoWaits } = await import("./rules-screen");
@@ -37,8 +39,8 @@ const joins = (guildId: string, id: string, patch: Record<string, unknown> = {})
   bot.servers.get(guildId)!.members.set(id, []);
   send("GUILD_MEMBER_ADD", bot.memberPayload(guildId, id, { joined_at: new Date(++now).toISOString(), ...patch }));
 };
-const leaves = (guildId: string, id: string) =>
-  send("GUILD_MEMBER_REMOVE", { guild_id: guildId, user: { id, username: "x", discriminator: "0", avatar: null } });
+const userOf = (id: string) => ({ id, username: `user-${id.slice(-1)}`, discriminator: "0", avatar: null });
+const leaves = (guildId: string, id: string) => send("GUILD_MEMBER_REMOVE", { guild_id: guildId, user: userOf(id) });
 
 /** What Discord sends once the connection is back. */
 async function afterBreak(replay: () => void): Promise<void> {
@@ -131,6 +133,34 @@ it("gives it too when the bot only knows from the member list that they waited",
     send("GUILD_MEMBER_UPDATE", bot.memberPayload(SERVER, bot.OTHER_ID, { pending: false, nick: "Other" }));
   });
   expect(roleGivenTo()).toEqual([bot.NEWCOMER_ID]);
+});
+
+it("counts who came and went during the break, and says goodbye", async () => {
+  Object.assign(rowsOf("discord_server_settings")[0]!, {
+    analytics_enabled: true,
+    leave_enabled: true,
+    leave_channel_id: ids.general,
+    leave_message: design(embed("e1", "{name} left.")),
+    leave_texts: [],
+  });
+  letEmbed(SERVER, true);
+  dropServerAccess(SERVER);
+  activity.forget(SERVER);
+  // In a big server the bot doesn't know most of the members.
+  client.guilds.cache.get(SERVER)!.members.cache.delete(bot.OTHER_ID);
+
+  await afterBreak(() => {
+    joins(SERVER, bot.NEWCOMER_ID);
+    leaves(SERVER, bot.MEMBER_ID);
+    leaves(SERVER, bot.OTHER_ID);
+    // Somebody who was banned leaves too, but doesn't get a goodbye.
+    leaves(SERVER, bot.OWNER_ID);
+    send("GUILD_BAN_ADD", { guild_id: SERVER, user: userOf(bot.OWNER_ID) });
+  });
+  expect(activity.take(SERVER)).toMatchObject({ joins: 1, leaves: 3 });
+  const goodbyes = bot.sent.filter(({ method, path }) => method === "POST" && path === `/channels/${ids.general}/messages`);
+  expect(goodbyes.map(({ body }) => (body as { embeds: { description: string }[] }).embeds[0]?.description)).toEqual(["user-2 left.", "user-3 left."]);
+  expect(bot.reported).toEqual([]);
 });
 
 it("tells everybody once with a whole connection", async () => {
