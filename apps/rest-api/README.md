@@ -65,7 +65,7 @@ src/
     backups/      PBS/PVE poller, cache, store, config
     cms/          the check and publishing of a scheduled post that is due, cleanup of blog and guide images (uploads that were never finished, files that were replaced) and of ended preview links, content-stats/ (how posts are read), monthly message about old posts
     cms-drafts/   the API for an admin's AI agent: routes.ts, schemas.ts, drafts.ts (what it can do), new-draft.ts (from its text to a draft), proposals.ts (a change to a post), store.ts (the database)
-    discord-live/ go-live posts, live role, role sweeper
+    discord-live/ go-live posts, live role, and a sweeper for each that repairs what an event missed
     discord-servers/ jobs for the Discord servers of streamers: alerts/, clips/, recap/, roles/, schedule/, stats/, cleanup/
     discord-tickets/ purged-files.ts (image copies of tickets whose conversation was purged)
     email-preferences/ routes.ts (PostHog unsubscribes), saves the choice

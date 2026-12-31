@@ -43,6 +43,7 @@ describe("the background jobs at the start", () => {
     const off = log.split("\n").filter((line) => line.includes("] off: "));
     expect(off).toEqual([
       "[discord-live-role] off: needs DISCORD_BOT_TOKEN, DISCORD_GUILD_ID",
+      "[discord-live-posts] off: needs DISCORD_BOT_TOKEN, DISCORD_GUILD_ID",
       "[discord-alerts] off: needs DISCORD_BOT_TOKEN",
       "[discord-alert-posts] off: needs DISCORD_BOT_TOKEN",
       "[discord-alert-names] off: needs DISCORD_BOT_TOKEN",
@@ -79,7 +80,7 @@ describe("the background jobs at the start", () => {
     const { jobs } = (await (await ask(SECRET)).json()) as { jobs: { name: string; on: boolean; needs: string[] }[] };
     expect(jobs).toContainEqual({ name: "analytics-retention", on: false, needs: ["POSTHOG_DELETE_API_KEY"] });
     expect(jobs).toContainEqual({ name: "plan-changes", on: true, needs: [] });
-    expect(jobs.filter((job) => !job.on)).toHaveLength(28);
+    expect(jobs.filter((job) => !job.on)).toHaveLength(29);
     expect((await ask("something else")).status).toBe(401);
   });
 });
