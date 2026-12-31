@@ -116,7 +116,8 @@ changed="$(git diff --name-only --diff-filter=MDR "$BASE"...HEAD -- "$DIR" | gre
 # The oldest migration staging still has to release and this branch doesn't hold.
 first_waiting=""
 if [[ "$other" == *staging ]]; then
-  first_waiting="$(comm -13 <(timestamps_at HEAD) <(timestamps_at "$other") | head -1)"
+  # Not `head`: it stops reading, and with pipefail that ends the script.
+  first_waiting="$(comm -13 <(timestamps_at HEAD) <(timestamps_at "$other") | sed -n 1p)"
 fi
 
 # True for a hotfix that main already has, on its way to staging.
