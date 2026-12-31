@@ -11,7 +11,8 @@ import { averageKbps, type BitrateSample, type CameraSample, hasVideo } from "./
  * event is aimed at one workflow (the job's `workflowId`).
  *
  * What it knows of a camera is in memory, with a copy in Redis: after a
- * restart of the engine a camera that was already on isn't "connected" again.
+ * restart of the engine a camera that was already on isn't "connected" again,
+ * and an outage goes on where it was.
  */
 
 const FORGET_MS = CAMERA_AWAY_MAX_SECONDS * 1000;
@@ -24,8 +25,8 @@ const RECOVERED = 1.2;
 
 type CameraEventType = Extract<NeutralEvent["type"], `camera.${string}`>;
 
-/** The copy of a camera kept across restarts. */
-export type StoredCamera = { seenAt: number; awaySince: number | null };
+/** The copy of a camera kept across restarts. Copies of an older engine only have the two times. */
+export type StoredCamera = { seenAt: number; awaySince: number | null; sessionId?: string; toldLost?: string[]; toldLow?: string[] };
 
 type Camera = {
   userId: string;
@@ -59,13 +60,31 @@ export type CameraWatcherDeps = {
   queue(job: EventJob, jobId: string): Promise<void>;
   /** When this session ended (epoch ms), or null while it may still be on. */
   sessionEndedAt(sessionId: string): Promise<number | null>;
+  /** The camera (stream key) a session belongs to, or null when it isn't known. */
+  cameraOfSession(sessionId: string): Promise<{ id: string; label: string | null } | null>;
   now?(): number;
 };
+
+function newCamera(from: Pick<Camera, "userId" | "id" | "sessionId" | "seenAt"> & { label?: string | null }): Camera {
+  const { label, ...known } = from;
+  return { ...known, name: cameraName(label), awaySince: null, savedAt: 0, checkedAt: 0, bitrates: [], toldLost: new Set(), toldLow: new Set() };
+}
+
+function cameraName(label?: string | null): string {
+  return cutText(label?.trim() || "Your camera", 100);
+}
+
+/** Gone for good: when it returns, it connects anew. */
+function isForgotten({ seenAt, awaySince }: Pick<Camera, "seenAt" | "awaySince">, at: number): boolean {
+  return at - (awaySince ?? seenAt) > FORGET_MS + BLIND_MS;
+}
 
 export function createCameraWatcher(deps: CameraWatcherDeps) {
   const now = deps.now ?? Date.now;
   const cameras = new Map<string, Camera>();
   const loading = new Set<string>();
+  /** Sessions without video that have no outage to go on with, and when we looked: they send a sample every second. */
+  const noOutage = new Map<string, number>();
 
   async function tell<T extends CameraEventType>(camera: Camera, workflowId: string, type: T, data: Omit<NeutralEventOf<T>["data"], "camera">): Promise<void> {
     const at = now();
@@ -85,8 +104,9 @@ export function createCameraWatcher(deps: CameraWatcherDeps) {
 
   async function save(camera: Camera): Promise<void> {
     camera.savedAt = now();
-    const { seenAt, awaySince } = camera;
-    await deps.save(camera.userId, camera.id, { seenAt, awaySince }, CAMERA_AWAY_MAX_SECONDS + SAVE_EVERY_MS / 1000);
+    const { seenAt, awaySince, sessionId } = camera;
+    const copy = { seenAt, awaySince, sessionId, toldLost: [...camera.toldLost], toldLow: [...camera.toldLow] };
+    await deps.save(camera.userId, camera.id, copy, CAMERA_AWAY_MAX_SECONDS + SAVE_EVERY_MS / 1000);
   }
 
   async function tellConnected(camera: Camera): Promise<void> {
@@ -114,6 +134,7 @@ export function createCameraWatcher(deps: CameraWatcherDeps) {
       if (!config.success || camera.toldLost.has(trigger.workflow_id) || now() - since < config.data.seconds * 1000) continue;
       camera.toldLost.add(trigger.workflow_id);
       await tell(camera, trigger.workflow_id, "camera.lost", {});
+      await save(camera);
     }
   }
 
@@ -123,20 +144,44 @@ export function createCameraWatcher(deps: CameraWatcherDeps) {
       if (!config.success || camera.awaySince !== null) continue;
       const average = averageKbps(camera.bitrates, config.data.seconds, now());
       if (average === null) continue;
-      if (average >= config.data.kbps * RECOVERED) camera.toldLow.delete(trigger.workflow_id);
+      if (average >= config.data.kbps * RECOVERED && camera.toldLow.delete(trigger.workflow_id)) await save(camera);
       if (average >= config.data.kbps || camera.toldLow.has(trigger.workflow_id)) continue;
       camera.toldLow.add(trigger.workflow_id);
       await tell(camera, trigger.workflow_id, "camera.bitrate_low", { kbps: Math.round(average) });
+      await save(camera);
     }
   }
 
   /** First video from a camera this engine doesn't know: new, or one it was watching before a restart. */
   async function meet(key: string, camera: Camera): Promise<void> {
     const stored = await deps.load(camera.userId, camera.id);
+    const known = stored && camera.seenAt - stored.seenAt < FORGET_MS ? stored : null;
+    camera.toldLow = new Set(known?.toldLow);
     cameras.set(key, camera);
     await save(camera);
-    if (!stored || camera.seenAt - stored.seenAt >= FORGET_MS) await tellConnected(camera);
-    else if (stored.awaySince !== null) await tellBack(camera, camera.seenAt - stored.awaySince);
+    if (!known) await tellConnected(camera);
+    else if (known.awaySince !== null) await tellBack(camera, camera.seenAt - known.awaySince);
+  }
+
+  /** The video of a session stopped, and this engine doesn't know its camera: go on with what an engine before it stored. */
+  async function goOnAway(userId: string, id: string, sessionId: string, label?: string | null): Promise<void> {
+    const key = `${userId}:${id}`;
+    if (cameras.has(key) || loading.has(key)) return;
+    loading.add(key);
+    try {
+      const stored = await deps.load(userId, id);
+      // While it was on, only the end of its own session counts: this can be the old one of a camera that reconnected.
+      if (!stored?.sessionId || isForgotten(stored, now()) || (stored.awaySince === null && stored.sessionId !== sessionId)) {
+        noOutage.set(sessionId, now());
+        return;
+      }
+      const camera = newCamera({ userId, id, label, sessionId: stored.sessionId, seenAt: stored.seenAt });
+      Object.assign(camera, { awaySince: stored.awaySince, toldLost: new Set(stored.toldLost), toldLow: new Set(stored.toldLow) });
+      cameras.set(key, camera);
+      await wentAway(camera);
+    } finally {
+      loading.delete(key);
+    }
   }
 
   async function onStats(userId: string, sample: CameraSample): Promise<void> {
@@ -149,17 +194,16 @@ export function createCameraWatcher(deps: CameraWatcherDeps) {
 
     if (!video) {
       // The old session of a camera that already reconnected says nothing about the new one.
-      if (camera && camera.sessionId === sample.session_id) await wentAway(camera);
+      if (camera?.sessionId === sample.session_id) await wentAway(camera);
+      else if (!camera && !noOutage.has(sample.session_id)) await goOnAway(userId, id, sample.session_id, sample.label);
       return;
     }
 
-    const name = cutText(sample.label?.trim() || "Your camera", 100);
     if (!camera) {
       if (loading.has(key)) return;
       loading.add(key);
       try {
-        const fresh = { userId, id, name, sessionId: sample.session_id, seenAt: at, awaySince: null, savedAt: 0, checkedAt: 0, bitrates: [], toldLost: new Set<string>(), toldLow: new Set<string>() };
-        await meet(key, fresh);
+        await meet(key, newCamera({ userId, id, label: sample.label, sessionId: sample.session_id, seenAt: at }));
       } finally {
         loading.delete(key);
       }
@@ -167,13 +211,14 @@ export function createCameraWatcher(deps: CameraWatcherDeps) {
     }
 
     const awayMs = camera.awaySince === null ? null : at - camera.awaySince;
-    Object.assign(camera, { name, sessionId: sample.session_id, seenAt: at, awaySince: null });
+    const reconnected = camera.sessionId !== sample.session_id;
+    Object.assign(camera, { name: cameraName(sample.label), sessionId: sample.session_id, seenAt: at, awaySince: null });
     if (sample.kbps !== undefined) {
       camera.bitrates.push({ at, kbps: sample.kbps });
       const from = at - (LOW_BITRATE_MAX_SECONDS + 2) * 1000;
       while (camera.bitrates[0] && camera.bitrates[0].at < from) camera.bitrates.shift();
     }
-    if (awayMs !== null || at - camera.savedAt >= SAVE_EVERY_MS) await save(camera);
+    if (awayMs !== null || reconnected || at - camera.savedAt >= SAVE_EVERY_MS) await save(camera);
     if (awayMs !== null) await tellBack(camera, awayMs);
     await tellLow(camera);
   }
@@ -189,8 +234,10 @@ export function createCameraWatcher(deps: CameraWatcherDeps) {
 
   async function onSessionEnded(userId: string, sessionId: string): Promise<void> {
     for (const camera of cameras.values()) {
-      if (camera.userId === userId && camera.sessionId === sessionId) await wentAway(camera);
+      if (camera.userId === userId && camera.sessionId === sessionId) return wentAway(camera);
     }
+    const camera = await deps.cameraOfSession(sessionId);
+    if (camera) await goOnAway(userId, camera.id, sessionId, camera.label);
   }
 
   /** A camera we hear nothing of may have stopped without us hearing that. The session in the database knows. */
@@ -211,8 +258,9 @@ export function createCameraWatcher(deps: CameraWatcherDeps) {
     const silent: Camera[] = [];
     for (const [key, camera] of cameras) {
       (camera.awaySince === null ? silent : away).push(camera);
-      if (at - (camera.awaySince ?? camera.seenAt) > FORGET_MS + BLIND_MS) cameras.delete(key);
+      if (isForgotten(camera, at)) cameras.delete(key);
     }
+    for (const [sessionId, lookedAt] of noOutage) if (at - lookedAt >= SAVE_EVERY_MS) noOutage.delete(sessionId);
     // One streamer's failed lookup must not hold up the others.
     const results = await Promise.allSettled([...away.map(tellLost), ...silent.map(checkSilent)]);
     const failed = results.find((result) => result.status === "rejected");

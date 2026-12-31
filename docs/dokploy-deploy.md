@@ -132,6 +132,10 @@ migration. The staging apps deploy from `staging`, at the same moment as
 To undo it, set the branch in Dokploy back to `staging` first, then remove the
 variable. Nobody pushes to `staging-live` by hand.
 
+This only works for apps that Dokploy builds from a branch. An app with an
+[image from GitHub](#images-from-github) doesn't wait, even when the variable is
+`true`: it deploys as soon as its image is ready.
+
 ## Which version runs
 
 Every app's health answer names the commit its image was built from:
@@ -152,7 +156,9 @@ doesn't bring a database back.
 After each push to `production`, the workflow **Check Deploy** waits up to an
 hour until the apps answer with the new commit. It turns red and names the app
 when one keeps running an older version: look at that app's last build here in
-Dokploy. To check staging, start the workflow by hand on the branch `staging`.
+Dokploy. An app that never answers is only a warning, but when it could check no
+app at all the run is red too: open the site yourself. To check staging, start
+the workflow by hand on the branch `staging`.
 
 It knows the addresses of the site, the overlays and the admin app. Other apps
 that can be reached from the internet are added in the GitHub environment
@@ -206,11 +212,17 @@ Then an app changes over, one at a time:
 
 An app without a line there gets an image and no deploy.
 
+These deploys don't wait for the staging migration, even when
+[Staging waits for its migration](#staging-waits-for-its-migration) is on.
+
 - **To go back to an earlier version:** put its tag in the image field, such as
   `sha-<commit>`, and deploy. New images then don't reach the app until it says
   `edge` again.
+- **When Dokploy didn't take a deploy,** the job is red and the next run tries
+  again, also when the app didn't change in between. The tag `deployed` is the last
+  image Dokploy said yes to.
 - **To deploy again:** start the workflow by hand on `staging`, or the job of one
-  app again. That also helps when Dokploy didn't answer.
+  app again in the newest run. An older run leaves it to the newest one.
 - **To let Dokploy build again:** Provider **GitHub**, and remove its line from
   `DEPLOY_HOOKS`.
 - The settings don't change: they come from the app's **Environment** when it

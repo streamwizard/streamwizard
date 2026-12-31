@@ -17,9 +17,10 @@ import { twitchDisconnects } from "@/modules/accounts/twitch-disconnects";
 import { analyticsRetention } from "@/modules/analytics-retention/jobs";
 import { appSubscriptions } from "@/modules/eventsub/app-subscriptions";
 import { channelSubscriptions } from "@/modules/eventsub/channel-subscriptions";
-import { resumePendingOnline } from "@/modules/eventsub/resume-online";
+import { pendingOnline, resumePendingOnline } from "@/modules/eventsub/resume-online";
 import { liveStreamWatcher } from "@/modules/streams/live-stream-watcher";
 import { twitchTokenValidator } from "@/jobs/twitch-token-validator";
+import { livePostSweeper } from "@/modules/discord-live/post-sweeper";
 import { liveRoleSweeper } from "@/modules/discord-live/role-sweeper";
 import { discordAlertNames, discordAlertPosts, discordAlerts } from "@/modules/discord-servers/alerts/jobs";
 import { discordClips, discordClipViews } from "@/modules/discord-servers/clips/jobs";
@@ -75,12 +76,16 @@ const R2_SETTINGS = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"
 const jobs = [
   // Its records live in memory only; picks up streams that were live across the restart.
   liveStreamWatcher,
+  // Go-lives that the other process of a deploy got and never finished. Every minute.
+  pendingOnline,
   // Twitch wants every user token validated on boot and hourly; the sweep also
   // keeps integrations_twitch.twitch_scopes current for the scope prompts.
   twitchTokenValidator,
   // The Discord live role is event-driven; this pass fixes what a restart or a
   // settings change in web-admin left behind.
   onlyWith(env.DISCORD_BOT_TOKEN && env.DISCORD_GUILD_ID ? liveRoleSweeper : null, "discord-live-role", ["DISCORD_BOT_TOKEN", "DISCORD_GUILD_ID"]),
+  // The go-live posts there that still say live after the stream.
+  onlyWith(env.DISCORD_BOT_TOKEN && env.DISCORD_GUILD_ID ? livePostSweeper : null, "discord-live-posts", ["DISCORD_BOT_TOKEN", "DISCORD_GUILD_ID"]),
   // Go-live alerts in the Discord servers of streamers: who is live, posts that
   // still have to be sent or ended, and the names in them once a day.
   onlyWith(discordAlerts, "discord-alerts", ["DISCORD_BOT_TOKEN"]),

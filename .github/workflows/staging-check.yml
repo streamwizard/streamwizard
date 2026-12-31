@@ -3,9 +3,10 @@ name: Staging Check
 # Two PRs can both be green and still break each other. ci.yml tests a PR with
 # staging as it was at that moment; this tests staging itself after each merge.
 #
-# Only types, tests and duplicated code, and the database tests when the database changed: the
-# rest of ci.yml is slow and rarely depends on another PR, and
-# build-check-staging.yml builds the apps already.
+# Only types, tests and duplicated code, the tests that read other folders, and
+# the database tests when the database changed: the rest of ci.yml is slow and
+# rarely depends on another PR, and build-check-staging.yml builds the apps
+# already.
 #
 # Nothing waits for this. It has a concurrency group of its own, so it never
 # holds up or cancels a deploy. A newer push replaces a running check, and its
@@ -58,6 +59,10 @@ jobs:
     uses: ./.github/workflows/pr-check.yml
     with:
       base: ${{ needs.changes.outputs.base }}
+
+  cross-folder:
+    name: Cross-folder
+    uses: ./.github/workflows/cross-folder-check.yml
 
   db:
     name: Database

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
+import { readByIds } from "../../lib/read-by-ids";
 import { getUserIdentity } from "./identity";
 
 type DBClient = SupabaseClient<Database>;
@@ -22,11 +23,8 @@ export async function getTwitchProfile(client: DBClient) {
 
 /** Twitch usernames by user id, for showing who did something. Users without Twitch are left out. */
 export async function getTwitchUsernames(client: DBClient, userIds: string[]): Promise<Map<string, string>> {
-  const ids = [...new Set(userIds)];
-  if (!ids.length) return new Map();
-  const { data, error } = await client.from("integrations_twitch").select("user_id, twitch_username").in("user_id", ids);
-  if (error) throw error;
-  return new Map(data.map((row) => [row.user_id, row.twitch_username]));
+  const rows = await readByIds(userIds, (ids) => client.from("integrations_twitch").select("user_id, twitch_username").in("user_id", ids));
+  return new Map(rows.map((row) => [row.user_id, row.twitch_username]));
 }
 
 /**
@@ -34,11 +32,8 @@ export async function getTwitchUsernames(client: DBClient, userIds: string[]): P
  * changed_by), which PostgREST can't embed the profile through.
  */
 export async function getUserNames(client: DBClient, userIds: string[]): Promise<Map<string, string | null>> {
-  const ids = [...new Set(userIds)];
-  if (ids.length === 0) return new Map();
-  const { data, error } = await client.from("users").select("id, name").in("id", ids);
-  if (error) throw error;
-  return new Map(data.map((user) => [user.id, user.name]));
+  const users = await readByIds(userIds, (ids) => client.from("users").select("id, name").in("id", ids));
+  return new Map(users.map((user) => [user.id, user.name]));
 }
 
 export async function getTwitchUsernameByUserId(client: DBClient, userId: string): Promise<string | null> {

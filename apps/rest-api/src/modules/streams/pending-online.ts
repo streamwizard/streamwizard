@@ -5,7 +5,8 @@ import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster
 
 // stream.online can wait two minutes for Helix to list the stream. The webhook
 // was answered by then, so Twitch won't send it again: the event is kept in the
-// database meanwhile and picked up after a restart (eventsub/resume-online.ts).
+// database meanwhile and picked up after a restart, or by the process that runs
+// next to this one during a deploy (eventsub/resume-online.ts).
 // None of this throws: without the database the stream is handled as if
 // nothing was kept.
 

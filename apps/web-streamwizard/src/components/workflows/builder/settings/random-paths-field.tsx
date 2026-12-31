@@ -4,8 +4,7 @@ import { nextPathId } from "@repo/workflows/conditions/paths";
 import { MAX_RANDOM_PATHS, MIN_RANDOM_PATHS, pathShares, storedRandomPaths } from "@repo/workflows/conditions/random-split";
 import { Button, Input } from "@repo/ui";
 import { Plus, X } from "lucide-react";
-import { toast } from "sonner";
-import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
+import { removePathWithUndo } from "../undo-toast";
 
 type EditablePath = { id: string; name: string; weight: number };
 
@@ -17,15 +16,11 @@ type RandomPathsFieldProps = {
 
 /** "Random split": each path's name and weight, with the share it gets at the side. */
 export function RandomPathsField({ id, value, onChange }: RandomPathsFieldProps) {
-  const undo = useWorkflowBuilderStore((s) => s.undo);
   const paths = storedRandomPaths(Array.isArray(value) ? { paths: value } : {});
   const shares = pathShares(paths);
 
   const set = (index: number, patch: Partial<EditablePath>) => onChange(paths.map((p, i) => (i === index ? { ...p, ...patch } : p)));
-  const remove = (index: number) => {
-    onChange(paths.filter((_, i) => i !== index));
-    toast("Path removed", { action: { label: "Undo", onClick: undo } });
-  };
+  const remove = (index: number) => removePathWithUndo(() => onChange(paths.filter((_, i) => i !== index)));
 
   return (
     <div className="space-y-2">

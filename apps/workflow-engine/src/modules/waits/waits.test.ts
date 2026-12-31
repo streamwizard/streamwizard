@@ -3,8 +3,8 @@ import { discordButtonClicked } from "@repo/workflows/catalog/discord-triggers";
 import { twitchFollow, twitchRaid } from "@repo/workflows/catalog/twitch";
 import { photoEvent } from "@repo/workflows/events/photo";
 import type { NeutralEventOf } from "@repo/workflows/events/types";
-import type { StepJob } from "@repo/workflows/queues";
-import { claimTimeout, keepWaitingJob, resumeWaitingRuns } from "./waits";
+import { type StepJob, StepJobSchema } from "@repo/workflows/queues";
+import { claimTimeout, happenedJob, keepWaitingJob, resumeWaitingRuns } from "./waits";
 
 const RUN = "11111111-1111-4111-8111-111111111111";
 const WAIT = "22222222-2222-4222-8222-222222222222";
@@ -84,6 +84,30 @@ describe("resuming waiting runs", () => {
     await keepWaitingJob(h.store, WAIT, { ...waiting, event: twitchFollow.sample }, 300);
     expect(await resumeWaitingRuns(h.deps, followJob)).toBe(0);
     expect(await resumeWaitingRuns(h.deps, { ...followJob, event: { ...followJob.event, id: "the-next-follow" } })).toBe(1);
+  });
+
+  test("an event that ended one wait doesn't end the run's next ones when it's handled again", async () => {
+    const follow = (id: string) => ({ ...followJob, event: { ...followJob.event, id } });
+    /** The run waits at this job, and these follows come in one after the other. */
+    const waitsAt = async (job: StepJob, ...ids: string[]) => {
+      const h = harness({});
+      await keepWaitingJob(h.store, WAIT, { ...job, resume: undefined }, 300);
+      const moved: number[] = [];
+      for (const id of ids) moved.push(await resumeWaitingRuns(h.deps, follow(id)));
+      return { moved, next: h.enqueued[0]?.job ?? job };
+    };
+    const first = await waitsAt(waiting, "anna");
+    const second = await waitsAt(first.next, "anna", "bob");
+    expect([first.moved, second.moved]).toEqual([[1], [0, 1]]);
+    expect((await waitsAt(second.next, "anna", "bob", "carol")).moved).toEqual([0, 0, 1]);
+  });
+
+  test("a long run keeps only the last few events that ended its waits", async () => {
+    let job = waiting;
+    for (let i = 0; i < 20; i++) job = happenedJob(job, WAIT, { ...followJob.event, id: `follow-${i}` }).job;
+    expect(job.endedWaits).toHaveLength(10);
+    expect(job.endedWaits?.at(-1)).toEndWith("follow-19");
+    expect(StepJobSchema.safeParse(job).success).toBe(true);
   });
 
   test("asks for the waits of the person behind the event, or of nobody when they're anonymous", async () => {

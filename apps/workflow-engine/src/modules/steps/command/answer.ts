@@ -1,16 +1,15 @@
 import { DiscordRateLimitError, DiscordWebhookGoneError, DiscordWebhookRequestError } from "@repo/discord-api";
 import { commandAnswer } from "@repo/workflows/catalog/command";
 import { discordText } from "../discord/message";
+import { answerLost } from "../discord/once";
 import { MaybeDoneError, maybeDone } from "../twitch/errors";
-import { mayHaveArrived, sendAtMostOnce } from "../twitch/once";
+import { sendAtMostOnce } from "../twitch/once";
 import { sayInChat } from "../twitch/send-chat";
 import { defineHandler, StepError, type StepInput, type StepResult } from "../types";
 
 /** Discord's limit for the text of a message. */
 const DISCORD_MAX = 2000;
 const TOO_LATE: StepResult = { skip: "It was too late to answer in Discord: that works for 15 minutes after somebody uses the command." };
-
-const answerLost = (error: unknown) => error instanceof DiscordWebhookRequestError && mayHaveArrived(error.status, error.code);
 
 async function answerInDiscord(eventId: string, message: string, { scope, ctx, services }: StepInput<unknown>): Promise<StepResult> {
   if (ctx.test) return { skip: "A test doesn't answer in Discord: nobody used the command there." };

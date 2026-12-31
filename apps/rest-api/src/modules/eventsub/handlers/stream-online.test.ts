@@ -37,6 +37,8 @@ let livePosts: unknown[];
 let serverStarts: unknown[];
 let workflowStarts: unknown[];
 let pending: Map<string, unknown>;
+/** When the kept events came in. */
+let pendingAt: number;
 let keepFails: boolean;
 /** Writes that fail, by name: how many times each still throws. */
 let failing: Record<string, number>;
@@ -91,12 +93,14 @@ mock.module("@repo/supabase/queries/stream/live-status", () => ({
   keepPendingOnline: async (_client: unknown, broadcaster: { id: string }, kept: unknown) => {
     if (keepFails) throw new Error("live status write failed");
     pending.set(broadcaster.id, kept);
+    pendingAt = Date.now();
   },
   takePendingOnline: async (_client: unknown, broadcasterId: string, streamId: string) => {
     const mine = (pending.get(broadcasterId) as { id: string } | undefined)?.id === streamId;
     return mine && pending.delete(broadcasterId);
   },
-  listPendingOnline: async () => [...pending.values()].map((kept) => ({ event: kept, userId: "u1" })),
+  listPendingOnline: async (_client: unknown, since: Date, before?: Date) =>
+    pendingAt < since.getTime() || (before && pendingAt >= before.getTime()) ? [] : [...pending.values()].map((kept) => ({ event: kept, userId: "u1" })),
   dropPendingOnline: async (_client: unknown, broadcasterId: string) => void pending.delete(broadcasterId),
 }));
 const realBroadcasterError = await import("@repo/supabase/queries/users/broadcaster-error");
@@ -174,6 +178,7 @@ beforeEach(() => {
   serverStarts = [];
   workflowStarts = [];
   pending = new Map();
+  pendingAt = Date.now();
   keepFails = false;
   failing = {};
   offlineDuringVodUpsert = false;
@@ -440,6 +445,25 @@ describe("handleStreamOnline", () => {
     streamResults = [undefined];
     await resumePendingOnline((kept, { userId, happenedBy: since }) => handleStreamOnline(kept, { twitchApi: twitchApi(), userId, happenedBy: since }, noWait, noWait));
     expect(workflowStarts).toEqual([["u1", stream]]);
+  });
+
+  it("picks up what another process got and never finished, once", async () => {
+    const { createPendingOnlineJob } = await import("@/modules/eventsub/resume-online");
+    const job = createPendingOnlineJob((kept, { userId, happenedBy: since }) => handleStreamOnline(kept, { twitchApi: twitchApi(), userId, happenedBy: since }, noWait, noWait));
+    pending.set("b1", event);
+
+    // The one that got it can still be waiting for Twitch.
+    pendingAt = Date.now() - 3 * 60_000;
+    await job.run();
+    expect(lookups).toBe(0);
+
+    pendingAt = Date.now() - 5 * 60_000;
+    await job.run();
+    await job.run();
+    expect(workflowStarts).toEqual([["u1", stream]]);
+    expect(liveStatusUpserts).toHaveLength(1);
+    expect(watched).toEqual([live(null)]);
+    expect(pending.size).toBe(0);
   });
 
   it("goes on when the event can't be kept", async () => {

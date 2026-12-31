@@ -31,8 +31,8 @@ export function broadcastToConsumers(userId: string, type: string, payload: unkn
 /** A deploy or a lost connection leaves the old socket open this long at most. */
 const OVERLAP_MS = 3 * 60_000;
 const reportedServices = new Set<string>();
-/** The Twitch bot can run in several copies, split by shard. Each only reads along. */
-const MAY_RUN_TWICE = new Set<string>(["streamwizard-bot"] satisfies ServiceName[]);
+/** Services that can run in several copies (see docs/dokploy-deploy.md): the Twitch bot by shard, the workflow engine because one copy claims each job. */
+const MAY_RUN_TWICE = new Set<string>(["streamwizard-bot", "workflow-engine"] satisfies ServiceName[]);
 
 /**
  * Reports a service that is connected twice: two auto switchers would both

@@ -16,6 +16,11 @@ on:
       - "packages/node-token/**"
       - "packages/obs-node-contract/**"
       - "packages/sentry/**"
+      # What the manager installs is in these, so a security update can be here only.
+      - "package.json"
+      - "bun.lock"
+      - "bunfig.toml"
+      - ".dockerignore"
       - "infra/obs-cloud-container/**"
       - ".github/workflows/obs-node-images.yml"
   workflow_dispatch:

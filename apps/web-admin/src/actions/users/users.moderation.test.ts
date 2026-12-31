@@ -93,6 +93,10 @@ spyOn(bans, "recordPermanentBan").mockImplementation((_client, ban) => step(`rec
 spyOn(bans, "removePermanentBan").mockImplementation(() => step("clear ban record"));
 spyOn(await import("@repo/supabase/queries/workflows/manage"), "switchOffAllWorkflows").mockImplementation(() => step("workflows off"));
 spyOn(await import("@repo/supabase/queries/workflows/shared"), "stopSharingAllWorkflows").mockImplementation(() => step("workflows unshared"));
+spyOn(await import("@/lib/cms/publish/revalidate"), "revalidateCms").mockImplementation(async (tags, mode) => {
+  calls.push(`refresh ${tags.join()} ${mode}`);
+  return true;
+});
 const roles = await import("@repo/supabase/queries/auth/roles");
 spyOn(roles, "getAdminRoleId").mockImplementation(async () => adminRoleId);
 const grantRole = spyOn(roles, "grantAdminRole").mockImplementation((_client, _userId, actorUserId) => {
@@ -177,10 +181,22 @@ describe("banUserAction", () => {
       "record ban tw1 spam",
       "workflows off",
       "workflows unshared",
+      "refresh cms:workflows immediate",
       "end sessions",
       `suspend cloud obs ${TARGET}`,
       `discord servers ${TARGET}, nothing comes back`,
     ]);
+  });
+
+  test("refreshes the public library also when their workflows couldn't be switched off, but not when they are still shared", async () => {
+    broken.add("workflows off");
+    expect((await ban()).warnings).toEqual([expect.stringContaining("Couldn't switch their workflows off")]);
+    expect(calls).toContain("refresh cms:workflows immediate");
+
+    calls = [];
+    broken = new Set(["workflows unshared"]);
+    expect((await ban()).warnings).toHaveLength(1);
+    expect(calls).not.toContain("refresh cms:workflows immediate");
   });
 
   test("shows the admin when Cloud OBS couldn't be stopped or the Discord bot couldn't be told", async () => {

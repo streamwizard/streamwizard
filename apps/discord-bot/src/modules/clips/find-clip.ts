@@ -56,8 +56,7 @@ export async function postClip(interaction: ChatInputCommandInteraction): Promis
     const clip = await findClip(owner, asked);
     if (!clip) return await tell(interaction, asked ? "No clip with that in the title. Try another word." : "There are no clips of this channel yet.");
     const { content } = buildClipPost({ clipId: clip.twitch_clip_id, title: clip.title ?? "", creator: clip.creator_name, streamer: clip.broadcaster_name ?? "", text: "" });
-    await answer(() => interaction.reply({ content, allowedMentions: { parse: [] } }));
-    posted = true;
+    posted = (await answer(() => interaction.reply({ content, allowedMentions: { parse: [] } }))) !== "too_late";
   } finally {
     if (!posted) nextClip.delete(person);
   }

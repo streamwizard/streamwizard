@@ -3,7 +3,7 @@
 # answers its health check with that commit or a newer one. An older commit is
 # fine too when nothing of the app changed since: Dokploy doesn't build such an
 # app again when its watch paths are set (app-paths.sh). Fails with the names of
-# the apps that keep running something older.
+# the apps that keep running something older, and when it could check none at all.
 #
 # The log is public, so it names apps and never prints an address.
 #
@@ -74,6 +74,7 @@ same_app() { # <name> <commit>
 
 echo "Waiting for ${SHA:0:8}."
 waiting=("${!url[@]}")
+checked=0
 # An hour at most, also when apps that don't answer make each round longer.
 for ((round = 1; round <= ${ROUNDS:-120} && SECONDS < 3600; round++)); do
   still=()
@@ -88,8 +89,10 @@ for ((round = 1; round <= ${ROUNDS:-120} && SECONDS < 3600; round++)); do
       echo "::warning::$name doesn't know which commit it runs: its image was built without git data. Not checked."
     elif [[ "$running" =~ ^[0-9a-f]{40}$ ]] && holds_it "$running"; then
       echo "$name runs ${running:0:8}."
+      checked=$((checked + 1))
     elif [[ "$running" =~ ^[0-9a-f]{40}$ ]] && same_app "$name" "$running"; then
       echo "$name runs ${running:0:8}. Nothing of it changed since."
+      checked=$((checked + 1))
     else
       still+=("$name")
     fi
@@ -123,5 +126,9 @@ fi
 
 if [ "$behind" -gt 0 ]; then
   echo "Look at the last build of each app named above in Dokploy."
+  exit 1
+fi
+if [ "$checked" = 0 ]; then
+  echo "::error::Not one app could be checked, so it isn't known if the new version runs. The warnings above say why. Open the apps yourself."
   exit 1
 fi

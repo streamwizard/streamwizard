@@ -3,6 +3,7 @@ import { getStep } from "../catalog/registry";
 import { resolveTemplate } from "../variables/resolve";
 import { definitionWithTrigger, insertStep, setTrigger } from "./edit";
 import { readDefinition } from "./migrate";
+import type { WorkflowDefinition } from "./schema";
 import { startInTimeZone, workflowTimeZone } from "./time-zone";
 
 const ZONE = "Europe/Amsterdam";
@@ -33,6 +34,20 @@ test("a workflow goes by its schedule's timezone, else its own, else UTC", () =>
   expect(workflowTimeZone({ ...raid, timeZone: ZONE })).toBe(ZONE);
   const schedule = definitionWithTrigger("flow.schedule", { schedule: { days: [1], time: "20:00", timeZone: "Asia/Tokyo" } });
   expect(workflowTimeZone({ ...schedule, timeZone: ZONE })).toBe("Asia/Tokyo");
+});
+
+test("a step with a schedule doesn't change the timezone of the workflow it is in", () => {
+  const planned = { when: { days: [1], time: "20:00", timeZone: "Asia/Tokyo" }, minutes: 120, recurring: false };
+  const withStep = (def: WorkflowDefinition) => insertStep(def, { from: "trigger", kind: "next" }, "twitch.schedule_stream", planned).definition;
+  const raid = withStep(definitionWithTrigger("twitch.raid"));
+  expect(workflowTimeZone({ ...raid, timeZone: ZONE })).toBe(ZONE);
+  // Also when the step comes first in the list.
+  expect(workflowTimeZone({ ...raid, nodes: [...raid.nodes].reverse(), timeZone: ZONE })).toBe(ZONE);
+  const schedule = definitionWithTrigger("flow.schedule", { schedule: { days: [1], time: "20:00", timeZone: ZONE } });
+  const both = withStep(schedule);
+  expect(workflowTimeZone({ ...both, nodes: [...both.nodes].reverse(), timeZone: "America/New_York" })).toBe(ZONE);
+  // Saved before a workflow had a timezone of its own.
+  expect(workflowTimeZone(raid)).toBe("Asia/Tokyo");
 });
 
 test("its own timezone stays when it is edited and stored, and one that doesn't exist is refused", () => {

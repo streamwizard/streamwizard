@@ -1,10 +1,10 @@
 -- overlay_item_live_states: owners read theirs and never write them, only the
 -- service role runs the operations, and an edit in the editor wins
--- (20270221100700).
+-- (20270221100700, 20270315141500).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(35);
+SELECT plan(36);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('50900000-0000-4000-8000-0000000008a1', 'live-a@test.local', '{"provider":"email"}', '{}'),
@@ -36,7 +36,8 @@ SELECT is(pg_temp.op('c3', 'toggle') #>> '{state,visible}', 'true', 'toggle show
 SELECT is(pg_temp.op('c1', 'hide') #>> '{state,visible}', 'false', 'hide hides');
 SELECT is(pg_temp.op('c1', 'set_text', 'Live') #>> '{state,text}', 'Live', 'a text is set');
 SELECT is(pg_temp.op('c1', 'set_text', 'Live 2') #>> '{state,visible}', 'false', 'and leaves the rest alone');
-SELECT cmp_ok((pg_temp.op('c1', 'show') #>> '{state,revision}')::int, '>', 5, 'every change raises the revision');
+CREATE TEMP TABLE held AS SELECT revision FROM public.overlay_item_live_states WHERE item_id = '50900000-0000-4000-8000-0000000008c1';
+SELECT cmp_ok((pg_temp.op('c1', 'show') #>> '{state,revision}')::bigint, '>', (SELECT revision FROM held), 'every change raises the revision');
 SELECT is(pg_temp.op('c2', 'set_text', 'x') ->> 'outcome', 'wrong_type', 'a timer has no text to set');
 
 -- The same change again (a step that runs again after its answer got lost) ------
@@ -96,9 +97,14 @@ SET LOCAL ROLE anon;
 SELECT throws_ok('SELECT 1 FROM public.overlay_item_live_states', '42501', NULL, 'visitors read none either');
 RESET ROLE;
 
+UPDATE held SET revision = (SELECT revision FROM public.overlay_item_live_states WHERE item_id = '50900000-0000-4000-8000-0000000008c1');
 DELETE FROM public.overlay_items WHERE id = '50900000-0000-4000-8000-0000000008c1';
 SELECT is((SELECT count(*)::int FROM public.overlay_item_live_states WHERE item_id = '50900000-0000-4000-8000-0000000008c1'), 0,
   'a deleted element takes its live state along');
+INSERT INTO public.overlay_items (id, scene_id, type, label, is_visible, config) VALUES
+  ('50900000-0000-4000-8000-0000000008c1', '50900000-0000-4000-8000-0000000008a2', 'text_widget', 'Title', true, '{"text":"Designed"}');
+SELECT cmp_ok((pg_temp.op('c1', 'hide') #>> '{state,revision}')::bigint, '>', (SELECT revision FROM held),
+  'an element brought back with the same id goes on above the old revision');
 SELECT pg_temp.op('c2', 'reset');
 SELECT is((SELECT timer_ms FROM public.overlay_item_live_states WHERE item_id = '50900000-0000-4000-8000-0000000008c2'), NULL, 'reset puts the design back');
 

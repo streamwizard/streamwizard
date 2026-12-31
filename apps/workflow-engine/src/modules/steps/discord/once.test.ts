@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DiscordForbiddenError, DiscordRateLimitError, DiscordUnavailableError } from "@repo/discord-api";
+import { DiscordForbiddenError, DiscordRateLimitError, DiscordUnavailableError, DiscordWebhookRequestError } from "@repo/discord-api";
 import { MaybeDoneError } from "../twitch/errors";
 import { ctx } from "../twitch/test-kit";
 import { answerLost, sendWithNonce } from "./once";
@@ -13,6 +13,10 @@ describe("whether Discord may have done it", () => {
     ["it took too long", new DiscordUnavailableError("no answer", null, { cause: new DOMException("The operation timed out.", "TimeoutError") }), true],
     ["it said yes in a way we can't read", new DiscordUnavailableError("odd", 200), true],
     ["it had trouble", new DiscordUnavailableError("trouble", 500), true],
+    ["a webhook had trouble", new DiscordWebhookRequestError("status", 500), true],
+    ["a webhook gave no answer", new DiscordWebhookRequestError("TimeoutError"), true],
+    ["a webhook was too busy to take it", new DiscordWebhookRequestError("status", 503), false],
+    ["a webhook couldn't be reached at all", new DiscordWebhookRequestError("ConnectionRefused"), false],
     ["it couldn't be reached at all", noAnswer("ConnectionRefused"), false],
     ["our token isn't right", new DiscordUnavailableError("token", 401), false],
     ["it asked us to wait", new DiscordRateLimitError(1), false],

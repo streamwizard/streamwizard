@@ -6,9 +6,11 @@ name: App Images
 #
 #   files-<hash>   named after the files in it; never moves
 #   sha-<commit>   the commit that built it; never moves
-#   edge           what staging runs
+#   edge           what staging should run: Dokploy downloads this one
+#   deployed       the last image Dokploy agreed to deploy
 #
-# An app whose files didn't change isn't built or deployed.
+# An app whose files didn't change isn't built or deployed, unless Dokploy didn't
+# take its last deploy.
 #
 # All of them are private and only for staging: <app>-staging. A web app needs an
 # image per environment anyway: the addresses of one end up in its pages.

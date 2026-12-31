@@ -22,10 +22,12 @@ area docs "$ci|^apps/docs/|^\.github/workflows/docs-check\.yml$"
 
 # Files every Cargo build reads.
 cargo='^(Cargo\.(toml|lock)|rust-toolchain\.toml)$'
-area rust "$ci|$cargo|^crates/|^(rustfmt|deny)\.toml$|^\.config/nextest\.toml$|^scripts/dev/file-sizes\.sh$|^\.github/workflows/rust-check\.yml$"
+area rust "$ci|$cargo|^crates/|^packages/service-token/|^(rustfmt|deny)\.toml$|^\.config/nextest\.toml$|^scripts/dev/file-sizes\.sh$|^\.github/workflows/rust-check\.yml$"
 area android "$ci|$cargo|^mobile/android/|^crates/(protocol|sender|phone-ffi)/|^scripts/android/build-native\.sh$|^\.github/workflows/android-check\.yml$"
 area obs_container "$ci|^infra/obs-cloud-container/|^apps/obs-instance-manager/scripts/instance-firewall|^plugins/obs/SUPPORTED_OBS$|^\.github/workflows/obs-container-check\.yml$"
 area obs_plugin "$ci|$cargo|^plugins/obs/|^crates/(protocol|feed-client|ffi|plugin-auth)/|^\.github/workflows/obs-plugin-check\.yml$"
 area backup "$ci|^infra/supabase-backup/|^\.github/workflows/backup-check\.yml$"
 area app_images "$ci|^infra/docker/(service|web)\.Dockerfile$|^scripts/docker/|^\.dockerignore$|^infra/dev-stack/doppler-stand-in\.ts$|^\.github/workflows/app-images-check\.yml$"
-area scripts "$ci|^\.github/(scripts|workflows)/|^infra/(supabase-backup|docker/full-stack|dev-stack)/.*\.sh$|^infra/docker/full-stack/docker-compose\.yml$|^infra/telegraf/host/apps\.|^infra/loki/|^infra/docker/full-stack/logs/config\.alloy$|^apps/web-admin/src/lib/live-diagnostics/log-format\.ts$|^scripts/influx-setup\.sh$|^scripts/docker/|^\.dockerignore$|^apps/[^/]+/Dockerfile$|^infra/docker/(service|web)\.Dockerfile$|(^|/)package\.json$|^crates/[^/]+/Cargo\.toml$|^infra/dokploy/"
+# Where an app answers with the commit it runs: check-deployed.test.sh looks for that.
+health='^apps/[^/]+/src/(.*health.*|(http/)?app|index)\.ts$'
+area scripts "$ci|$health|^\.github/(scripts|workflows)/|^infra/(supabase-backup|docker/full-stack|dev-stack)/.*\.sh$|^infra/docker/full-stack/docker-compose\.yml$|^infra/telegraf/host/apps\.|^infra/loki/|^infra/docker/full-stack/logs/config\.alloy$|^apps/web-admin/src/lib/live-diagnostics/log-format\.ts$|^scripts/influx-setup\.sh$|^scripts/docker/|^\.dockerignore$|^apps/[^/]+/Dockerfile$|^infra/docker/(service|web)\.Dockerfile$|(^|/)package\.json$|^crates/[^/]+/Cargo\.toml$|^infra/dokploy/"

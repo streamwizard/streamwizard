@@ -61,7 +61,10 @@ export function memberLeft(e: Happened): NeutralEventOf<"discord.member_left"> {
   };
 }
 
-/** `joinedAt` makes it one event for each time they are in the server, however often and wherever they agree. */
+/**
+ * `joinedAt` gives it one id for each time they are in the server, wherever they agree.
+ * That id is known as long as the run is in the history: agreeing after that starts a new run.
+ */
 export function rulesAgreed({ joinedAt, ...e }: Happened & { joinedAt: Date | null }): NeutralEventOf<"discord.rules_agreed"> {
   return {
     ...head(e, "rules", e.server.id, e.member.id, String(joinedAt?.getTime() ?? 0)),

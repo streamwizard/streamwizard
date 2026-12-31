@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { obsCommandAnswerSchema } from "@repo/obs-node-contract/command";
@@ -14,15 +14,12 @@ import { consumerMessageSchema, ingestSessionEndedPayloadSchema } from "@repo/sc
 import type { SwitcherConfig } from "./configs";
 import { obsCommandBodySchema, outageBodySchema, transitionSchema } from "./schemas";
 
-// The contract with the switcher service (SWIRL-487). That service owns these
-// fixtures and parses them with its own code; this folder is a copy, checked
-// here with the Zod schemas both sides speak. With SWITCHER_CONTRACT_DIR set to
-// the service's fixture folder, the copy must equal the source.
+// The contract with the switcher service (crates/switcher). Its own tests check
+// these fixtures with the Rust code (tests/contract.rs), and this one checks the
+// same files with the Zod schemas both sides speak.
 
-const here = join(import.meta.dir, "switcher-contract");
-const read = (name: string): Record<string, unknown> => JSON.parse(readFileSync(join(here, name), "utf8"));
-
-const sourceDir = process.env.SWITCHER_CONTRACT_DIR;
+const FIXTURES = join(import.meta.dir, "../../../../../crates/switcher/tests/fixtures/contract");
+const read = (name: string): Record<string, unknown> => JSON.parse(readFileSync(join(FIXTURES, name), "utf8"));
 
 /** rest-api's SwitcherConfig, strict: a field the switcher does not know is a contract change. */
 const switcherConfigSchema: z.ZodType<SwitcherConfig> = z.strictObject({
@@ -43,21 +40,6 @@ const switcherConfigSchema: z.ZodType<SwitcherConfig> = z.strictObject({
 });
 
 describe("switcher contract fixtures", () => {
-  test.skipIf(!sourceDir)("the copy equals the source", () => {
-    const source = sourceDir!;
-    const names = readdirSync(source).filter((n) => n.endsWith(".json"));
-    expect(readdirSync(here).filter((n) => n.endsWith(".json")).sort()).toEqual(names.sort());
-    for (const name of names) {
-      const ours = readFileSync(join(here, name), "utf8");
-      const theirs = readFileSync(join(source, name), "utf8");
-      if (ours !== theirs) {
-        throw new Error(
-          `switcher-contract/${name} differs from the source ${join(source, name)}: copy it over`,
-        );
-      }
-    }
-  });
-
   test("consumer frames: the envelope and each payload", () => {
     const payloads = {
       "streamwizard.ingest_stats": IngestStatsPayloadSchema,

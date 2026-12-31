@@ -207,6 +207,7 @@ jobs:
         if: steps.ready.outputs.newest == 'true'
         env:
           GH_TOKEN: ${{ steps.merge-app.outputs.token }}
+          ACTIONS_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: .github/scripts/release-merge.sh

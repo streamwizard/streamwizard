@@ -124,12 +124,10 @@ export const playClipHandler = defineHandler(overlayPlayClip, async ({ config, s
     const result = await deliverToPlayer(services, ctx, command, `Played "${clip.title}"`);
     return "ok" in result ? { ...result, outputs } : result;
   }
-  const caption = captionWith(Object.fromEntries((overlayPlayClip.outputs ?? []).map((output) => [output.key, null])));
+  const outputs = Object.fromEntries((overlayPlayClip.outputs ?? []).map((output) => [output.key, null]));
+  const caption = captionWith(outputs);
   if (config.whenNoClip === "skip" || !caption) return { skip: "That channel has no clips to play." };
-  return deliverToPlayer(
-    services,
-    ctx,
-    { ...base, command: "show_message", text: caption, imageUrl: null, maxDurationMs: 8000 },
-    "No clips to play; showed the caption",
-  );
+  const command = { ...base, command: "show_message" as const, text: caption, imageUrl: null, maxDurationMs: 8000 };
+  const result = await deliverToPlayer(services, ctx, command, "No clips to play; showed the caption");
+  return "ok" in result ? { ...result, outputs } : result;
 });

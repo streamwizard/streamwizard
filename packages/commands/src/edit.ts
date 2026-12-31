@@ -8,7 +8,7 @@ import {
 } from "@repo/supabase/queries/commands/chat-commands";
 import type { Database } from "@repo/supabase/types/supabase";
 import { workflowCommandName } from "./match";
-import { COMMAND_LIMITS, CommandNameSchema, CommandSchema, commandToRow } from "./schema";
+import { COMMAND_LIMITS, CommandNameSchema, commandToRow, TypedCommandSchema } from "./schema";
 
 /**
  * `refused`: it can't be a command, or it's a ready-made one or one that
@@ -45,7 +45,7 @@ export function createEditCommands(client: SupabaseClient<Database>, onChange: (
 
   return {
     async add(userId, typed, answer) {
-      const parsed = CommandSchema.safeParse({ names: [typed], answer });
+      const parsed = TypedCommandSchema.safeParse({ names: [typed], answer });
       const name = nameFrom(typed);
       if (!parsed.success || !name) return { outcome: "refused", name: name ? `!${name}` : typed, message: parsed.error?.issues[0]?.message ?? "That can't be a command." };
       const result = (outcome: EditResult["outcome"], message: string): EditResult => ({ outcome, name: `!${name}`, message });
@@ -63,7 +63,7 @@ export function createEditCommands(client: SupabaseClient<Database>, onChange: (
       const found = await find(userId, typed);
       if ("outcome" in found) return found;
       const name = `!${found.name}`;
-      const parsed = CommandSchema.safeParse({ names: [found.name], answer: text });
+      const parsed = TypedCommandSchema.safeParse({ names: [found.name], answer: text });
       if (!parsed.success) return { outcome: "refused", name, message: parsed.error.issues[0]?.message ?? "It can't say that." };
       const changed = await updateChatCommand(client, userId, found.id, { answer: parsed.data.answer });
       if (!changed) return { outcome: "missing", name, message: `There's no ${name}.` };

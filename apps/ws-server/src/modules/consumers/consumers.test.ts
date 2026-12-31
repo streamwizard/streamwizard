@@ -49,6 +49,15 @@ test("one that acts next to one in test mode, or to another service, is fine", (
   expect(reportError).not.toHaveBeenCalled();
 });
 
+test("services that can run in several copies are not reported", () => {
+  for (const source of ["streamwizard-bot", "workflow-engine"]) {
+    connect(0, { source });
+    connect(0, { source });
+  }
+  reportDoubleConsumers(10 * MINUTE);
+  expect(reportError).not.toHaveBeenCalled();
+});
+
 test("the ping round looks for it", () => {
   // Every test file shares these lists, and another one can leave its fake sockets in them.
   rooms.clear();

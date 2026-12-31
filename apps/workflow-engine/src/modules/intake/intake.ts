@@ -9,6 +9,7 @@ import { type EventJob, eventJobId, MAX_CHAIN_DEPTH, type StepJob, stepJobId } f
 import { eventActor, eventChatMessage } from "@repo/workflows/events/person";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 import type { WorkflowRunMessage } from "@repo/workflows/messages";
+import { storedEvent } from "@repo/workflows/run-detail";
 import type { ActiveWorkflowTrigger } from "@repo/supabase/queries/workflows/triggers";
 import type { Json } from "@repo/supabase";
 import { type RunBudget, runBudget } from "@/modules/limits/rate";
@@ -150,9 +151,10 @@ export function createIntake(deps: IntakeDeps) {
   /**
    * Throws when "who can use this" couldn't be checked, so the event is tried
    * again. The other workflows still start; on a retry their run already
-   * exists. On the last attempt the history says why nothing ran.
+   * exists. On the last attempt the history says why nothing ran. `retry`: this
+   * event was handled before, so a run of it may be there without its first step.
    */
-  async function handle(job: EventJob, lastAttempt = false): Promise<IntakeResult> {
+  async function handle(job: EventJob, lastAttempt = false, retry = false): Promise<IntakeResult> {
     const result: IntakeResult = { started: [], skipped: [] };
     const { event } = job;
 
@@ -194,7 +196,7 @@ export function createIntake(deps: IntakeDeps) {
         workflowId: trigger.workflow_id,
         userId: job.userId,
         version: trigger.version,
-        triggerEvent: event as unknown as Json,
+        triggerEvent: storedEvent(event) as unknown as Json,
         isTest: job.test,
         chainDepth: depth,
       };
@@ -206,7 +208,8 @@ export function createIntake(deps: IntakeDeps) {
       }
       let allowed: boolean;
       try {
-        allowed = await allowedNow(job, trigger);
+        // A run that was written may start: it was allowed then, and refusing it now would leave it on "running".
+        allowed = (retry && (await deps.hasNoSteps(run.id))) || (await allowedNow(job, trigger));
       } catch (error) {
         checkFailure ??= { error };
         missed.push({ trigger, reason: "check_failed" });
