@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, setSystemTime, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import type { CalendarEntry } from "@/lib/cms/calendar/entries";
 import type { ScheduleProblem } from "@/lib/cms/calendar/load-calendar";
@@ -9,11 +9,16 @@ const dom = await installDom();
 const { CalendarDays } = await import("./calendar-days");
 const { ScheduleProblems } = await import("./schedule-problems");
 
+const NOW = "2026-10-20T19:00:00Z";
+
 beforeAll(() => {
   process.env.TZ = "Asia/Kathmandu";
+  // A date from another year is written with its year.
+  setSystemTime(new Date(NOW));
 });
 afterEach(dom.unmount);
 afterAll(async () => {
+  setSystemTime();
   process.env.TZ = HOME_ZONE;
   await dom.restore();
 });
@@ -28,7 +33,6 @@ const entry = (id: string, at: string, more: Partial<CalendarEntry> = {}): Calen
   reason: null,
   ...more,
 });
-const NOW = "2026-10-20T19:00:00Z";
 // 23:55 on the 21st and 00:10 on the 22nd in Kathmandu, both the 21st in UTC.
 const entries = [entry("before", "2026-10-21T18:10:00Z"), entry("after", "2026-10-21T18:25:00Z", { kind: "planned" })];
 
