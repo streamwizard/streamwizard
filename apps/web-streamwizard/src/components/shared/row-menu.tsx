@@ -16,19 +16,22 @@ import {
   DropdownMenuTrigger,
   IconButton,
 } from "@repo/ui";
-import { EllipsisVertical, Pencil, Trash2 } from "lucide-react";
+import { EllipsisVertical, Pencil, Trash2, Workflow } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 
 type RowMenuProps = {
   /** What the row is about, for a screen reader. */
   name: string;
   onEdit?(): void;
+  /** The workflow behind the row, when there is one to open. */
+  workflowHref?: string;
   /** Left out when there is nothing to delete. It asks first: `title` is the question, `text` says what is lost. */
   remove?: { label: string; title: string; text: string; onConfirm(): void };
 };
 
-/** The menu at the end of a row in a list: Edit, and Delete behind a question. */
-export function RowMenu({ name, onEdit, remove }: RowMenuProps) {
+/** The menu at the end of a row in a list: Edit, its workflow, and Delete behind a question. */
+export function RowMenu({ name, onEdit, workflowHref, remove }: RowMenuProps) {
   const [confirming, setConfirming] = useState(false);
   return (
     <>
@@ -45,7 +48,15 @@ export function RowMenu({ name, onEdit, remove }: RowMenuProps) {
               Edit
             </DropdownMenuItem>
           )}
-          {onEdit && remove && <DropdownMenuSeparator />}
+          {workflowHref && (
+            <DropdownMenuItem asChild className="min-h-11 md:min-h-0">
+              <Link href={workflowHref}>
+                <Workflow aria-hidden />
+                Open workflow
+              </Link>
+            </DropdownMenuItem>
+          )}
+          {(onEdit || workflowHref) && remove && <DropdownMenuSeparator />}
           {remove && (
             <DropdownMenuItem variant="destructive" className="min-h-11 md:min-h-0" onSelect={() => setConfirming(true)}>
               <Trash2 aria-hidden />

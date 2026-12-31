@@ -5,6 +5,7 @@ import { type Command, commandFromRow, type CommandSettings, commandsFromRows, d
 import { type NoSlash, slashCommands } from "@repo/commands/slash";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { type ChatCommandRow, type CommandWorkflow, listChatCommands, listCommandWorkflows } from "@repo/supabase/queries/commands/chat-commands";
+import { countCommandUses, type UseTotals } from "@repo/supabase/queries/commands/command-uses";
 import { getDiscordLimitsForUser } from "@repo/supabase/queries/discord/servers/limits";
 import { getTwitchScopes } from "@repo/supabase/queries/twitch/scopes";
 import { getUserStates } from "@repo/supabase/queries/users/user-states";
@@ -12,11 +13,13 @@ import { selectViewerStateDefinitions } from "@repo/supabase/queries/users/viewe
 import type { KnownValues } from "@repo/workflows/definition/saved-values";
 import { READY_MADE, READY_MADE_IDS, type ReadyMadeId } from "@repo/workflows/templates/ready-made";
 import type { AuthContext } from "@/lib/auth";
+import { type CommandsTab, isBasic, TAB_COMMANDS, tabOf } from "@/lib/commands/ready-made";
+import { orNull } from "@/lib/or-null";
 import { valueKind, viewerKind } from "@/lib/values/kind";
 import type { DiscordOptions } from "@/lib/workflows/discord-choices";
 import { loadStepProducts } from "@/lib/workflows/limits";
 import { loadDiscordOptions } from "@/server/workflows/discord-options";
-import { listWorkflowCommands, type WorkflowCommand } from "./names";
+import { isShown, listWorkflowCommands, type WorkflowCommand } from "./names";
 import { templateCommand } from "./save";
 
 /** A command in the list. `id` null: a ready-made command nobody changed or switched on. */
@@ -36,12 +39,26 @@ export type CommandItem = {
 /** One the streamer made, for the builder of the workflow it starts. */
 export type StartingCommand = Pick<CommandItem, "command" | "updatedAt" | "workflow"> & { id: string };
 
+/** One in the table. */
+export type AddedCommand = CommandItem & {
+  /** The page next to Commands it was switched on at. */
+  tab: CommandsTab | null;
+  /** How often it was used. Null when that couldn't be read. */
+  uses: UseTotals | null;
+};
+
+/** One in the templates window. It has an id once it was added. */
+export type CommandTemplate = CommandItem & { forMods: boolean; isBasic: boolean };
+
 export type CommandsPageData = {
-  own: CommandItem[];
-  defaults: CommandItem[];
+  /** What the streamer made, and the ready-made ones they added or changed. */
+  added: AddedCommand[];
+  templates: CommandTemplate[];
   /** Saved, but its settings don't fit any more, so the bots skip it. */
   broken: { id: string; name: string }[];
   workflows: WorkflowCommand[];
+  /** Workflows that start with a command, and have none yet. */
+  unnamed: CommandWorkflow[];
   /** The workflows a command can start. */
   startable: CommandWorkflow[];
   /** "none": this account can't have the bot yet. "add": it isn't in a server yet. */
@@ -117,35 +134,52 @@ function builtinItems(ids: readonly BuiltinId[], commands: readonly Command[], b
     });
 }
 
-/** These ready-made commands, for their switches on another page. `builtins`: the ones that aren't a workflow. */
-export async function loadReadyMade({ supabase, user }: AuthContext, ids: readonly ReadyMadeId[], builtins: readonly BuiltinId[] = []): Promise<CommandItem[]> {
+/** The ready-made commands of a tab, for their switches there. */
+export async function loadReadyMade({ supabase, user }: AuthContext, { workflows, builtins }: (typeof TAB_COMMANDS)[CommandsTab]): Promise<CommandItem[]> {
   const { commands, broken } = readRows(await listChatCommands(supabase, user.id));
-  return [...builtinItems(builtins, commands, broken), ...readyMadeItems(ids, commands, broken)];
+  return [...builtinItems(builtins, commands, broken), ...readyMadeItems(workflows, commands, broken)];
 }
+
+const readyMadeIdOf = ({ command, readyMade }: CommandItem) => readyMade?.id ?? command.builtin;
+
+/** The ready-made ones for the templates window: without those of a tab next to Commands. */
+const templatesFrom = (items: readonly CommandItem[]): CommandTemplate[] =>
+  items.flatMap((item) => {
+    const id = readyMadeIdOf(item);
+    if (id === null || tabOf(id) !== null) return [];
+    return [{ ...item, forMods: item.readyMade !== null && READY_MADE[item.readyMade.id].command.who === "moderator", isBasic: isBasic(id) }];
+  });
 
 export async function loadCommandsPage(ctx: AuthContext): Promise<CommandsPageData> {
   const products = await loadStepProducts(ctx.user.id);
-  const [rows, workflows, discord, limits, values, granted, startable] = await Promise.all([
+  const [rows, workflows, discord, limits, values, granted, startable, uses] = await Promise.all([
     listChatCommands(ctx.supabase, ctx.user.id),
-    listWorkflowCommands(ctx),
+    listWorkflowCommands(ctx, { alsoOff: true }),
     loadDiscordOptions(ctx.user.id, products),
     getDiscordLimitsForUser(supabaseAdmin, ctx.user.id),
     loadValues(ctx),
     getTwitchScopes(ctx.supabase),
     listCommandWorkflows(ctx.supabase, ctx.user.id),
+    orNull(countCommandUses(ctx.supabase, ctx.user.id), "commands.count-uses", { userId: ctx.user.id }),
   ]);
 
-  const { commands, broken } = readRows(rows);
-  const inDiscord = workflows.filter(({ platform }) => platform === "discord").map(({ name }) => name);
+  const { commands: saved, broken } = readRows(rows);
+  const commands = saved.filter(isShown);
+  const inDiscord = workflows.filter(({ platform, enabled }) => enabled && platform === "discord").map(({ name }) => name);
   const { without } = slashCommands(commands, { taken: new Set(inDiscord), room: Math.max(0, limits.max_commands - inDiscord.length) });
   const readyMade = readyMadeItems(READY_MADE_IDS, commands, broken, without);
   const isReadyMade = new Set(readyMade.map(({ id }) => id));
+  const own = commands.filter(({ id, builtin }) => builtin === null && !isReadyMade.has(id)).map((command) => itemOf(command, without));
+  const ready = [...builtinItems(BUILTIN_IDS, commands, broken, without), ...readyMade];
+
+  const addedFrom = (item: CommandItem, tab: CommandsTab | null): AddedCommand => ({ ...item, tab, uses: uses && (uses.get(item.id!) ?? { year: 0, month: 0 }) });
 
   return {
-    own: commands.filter(({ id, builtin }) => builtin === null && !isReadyMade.has(id)).map((command) => itemOf(command, without)),
-    defaults: [...builtinItems(BUILTIN_IDS, commands, broken, without), ...readyMade],
+    added: [...own.map((item) => addedFrom(item, null)), ...ready.filter(({ id }) => id !== null).map((item) => addedFrom(item, tabOf(readyMadeIdOf(item)!)))],
+    templates: templatesFrom(ready),
     broken: broken.map(({ id, names }) => ({ id, name: names[0] ?? "" })),
     workflows,
+    unnamed: startable.filter(({ id }) => !rows.some((row) => row.workflow_id === id)),
     startable,
     bot: botState(products, discord),
     discord,

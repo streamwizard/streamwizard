@@ -1,8 +1,8 @@
 import "server-only";
 
-import { QUEUE_COMMANDS } from "@repo/commands/queue";
 import { getViewerQueue, listPlayers, listWaiting, type ViewerQueue, type WaitingViewer } from "@repo/supabase/queries/commands/viewer-queue";
 import type { AuthContext } from "@/lib/auth";
+import { TAB_COMMANDS } from "@/lib/commands/ready-made";
 import { type CommandItem, loadReadyMade } from "./load";
 
 export type QueuePageData = {
@@ -17,7 +17,7 @@ export async function loadQueuePage(ctx: AuthContext): Promise<QueuePageData> {
   const [queue, waiting, commands] = await Promise.all([
     getViewerQueue(ctx.supabase, ctx.user.id),
     listWaiting(ctx.supabase, ctx.user.id),
-    loadReadyMade(ctx, ["next", "setqueue"], QUEUE_COMMANDS),
+    loadReadyMade(ctx, TAB_COMMANDS.Queue),
   ]);
   return { queue, waiting, playing: queue.round === 0 ? [] : await listPlayers(ctx.supabase, ctx.user.id, queue.round), commands };
 }

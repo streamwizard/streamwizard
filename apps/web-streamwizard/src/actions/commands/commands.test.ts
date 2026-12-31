@@ -17,6 +17,9 @@ let startable: CommandWorkflow[] = [];
 let workflowRows: string[] = [];
 let saved: { id: string | null; values: ChatCommandValues; expectedUpdatedAt?: string | null }[] = [];
 let answer: SavedChatCommand | Error;
+/** The next save says that the name is taken, and the one after that is fine. */
+let isTakenOnce = false;
+const freed: string[] = [];
 const refreshed: string[] = [];
 
 const trackSpy = spyOn(tracking, "track").mockResolvedValue(undefined);
@@ -36,9 +39,11 @@ mock.module("@repo/supabase/queries/commands/chat-commands", () => ({
   listCommandWorkflows: async () => startable,
   saveChatCommand: async (_client: unknown, _user: string, id: string | null, values: ChatCommandValues, expectedUpdatedAt?: string | null) => {
     if (answer instanceof Error) throw answer;
+    if (isTakenOnce) return ((isTakenOnce = false), "taken");
     saved.push({ id, values, expectedUpdatedAt });
     return answer;
   },
+  deleteChatCommands: async (_client: unknown, _user: string, ids: string[]) => void freed.push(...ids),
   deleteChatCommand: async (_client: unknown, _user: string, id: string) => rows.some((row) => row.id === id),
 }));
 
@@ -54,12 +59,14 @@ const { makeTemplateCommand } = await import("@/server/commands/save");
 const command = (patch: object = {}) => CommandSchema.parse({ names: ["hi"], answer: "Hi", ...patch });
 const rowOf = (id: string, patch: object = {}): ChatCommandRow =>
   ({ ...commandToRow(command(patch)), id, user_id: "user-1", created_at: "", updated_at: "", workflow: null }) as ChatCommandRow;
-const workflow = (triggerType: string, config: object): WorkflowCommandRow => ({ workflowId: OTHER, name: "Hype", triggerType, config });
+const workflow = (triggerType: string, config: object): WorkflowCommandRow => ({ workflowId: OTHER, name: "Hype", enabled: true, triggerType, config });
 
 beforeEach(() => {
   [rows, workflows, saved, answer, signedIn] = [[], [], [], { id: ID, updatedAt: SAVED_AT }, true];
   [startable, workflowRows] = [[], []];
   refreshed.length = 0;
+  freed.length = 0;
+  isTakenOnce = false;
 });
 
 describe("saving", () => {
@@ -81,6 +88,20 @@ describe("saving", () => {
     answer = "taken";
     rows = [rowOf(OTHER, { names: ["socials", "links"], enabled: false })];
     expect((await saveCommand({ timeZone: "UTC", id: ID, command: command({ names: ["hi", "links"] }) })).error).toBe("You already have !links. Pick another name, or change that one.");
+  });
+
+  test("a name is free when the workflow it belonged to starts with something else now", async () => {
+    const kept = (triggerType: string) => ({ ...rowOf(OTHER, { names: ["hi"], answer: null, startsWorkflow: true, workflowId: MADE }), workflow: { name: "Hype", enabled: true, triggerType, readyMade: null, answers: false } });
+    isTakenOnce = true;
+    rows = [kept("twitch.raid")];
+    expect((await saveCommand({ timeZone: "UTC", id: null, command: command() })).success).toBe(true);
+    expect(freed).toEqual([OTHER]);
+
+    freed.length = 0;
+    isTakenOnce = true;
+    rows = [kept("command.used")];
+    expect((await saveCommand({ timeZone: "UTC", id: null, command: command() })).error).toStartWith("You already have !hi.");
+    expect(freed).toEqual([]);
   });
 
   test("one that was changed in another tab stays as it is there, and says so", async () => {

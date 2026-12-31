@@ -8,6 +8,7 @@ import { missingScopesForStep, scopeSetsFor } from "@repo/workflows/catalog/scop
 import { twitchAnnouncement } from "@repo/workflows/catalog/twitch";
 import type { KnownValues } from "@repo/workflows/definition/saved-values";
 import type { AuthContext } from "@/lib/auth";
+import { TAB_COMMANDS } from "@/lib/commands/ready-made";
 import { type TimerStatus, timerStatus } from "@/lib/commands/timers";
 import { type CommandItem, loadChannelValues, loadReadyMade } from "./load";
 
@@ -27,7 +28,7 @@ export async function loadTimersPage(ctx: AuthContext): Promise<TimersPageData> 
   const [timers, stream, commands, channelValues, granted] = await Promise.all([
     listChatTimers(ctx.supabase, ctx.user.id),
     getLiveStreamOfUser(ctx.supabase, ctx.user.id),
-    loadReadyMade(ctx, ["timer"]),
+    loadReadyMade(ctx, TAB_COMMANDS.Timers),
     loadChannelValues(ctx),
     getTwitchScopes(ctx.supabase),
   ]);

@@ -10,13 +10,10 @@ export default function Loading() {
         </div>
         <Skeleton className="h-11 w-40 md:h-9" />
       </div>
-      {["your", "ready-made"].map((section) => (
-        <div key={section} className="space-y-3">
-          <Skeleton className="h-7 w-40" />
-          <Skeleton className="h-20 w-full rounded-xl" />
-          <Skeleton className="h-20 w-full rounded-xl" />
-        </div>
-      ))}
+      <div className="space-y-3">
+        <Skeleton className="h-11 w-72 max-w-full md:h-9" />
+        <Skeleton className="h-96 w-full rounded-xl" />
+      </div>
     </div>
   );
 }

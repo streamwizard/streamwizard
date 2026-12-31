@@ -26,6 +26,7 @@ import {
 } from "@repo/ui";
 import { savedAgo } from "@repo/ui/components/restore-changes-dialog";
 import type { WorkflowListItem } from "@repo/supabase/queries/workflows/manage";
+import { commandUsed } from "@repo/workflows/catalog/command";
 import { getStep } from "@repo/workflows/catalog/registry";
 import { deleteWorkflow, setWorkflowEnabled } from "@/actions/workflows/manage";
 import { requestOrFail } from "@/lib/actions/guard-request";
@@ -153,7 +154,7 @@ function WorkflowRow({ workflow, shareStatus }: { workflow: WorkflowListItem; sh
             <AlertDialogTitle>Delete {workflow.name}?</AlertDialogTitle>
             <AlertDialogDescription>
               It stops right away, and its history goes with it.{shareStatus && shareStatus !== "refused" && " It also leaves the library. Copies others made keep working."}
-              {workflow.isReadyMade && " Its command is off then, and you can switch it on again on the Commands page."} This can't be undone.
+              {workflow.triggerType === commandUsed.type && ` Its command goes too.${workflow.isReadyMade ? " You can add it again on the Commands page." : ""}`} This can't be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

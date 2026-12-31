@@ -1,7 +1,7 @@
 import "server-only";
 
 import { workflowCommandName } from "@repo/commands/match";
-import { type CommandSettings, commandsFromRows } from "@repo/commands/schema";
+import { type Command, type CommandSettings, commandsFromRows } from "@repo/commands/schema";
 import { listChatCommands, listWorkflowCommandRows } from "@repo/supabase/queries/commands/chat-commands";
 import type { AuthContext } from "@/lib/auth";
 
@@ -10,17 +10,24 @@ import type { AuthContext } from "@/lib/auth";
 
 const DISCORD_COMMAND = "discord.command_used";
 
-/** A workflow that is on and starts with a command. */
-export type WorkflowCommand = { workflowId: string; workflowName: string; name: string; platform: "twitch" | "discord" };
+/** A workflow that has the command in its own trigger. */
+export type WorkflowCommand = { workflowId: string; workflowName: string; enabled: boolean; name: string; platform: "twitch" | "discord" };
 
-export async function listWorkflowCommands({ supabase, user }: Pick<AuthContext, "supabase" | "user">): Promise<WorkflowCommand[]> {
-  return (await listWorkflowCommandRows(supabase, user.id)).flatMap((row) => {
+export async function listWorkflowCommands({ supabase, user }: Pick<AuthContext, "supabase" | "user">, options?: { alsoOff: boolean }): Promise<WorkflowCommand[]> {
+  return (await listWorkflowCommandRows(supabase, user.id, options)).flatMap((row) => {
     const name = workflowCommandName(row);
     return name === null
       ? []
-      : { workflowId: row.workflowId, workflowName: row.name, name, platform: row.triggerType === DISCORD_COMMAND ? ("discord" as const) : ("twitch" as const) };
+      : { workflowId: row.workflowId, workflowName: row.name, enabled: row.enabled, name, platform: row.triggerType === DISCORD_COMMAND ? ("discord" as const) : ("twitch" as const) };
   });
 }
+
+/**
+ * Whether a command is on the Commands page. One whose workflow starts with
+ * something else now is not. It is kept, so it is back as it was when its
+ * workflow starts with it again.
+ */
+export const isShown = ({ workflow }: Pick<Command, "workflow">): boolean => workflow?.state !== "other_trigger";
 
 type Named = Pick<CommandSettings, "names" | "onTwitch" | "onDiscord">;
 
@@ -39,7 +46,7 @@ export async function commandWithNameOf(ctx: AuthContext, trigger: { type: strin
   if (name === null) return null;
   const platform = trigger.type === DISCORD_COMMAND ? "discord" : "twitch";
   const commands = commandsFromRows(await listChatCommands(ctx.supabase, ctx.user.id));
-  // One that starts a workflow keeps its name while that is off, so it can go on again.
-  const taken = commands.some((command) => (command.enabled || command.startsWorkflow) && clashes(command, { name, platform }));
+  // One that starts a workflow keeps its name while that is off, so it can go on again. Not when something else starts it now.
+  const taken = commands.filter(isShown).some((command) => (command.enabled || command.startsWorkflow) && clashes(command, { name, platform }));
   return taken ? `${platform === "discord" ? "/" : "!"}${name} is already on your Commands page. Change it there, or pick another name.` : null;
 }

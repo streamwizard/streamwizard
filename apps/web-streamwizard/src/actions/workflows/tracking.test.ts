@@ -33,8 +33,13 @@ const chat = (message: string) => insertStep(definitionWithTrigger("twitch.raid"
 // Spread the real exports: bun shares module mocks across test files.
 const realCache = await import("next/cache");
 mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {}, revalidateTag: () => {} }));
+let commands: unknown[] = [];
+const deletedCommands: string[] = [];
 const realCommands = await import("@repo/supabase/queries/commands/chat-commands");
-mock.module("@repo/supabase/queries/commands/chat-commands", () => ({ ...realCommands, listChatCommands: async () => [] }));
+mock.module("@repo/supabase/queries/commands/chat-commands", () => ({ ...realCommands, listChatCommands: async () => commands,
+  deleteChatCommands: async (_client: unknown, _user: string, ids: string[]) => void deletedCommands.push(...ids),
+}));
+mock.module("@/server/commands/notify", () => ({ notifyCommandsChanged: async () => {} }));
 const realWorkflows = await import("@repo/supabase/queries/workflows/workflows");
 mock.module("@repo/supabase/queries/workflows/workflows", () => ({
   ...realWorkflows,
@@ -190,4 +195,14 @@ test("nothing the streamer typed is in an event", async () => {
   await tryWorkflow(WORKFLOW);
   expect(events.length).toBeGreaterThan(3);
   expect(JSON.stringify(events)).not.toContain(SECRET);
+});
+
+test("the command that starts a workflow is deleted with it, and other commands stay", async () => {
+  commands = [
+    { id: "death", workflow_id: WORKFLOW, workflow: { readyMade: null } },
+    { id: "hi", workflow_id: null, workflow: null },
+  ];
+  expect((await manage.deleteWorkflow(WORKFLOW)).success).toBe(true);
+  expect(deletedCommands).toEqual(["death"]);
+  commands = [];
 });

@@ -77,3 +77,6 @@ export function fromDraft(draft: CommandDraft): { command: CommandSettings; erro
 /** Whether a default command works as it is, or first needs the streamer's own text (!socials). */
 export const worksAsIs = (command: CommandSettings): boolean => CommandSchema.safeParse({ ...command, enabled: true }).success;
 
+/** Whether it can't go on yet: it has no text of its own, or the workflow it starts is gone or started by something else. */
+export const isIncomplete = (command: CommandSettings, workflow: StartedWorkflow | null): boolean =>
+  command.startsWorkflow ? !command.workflowId || workflow?.state === "other_trigger" : !worksAsIs(command);

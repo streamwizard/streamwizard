@@ -31,6 +31,12 @@ export function whoText(command: CommandSettings, hasDiscord: boolean): string {
   return twitch === discord ? twitch : `Twitch: ${twitch}. Discord: ${discord}`;
 }
 
+export type CommandType = "Message" | "Workflow";
+export const commandType = ({ startsWorkflow }: Pick<CommandSettings, "startsWorkflow">): CommandType => (startsWorkflow ? "Workflow" : "Message");
+
+/** Where it works: "Twitch, Discord". */
+export const platformsText = (twitch: boolean, discord: boolean): string => [twitch && "Twitch", discord && "Discord"].filter(Boolean).join(", ");
+
 /** How people type a command. The "!" is for Twitch chat; Discord has only the "/". */
 export const shownName = ({ names, onTwitch }: Pick<CommandSettings, "names" | "onTwitch">): string => `${onTwitch ? "!" : "/"}${names[0]}`;
 

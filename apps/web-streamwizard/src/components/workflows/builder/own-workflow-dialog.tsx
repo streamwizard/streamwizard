@@ -101,7 +101,7 @@ export function OwnWorkflowDialog() {
                 Until then you can still undo it.
               </Point>
               <Point icon={RotateCcw} title="Want the ready-made one back later?">
-                Delete this workflow and its command. Then turn it on again on the Commands page.
+                Delete this workflow. Its command goes too. Then add the ready-made one again on the Commands page.
               </Point>
             </>
           ) : (

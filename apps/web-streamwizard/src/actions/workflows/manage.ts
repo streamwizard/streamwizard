@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { guidSchema } from "@repo/schemas/ids";
 import { deleteWorkflow as deleteWorkflowRow, getWorkflowForEdit, setWorkflowEnabled as setEnabledRow } from "@repo/supabase/queries/workflows/manage";
-import { deleteChatCommand, listChatCommands } from "@repo/supabase/queries/commands/chat-commands";
 import { WorkflowCommandError, WorkflowOnLimitError } from "@repo/supabase/queries/workflows/workflows";
 import { getStep } from "@repo/workflows/catalog/registry";
 import type { ValidatedTrigger } from "@repo/workflows/definition/validate";
@@ -18,6 +17,7 @@ import { blockedReason, checkWorkflow, DISCORD_SILENT, notifyWorkflowChanged, on
 import { firstPlayerId, makeBlankWorkflow, ownTimeZone, SIGNED_OUT } from "@/lib/workflows/new-workflow";
 import { clearLibraryCache } from "@/lib/workflows/library";
 import { setWorkflowEnabledSchema, templateDiscordSchema, templateSlugSchema } from "@/schemas/workflows";
+import { commandsOfWorkflow, removeCommands } from "@/server/commands/remove";
 import { makeTemplateCommand } from "@/server/commands/save";
 import { commandRefusal, refreshDiscordTriggers, savedTrigger } from "@/server/workflows/discord-commands";
 
@@ -65,11 +65,11 @@ export async function deleteWorkflow(workflowId: string): Promise<{ success: boo
 
   try {
     const trigger = await savedTrigger(ctx, parsed.data);
-    const commands = (await listChatCommands(ctx.supabase, ctx.user.id)).filter((command) => command.workflow_id === parsed.data && command.workflow?.readyMade);
+    const commands = await commandsOfWorkflow(ctx, parsed.data);
     const found = await deleteWorkflowRow(ctx.supabase, ctx.user.id, parsed.data);
     if (!found) throw new ActionError("That workflow doesn't exist.");
-    // A ready-made command is back to how it started: off, with nothing left of it.
-    await Promise.all(commands.map(({ id }) => deleteChatCommand(ctx.supabase, ctx.user.id, id)));
+    // A command that starts nothing is no use to anybody.
+    await removeCommands(ctx, commands);
     await notifyWorkflowChanged(ctx.user.id, parsed.data);
     refreshDiscordTriggers(ctx.user.id, [trigger]);
     await track("workflow_deleted", { workflow_id: parsed.data }, ctx.user);

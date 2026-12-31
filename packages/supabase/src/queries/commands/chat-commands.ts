@@ -92,20 +92,26 @@ export async function deleteChatCommand(client: DBClient, userId: string, id: st
   return data.length > 0;
 }
 
-/** A switched-on workflow that starts with a command. */
-export type WorkflowCommandRow = { workflowId: string; name: string; triggerType: string; config: unknown };
+/** Several at once. Those that aren't there are skipped. */
+export async function deleteChatCommands(client: DBClient, userId: string, ids: string[]): Promise<void> {
+  const { error } = await client.from("chat_commands").delete().eq("user_id", userId).in("id", ids);
+  if (error) throw error;
+}
 
-/** The switched-on workflows of an account that a chat message or a slash command starts. */
-export async function listWorkflowCommandRows(client: DBClient, userId: string): Promise<WorkflowCommandRow[]> {
-  const { data, error } = await client
+/** A workflow that has the command in its own trigger. */
+export type WorkflowCommandRow = { workflowId: string; name: string; enabled: boolean; triggerType: string; config: unknown };
+
+/** The workflows of an account that a chat message or a slash command starts. `alsoOff`: not only the ones that are on. */
+export async function listWorkflowCommandRows(client: DBClient, userId: string, { alsoOff = false } = {}): Promise<WorkflowCommandRow[]> {
+  const query = client
     .from("workflow_triggers")
     .select("workflow_id, trigger_type, config, workflows!inner(name, enabled)")
     .eq("user_id", userId)
     .in("trigger_type", ["twitch.chat_message", "discord.command_used"])
-    .eq("workflows.enabled", true)
     .limit(200);
+  const { data, error } = await (alsoOff ? query : query.eq("workflows.enabled", true));
   if (error) throw error;
-  return data.map((row) => ({ workflowId: row.workflow_id, name: row.workflows.name, triggerType: row.trigger_type, config: row.config }));
+  return data.map((row) => ({ workflowId: row.workflow_id, name: row.workflows.name, enabled: row.workflows.enabled, triggerType: row.trigger_type, config: row.config }));
 }
 
 /** A workflow a command can start: one with the trigger for it, on or off. `answers`: it has a step that answers the command. */

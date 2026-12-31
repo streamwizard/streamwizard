@@ -9,7 +9,7 @@ import { setWorkflowEnabled } from "@/actions/workflows/manage";
 import { OnOffSwitch } from "@/components/shared/on-off-switch";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { shownName } from "@/lib/commands/describe";
-import { worksAsIs } from "@/lib/commands/draft";
+import { isIncomplete } from "@/lib/commands/draft";
 import { browserTimeZone } from "@/lib/workflows/time-zone";
 import type { CommandItem } from "@/server/commands/load";
 
@@ -36,10 +36,9 @@ export function CommandSwitch({ item: { id, command, workflow, readyMade }, onIn
     if (error) showError(error, id);
     else if (!readyMade) toast.success(`${name} and your workflow "${workflow?.name}" are ${next ? "on" : "off"}`);
   };
-  const isIncomplete = () => (command.startsWorkflow ? !workflowId || workflow?.state === "other_trigger" : !worksAsIs(command));
   const toggle = (next: boolean) => {
     const isMade = !readyMade || id !== null;
-    if (next && isMade && isIncomplete()) return onIncomplete();
+    if (next && isMade && isIncomplete(command, workflow)) return onIncomplete();
     startTransition(async () => {
       setOn(next);
       if (!isMade) {

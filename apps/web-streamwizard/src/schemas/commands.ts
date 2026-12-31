@@ -26,3 +26,4 @@ export const switchCommandSchema = z.union([
 export const readyMadeSchema = z.object({ id: z.enum(READY_MADE_IDS), enabled: z.boolean(), timeZone: z.string().max(64) });
 
 export const commandIdSchema = guidSchema;
+export const commandIdsSchema = z.array(guidSchema).min(1).max(1000);

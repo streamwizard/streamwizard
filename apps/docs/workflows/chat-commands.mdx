@@ -1,6 +1,6 @@
 ---
 title: "Make a chat command for Twitch and Discord"
-description: "Make your own !commands in StreamWizard, switch on ready-made ones, and choose who may use them."
+description: "Make your own !commands in StreamWizard, add ready-made ones, and choose who may use them."
 ---
 
 A command is a word your viewers type, like **!socials**. StreamWizard answers it
@@ -39,10 +39,16 @@ or starts a [workflow](/workflows/overview). Manage them under
 For a command that starts a workflow, the switch on the command is the switch of
 the workflow. Switch the workflow on, or nothing happens.
 
+Every workflow that starts with a command is in your list. Let something else
+start it, and it leaves the list. Let the command start it again, and it is back
+as it was. Delete the workflow, and its command is deleted too.
+
 ## Ready-made commands
 
-All are off until you switch them on. If another bot already answers one, leave
-it off here.
+You start with an empty list. Select **Add the basics** for the commands most
+channels have, or **Ready-made commands** to pick them one by one. There you can
+search, and filter by type or by who can use them. An added command works right
+away. If another bot already answers one, don't add it here.
 
 | Command | What it does | Who |
 |---------|--------------|-----|
@@ -56,8 +62,20 @@ it off here.
 For example, a mod types `!cmd add !rules Be nice`. **!cmd** can't change
 ready-made commands or commands that start a workflow.
 
-Edit a ready-made command to change its words, or select **Start over** to get
-the original back.
+To change one, open its menu and select **Edit** or **Open workflow**. To get the
+original back, select **Remove** and add it again.
+
+Select a command to change it. One that is a workflow opens in the workflow
+editor. To remove several at once, tick their boxes and select **Remove**.
+
+The list shows how often each command was used in the last 12 months. Point at
+the number for the last 30 days. Select the name of a column to sort by it, and
+select it again to turn the order around. Workflows with
+a chat message or a slash command as their own trigger aren't counted. We only
+keep the numbers, not who used a command.
+
+The commands for timers, quotes and the viewer queue are on their own tab. Once
+one is on, it shows in your list too.
 
 ## Who may use it
 
