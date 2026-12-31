@@ -262,6 +262,10 @@ export function createApp() {
       endedAt: async (sessionId) => (await getIngestSessionRoute(supabase, sessionId))?.ended_at ?? null,
       lastStatsAt: (sessionId) => getLastIngestStatsAt(supabase, sessionId),
     }),
+    cameraOfSession: async (sessionId) => {
+      const session = await getIngestSessionRoute(supabase, sessionId);
+      return session && { id: session.key_id, label: session.label };
+    },
   });
 
   const control = createControl({

@@ -2,6 +2,8 @@
   "path": ["apps", "packages"],
   "format": ["typescript", "tsx"],
   "minTokens": 70,
+  "maxLines": 5000,
+  "maxSize": "1mb",
   "threshold": 0.8,
   "ignore": [
     "**/node_modules/**",

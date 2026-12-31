@@ -18,7 +18,9 @@ export function createIntakeWorker(intake: Intake, connection: ConnectionOptions
       }
       const lastAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
       try {
-        const result = await intake.handle(parsed.data, lastAttempt);
+        // Counts a try the engine stopped in the middle of too, which `attemptsMade` doesn't.
+        const retry = job.attemptsStarted > 1;
+        const result = await intake.handle(parsed.data, lastAttempt, retry);
         trackWorkflowJob(QUEUES.events, result.ignored ? "ignored" : "completed", performance.now() - started);
         return { started: result.started.length, skipped: result.skipped.length };
       } catch (error) {

@@ -1,11 +1,12 @@
-import { DiscordRateLimitError, DiscordWebhookGoneError, DiscordWebhookRefusedError, DiscordWebhookRequestError } from "@repo/discord-api";
+import { DiscordRateLimitError, DiscordWebhookGoneError, DiscordWebhookRefusedError } from "@repo/discord-api";
 import { parseDiscordWebhookUrl } from "@repo/schemas/discord-webhook";
 import { discordWebhookPost } from "@repo/workflows/catalog/discord";
 import { MaybeDoneError, maybeDone } from "../twitch/errors";
-import { mayHaveArrived, sendAtMostOnce } from "../twitch/once";
+import { sendAtMostOnce } from "../twitch/once";
 import { stepText } from "../twitch/text";
 import { defineHandler, StepError } from "../types";
 import { buildEmbed } from "./embed";
+import { answerLost } from "./once";
 
 /** Discord's message limit. */
 const MESSAGE_MAX = 2000;
@@ -18,9 +19,6 @@ function refusal(error: DiscordWebhookRefusedError): string {
   if (error.code === NEEDS_THREAD) return "That webhook posts in a forum channel, which doesn't work here. Make one for a text channel.";
   return error.status === 400 ? "Discord refused the post. Check the name, picture and embed." : "Discord refused the post.";
 }
-
-/** Whether the post may be in Discord although the call failed. */
-const answerLost = (error: unknown) => error instanceof DiscordWebhookRequestError && mayHaveArrived(error.status, error.code);
 
 export const webhookPostHandler = defineHandler(discordWebhookPost, async ({ config, scope, ctx, services }) => {
   const webhook = parseDiscordWebhookUrl(config.webhookUrl);

@@ -107,7 +107,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   useLeavingLinkGuard(isUnsaved, requestLeave);
   useBackGuard(isUnsaved, requestLeave);
 
-  const validation = useMemo(() => validateDefinition(current, limits), [current, limits]);
+  const validation = useMemo(() => validateDefinition(current, { ...limits, refuseUnreadValues: true }), [current, limits]);
   const missingScopeNodes = useMemo(() => new Set(nodesMissingScopes(current, grantedScopes)), [current, grantedScopes]);
   // Every permission the steps still need, for one trip to Twitch.
   const reconnect = useMemo(

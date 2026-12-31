@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, setSystemTime, spyOn } fro
 import { PermissionFlagsBits, Status, type APIGuildMember, type Client } from "discord.js";
 import * as bot from "@/test/fake-bot";
 import { rowsOf } from "@/test/fake-database";
-import { linkServer } from "@/test/fill-server";
+import { fillServer, linkServer } from "@/test/fill-server";
 
 // The connection to Discord breaks and comes back, and Discord then sends what
 // happened in between.
@@ -17,6 +17,7 @@ let sleeps = 0;
 
 const { inviteTracker } = await import("@/modules/invites/live-tracker");
 const { dropServerAccess } = await import("@/modules/servers/access");
+const { invalidateTicketConfig } = await import("@/lib/tickets");
 const { noteWhoWaits } = await import("./rules-screen");
 
 /** Until nobody waits for anything any more. Waiting takes no time. */
@@ -151,4 +152,23 @@ it("only erases what we counted in our own server, and does nothing in one that 
     }
   });
   expect(bot.trace(SERVER)).toEqual(["database call delete_discord_member_activity"]);
+});
+
+it("closes the ticket of who left during the break, where the server wants that", async () => {
+  for (const id of [SERVER, bot.OWN_SERVER]) {
+    if (id !== SERVER) bot.inServer(id);
+    fillServer(id);
+    invalidateTicketConfig(id);
+  }
+  rowsOf("discord_ticket_settings").find((row) => row.guild_id === SERVER)!.close_on_member_leave = false;
+  const leave = () => afterBreak(() => [SERVER, bot.OWN_SERVER].forEach((id) => leaves(id, bot.MEMBER_ID)));
+  const tickets = () => rowsOf("discord_tickets").map(({ status, close_code }) => [status, close_code]);
+  await leave();
+  expect(tickets()).toEqual([["open", undefined], ["closed", "member_left"]]);
+
+  rowsOf("discord_ticket_settings").find((row) => row.guild_id === SERVER)!.close_on_member_leave = true;
+  invalidateTicketConfig(SERVER);
+  await leave();
+  expect(tickets()).toEqual([["closed", "member_left"], ["closed", "member_left"]]);
+  expect(bot.reported).toEqual([]);
 });

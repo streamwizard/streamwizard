@@ -80,20 +80,23 @@ export async function cleanTempChannels(guild: Guild): Promise<{ deleted: number
 }
 
 /**
- * After a restart: clean every server, whoever's it is, then give a channel to
- * anyone who joined a lobby while the bot was away (no voice event will come
- * for them).
+ * Sets one server right after a time the bot heard nothing: cleans it, then
+ * gives a channel to anyone who joined a lobby in the meantime (no voice event
+ * will come for them). Never throws.
  */
+export async function reconcileServerChannels(guild: Guild): Promise<void> {
+  try {
+    await cleanTempChannels(guild);
+    await seatWaitingMembers(guild);
+  } catch (error) {
+    reportVoiceError(error, "discord-bot voice: reconcile", { guildId: guild.id });
+  }
+}
+
+/** After a restart: every server, whoever's it is. */
 export async function reconcileTempChannels(client: Client<true>): Promise<void> {
   await ensureLoaded();
-  for (const guild of client.guilds.cache.values()) {
-    try {
-      await cleanTempChannels(guild);
-      await seatWaitingMembers(guild);
-    } catch (error) {
-      reportVoiceError(error, "discord-bot voice: reconcile", { guildId: guild.id });
-    }
-  }
+  for (const guild of client.guilds.cache.values()) await reconcileServerChannels(guild);
 }
 
 /**

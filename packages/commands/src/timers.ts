@@ -3,7 +3,7 @@ import type { ChatTimer, ChatTimerValues } from "@repo/supabase/queries/commands
 import { templatePaths } from "@repo/workflows/variables/resolve";
 import { stateKeyOf } from "@repo/workflows/variables/state-paths";
 import { z } from "zod";
-import type { CommandValue } from "./values";
+import { type CommandValue, refuseUnreadValue } from "./values";
 
 /**
  * Timers: messages the bot says in Twitch chat by itself. What one can be is
@@ -26,7 +26,8 @@ const MessageSchema = z
   .max(TIMER_LIMITS.text, `Keep it under ${TIMER_LIMITS.text} characters.`)
   // Twitch reads those as a chat command, like /ban.
   .refine((text) => !/^[/.]/.test(text), "A message can't start with / or a dot.")
-  .refine((text) => templatePaths(text).every((path) => known.has(path) || stateKeyOf(path)?.root === "state"), "There's a value in it that a timer doesn't know. Remove the red one.");
+  .refine((text) => templatePaths(text).every((path) => known.has(path) || stateKeyOf(path)?.root === "state"), "There's a value in it that a timer doesn't know. Remove the red one.")
+  .superRefine((text, ctx) => refuseUnreadValue(text, ctx));
 
 const { minMinutes, maxMinutes, maxChatMessages } = TIMER_LIMITS;
 const MINUTES = `Pick between ${minMinutes} minutes and ${maxMinutes / 60} hours.`;

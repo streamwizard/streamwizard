@@ -18,6 +18,8 @@ case "$*" in
   "buildx imagetools inspect ghcr.io/streamwizard/${PRIVATE_IMAGE:-ws-server}:"*) cat "$REGISTRY/${4##*:}" 2>/dev/null ;;
   "buildx imagetools create --tag ghcr.io/streamwizard/ws-server:edge ghcr.io/streamwizard/ws-server@"*)
     echo "MOVED" && echo "${6#*@}" >"$REGISTRY/edge" ;;
+  "buildx imagetools create --tag ghcr.io/streamwizard/ws-server:deployed ghcr.io/streamwizard/ws-server@"*)
+    echo "${6#*@}" >"$REGISTRY/deployed" ;;
   *) echo "unexpected: docker $*" >&2 && exit 64 ;;
 esac
 DOCKER
@@ -43,7 +45,7 @@ release() { # <pass|fail> <case> <edge> <tip> <force> <answer> <hooks> <moved?> 
   local out status=pass moved=no calls=0
   rm -rf "$REGISTRY" "$tmp/calls" && mkdir "$REGISTRY"
   echo sha256:new >"$REGISTRY/files-1"
-  if [ -n "$3" ]; then echo "$3" >"$REGISTRY/edge"; fi
+  if [ -n "$3" ]; then echo "$3" | tee "$REGISTRY/deployed" >"$REGISTRY/edge"; fi
   out="$(PATH="$tmp/bin:$PATH" TIP=$4 FORCE=$5 ANSWER=$6 DEPLOY_HOOKS=$7 "$scripts/app-image.sh" release ws-server files-1 2>&1)" || status=fail
   if grep -q MOVED <<<"$out"; then moved=yes; fi
   if [ -f "$tmp/calls" ]; then calls="$(wc -l <"$tmp/calls")"; fi
@@ -64,6 +66,25 @@ release pass "an app Dokploy still builds only gets its image" sha256:old $SHA "
 release pass "no addresses at all" sha256:old $SHA "" 200 "" yes 0 "no address for it"
 release fail "Dokploy says no" sha256:old $SHA "" 400 "$hooks" yes 1 "(answer 400)"
 release fail "Dokploy doesn't answer" sha256:old $SHA "" "" "$hooks" yes 1 "(answer none)"
+
+# Several runs after each other, on the same registry.
+rm -rf "$REGISTRY" "$tmp/calls" && mkdir "$REGISTRY"
+echo sha256:old | tee "$REGISTRY/edge" "$REGISTRY/deployed" >"$REGISTRY/files-0"
+echo sha256:new >"$REGISTRY/files-1"
+then_run() { # <pass|fail> <case> <tag> <answer> <hooks> <calls so far> <text>
+  local out status=pass calls=0
+  out="$(PATH="$tmp/bin:$PATH" TIP=$SHA ANSWER=$4 DEPLOY_HOOKS=$5 "$scripts/app-image.sh" release ws-server "$3" 2>&1)" || status=fail
+  if [ -f "$tmp/calls" ]; then calls="$(wc -l <"$tmp/calls")"; fi
+  if [ "$status $calls" = "$1 $6" ] && grep -qF -- "$7" <<<"$out"; then report "$2" yes; else report "$2" no "$status calls=$calls"$'\n'"$out"; fi
+}
+then_run fail "in a row: Dokploy refuses a new image" files-1 400 "$hooks" 1 "(answer 400)"
+then_run pass "in a row: the next run deploys it, though the app didn't change since" files-1 200 "$hooks" 2 "Dokploy deploys ws-server."
+then_run pass "in a row: and the run after that has nothing to do" files-1 200 "$hooks" 2 "didn't change"
+then_run fail "in a row: Dokploy refuses the one before" files-0 400 "$hooks" 3 "(answer 400)"
+then_run pass "in a row: undone, so edge goes back to what runs" files-1 200 "$hooks" 4 "Dokploy deploys ws-server."
+then_run pass "in a row: a new image without an address" files-0 200 "" 4 "no address for it"
+then_run pass "in a row: isn't moved again each run" files-0 200 "" 4 "didn't change"
+then_run pass "in a row: and is deployed once there is an address" files-0 200 "$hooks" 5 "Dokploy deploys ws-server."
 
 # find: a small repository with the real script that names the paths of an app.
 repo="$tmp/repo"

@@ -3,14 +3,14 @@ import { supabase } from "@repo/supabase";
 import { getLiveBroadcasters, markBroadcasterOffline } from "@repo/supabase/queries/stream/live-status";
 import { TwitchApi } from "@repo/twitch-api";
 import { backgroundWork } from "@/lib/background-work";
-import type { Job } from "@/lib/interval-job";
+import { createIntervalJob, type Job } from "@/lib/interval-job";
 import { finishStream } from "@/modules/streams/finish-stream";
 import { pullLiveClips } from "@/modules/streams/live-clips";
 import { StreamOver, type LiveRound, type LiveStream, type LiveStreamRecord } from "@/modules/streams/live-round";
 import { attachLiveVideo } from "@/modules/streams/live-video";
 import { recordViewerCount } from "@/modules/streams/viewer-count";
 
-/** Time between two rounds of a stream (5 minutes). */
+/** Time between two rounds of a stream, and between two looks for streams nobody here watches (5 minutes). */
 const ROUND_INTERVAL_MS = 5 * 60 * 1000;
 
 /**
@@ -49,6 +49,16 @@ interface WatchedStream extends LiveStreamRecord {
 class LiveStreamWatcher implements Job {
   readonly name = "live-stream-watcher";
   private streams = new Map<string, WatchedStream>();
+  private readonly resuming = createIntervalJob({
+    name: this.name,
+    firstDelayMs: 0,
+    intervalMs: ROUND_INTERVAL_MS,
+    pass: (signal) => this.resume(signal),
+    onDone: (count) => {
+      if (count > 0) console.log(`[live-stream-watcher] Picked up ${count} live stream(s)`);
+    },
+    errorContext: "live-stream-watcher.resume",
+  });
 
   /** Starts the rounds of a stream, the first one right away. */
   watch(stream: LiveStream): void {
@@ -116,9 +126,9 @@ class LiveStreamWatcher implements Job {
     return this.streams.size;
   }
 
-  /** Picks up the streams that were live across the restart. */
+  /** Picks up the streams that were live across the restart, and keeps looking for more. */
   start(): void {
-    void this.resume();
+    this.resuming.start();
   }
 
   /**
@@ -126,25 +136,27 @@ class LiveStreamWatcher implements Job {
    * it is writing; it is background work, which shutdown waits for.
    */
   async stop(): Promise<void> {
+    const stopped = this.resuming.stop();
     for (const { intervalId } of this.streams.values()) clearInterval(intervalId);
+    await stopped;
   }
 
   /**
-   * Watches every stream the database still marks live. The records only exist
-   * in memory, so a deploy mid-stream would otherwise end viewer samples and
-   * live clips for that stream. Never throws: a failure here must not take the
-   * API down with it.
+   * Watches every stream the database marks live and this process doesn't
+   * watch yet, and returns how many. The records only exist in memory, so
+   * without this a deploy mid-stream would end the viewer samples and live
+   * clips. Not only at the start: during a deploy the old process can still
+   * mark a stream live after this one looked.
    */
-  async resume(): Promise<void> {
-    try {
-      const live = await getLiveBroadcasters(supabase);
-      for (const { broadcaster_id, stream_id, user_id } of live) {
-        this.watch({ broadcasterId: broadcaster_id, userId: user_id, streamId: stream_id });
-      }
-      console.log(`[live-stream-watcher] Picked up ${live.length} live stream(s)`);
-    } catch (error) {
-      reportError(error, "live-stream-watcher.resume");
+  async resume(signal?: AbortSignal): Promise<number> {
+    const live = await getLiveBroadcasters(supabase);
+    if (signal?.aborted) return 0;
+    // A channel with a record is left to its own rounds: they see a new stream themselves.
+    const unwatched = live.filter(({ broadcaster_id }) => !this.streams.has(broadcaster_id));
+    for (const { broadcaster_id, stream_id, user_id } of unwatched) {
+      this.watch({ broadcasterId: broadcaster_id, userId: user_id, streamId: stream_id });
     }
+    return unwatched.length;
   }
 
   /**

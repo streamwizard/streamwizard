@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Tests app-paths.sh against the repository it is in.
+# Tests app-paths.sh against the repository it is in, and the paths that build the
+# image of obs-instance-manager again, which isn't on the Dokploy server.
 #
 # Usage: .github/scripts/app-paths.test.sh
 set -euo pipefail
@@ -42,5 +43,17 @@ for file in apps/*/Dockerfile; do
 done
 
 if "$paths" no-such-app >/dev/null 2>&1; then report no "an unknown app is an error"; else report yes "an unknown app is an error"; fi
+
+# The app, the packages its Dockerfile copies, and the root files of every install.
+workflow=.github/workflows/obs-node-images.yml
+mapfile -t packages < <(sed -nE 's|^COPY --from=deps /app/(packages/[^ ]+) .*|\1/**|p' apps/obs-instance-manager/Dockerfile)
+if [ "${#packages[@]}" -gt 0 ]; then report yes "obs-instance-manager: its Dockerfile names the packages"; else report no "obs-instance-manager: its Dockerfile names the packages"; fi
+for path in "apps/obs-instance-manager/**" "${packages[@]}" package.json bun.lock bunfig.toml .dockerignore; do
+  if grep -qxF "      - \"$path\"" "$workflow"; then
+    report yes "obs-instance-manager: $path builds it again"
+  else
+    report no "obs-instance-manager: $path builds it again" "Add it to the paths of $workflow."
+  fi
+done
 
 [ "$failures" -eq 0 ] || { echo "$failures case(s) failed."; exit 1; }

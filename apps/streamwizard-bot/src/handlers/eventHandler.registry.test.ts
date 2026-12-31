@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { z } from "zod";
 
 let reported: { context: string; extra?: Record<string, unknown> }[] = [];
 let logTwitchEvent: () => Promise<void> = async () => {};
 let broadcastOverlayEvent: () => Promise<void> = async () => {};
+let recordStreamLabels: () => Promise<void> = async () => {};
 /** The ids in the database, shared by every bot; set `claimFails` for one that doesn't answer. */
 let claimed = new Set<string>();
 let claimFails = false;
@@ -39,7 +40,7 @@ mock.module("@repo/supabase/queries/stream/events", () => ({
 mock.module("@repo/logger", () => ({ streamEventsLogger: { logTwitchEvent: () => logTwitchEvent() } }));
 mock.module("@repo/metrics", () => ({ trackEventSubReceived: () => {} }));
 mock.module("../functions/broadcastOverlayEvent", () => ({ broadcastOverlayEvent: () => broadcastOverlayEvent() }));
-mock.module("../functions/recordStreamLabels", () => ({ recordStreamLabels: async () => {} }));
+mock.module("../functions/recordStreamLabels", () => ({ recordStreamLabels: () => recordStreamLabels() }));
 mock.module("@repo/twitch-api", () => ({ TwitchApi: class {} }));
 
 const { HandlerRegistry } = await import("./eventHandler");
@@ -110,6 +111,36 @@ describe("HandlerRegistry error reporting", () => {
 
     expect(handler).toHaveBeenCalledTimes(1);
     expect(reported).toEqual([{ context: "eventsub: overlay broadcast", extra: { type: "channel.subscribe", userId: "user-of-b1" } }]);
+  });
+});
+
+describe("what is still running", () => {
+  afterEach(() => void ([logTwitchEvent, broadcastOverlayEvent, recordStreamLabels] = [async () => {}, async () => {}, async () => {}]));
+
+  /** Whether the promise is done, without waiting for it. */
+  const isDone = async (work: Promise<void>) => {
+    let done = false;
+    void work.then(() => (done = true));
+    await Bun.sleep(0);
+    return done;
+  };
+
+  test("settled waits for an event, and for what is saved next to it", async () => {
+    const [overlay, handled, labels, log] = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    broadcastOverlayEvent = () => overlay.promise;
+    logTwitchEvent = () => log.promise;
+    recordStreamLabels = () => labels.promise;
+    const registry = new HandlerRegistry();
+    registry.registerTwitchHandler("channel.follow", () => handled.promise);
+    expect(await isDone(registry.settled())).toBe(true);
+
+    void registry.processTwitchEvent("channel.follow", notification("channel.follow", { broadcaster_user_id: "b1" }));
+    const settled = registry.settled();
+    for (const { resolve } of [overlay, handled, labels, log]) {
+      expect(await isDone(settled)).toBe(false);
+      resolve();
+    }
+    expect(await isDone(settled)).toBe(true);
   });
 });
 

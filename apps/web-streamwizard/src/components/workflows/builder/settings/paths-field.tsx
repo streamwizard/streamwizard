@@ -4,8 +4,7 @@ import type { Condition } from "@repo/workflows/conditions/evaluate";
 import { MAX_PATHS, nextPathId, OTHERWISE_LABEL } from "@repo/workflows/conditions/paths";
 import { Button, Input, Label } from "@repo/ui";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
-import { toast } from "sonner";
-import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
+import { removePathWithUndo } from "../undo-toast";
 import { ConditionField } from "./condition-field";
 
 type EditablePath = { id: string; name: string; when?: Condition };
@@ -23,7 +22,6 @@ function readPaths(value: unknown): EditablePath[] {
 
 /** "Choose a path": the named paths in the order they're checked, each with its own checks, then Otherwise. */
 export function PathsField({ id, value, onChange }: PathsFieldProps) {
-  const undo = useWorkflowBuilderStore((s) => s.undo);
   const paths = readPaths(value);
 
   const set = (index: number, patch: Partial<EditablePath>) => onChange(paths.map((p, i) => (i === index ? { ...p, ...patch } : p)));
@@ -33,10 +31,7 @@ export function PathsField({ id, value, onChange }: PathsFieldProps) {
     if (path) next.splice(index + by, 0, path);
     onChange(next);
   };
-  const remove = (index: number) => {
-    onChange(paths.filter((_, i) => i !== index));
-    toast("Path removed", { action: { label: "Undo", onClick: undo } });
-  };
+  const remove = (index: number) => removePathWithUndo(() => onChange(paths.filter((_, i) => i !== index)));
 
   return (
     <div className="space-y-3">

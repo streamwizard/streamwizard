@@ -19,6 +19,7 @@ function engine(store: ReturnType<typeof memoryStore>, queueFails = 0) {
       told.push(job.event.type);
     },
     sessionEndedAt: async () => null,
+    cameraOfSession: async () => null,
   });
   const sample = { session_id: "44444444-4444-4444-8444-444444444444", node_id: "55555555-5555-4555-8555-555555555555", protocol: "srt", stream_key_id: "cam-1", kbps: 400 };
   const lowFor = async (seconds: number) => {

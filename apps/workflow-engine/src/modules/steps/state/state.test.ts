@@ -89,6 +89,14 @@ describe("channel values", () => {
     }
   });
 
+  test("a long text is cut in the history line without half an emoji", async () => {
+    const text = `${"x".repeat(59)}\u{1F389} and more`;
+    const { services } = setup({ channel: { said: text } });
+    const cut = "x".repeat(59);
+    expect(await channelUpdateHandler.run({ config: { key: "said", action: "set", value: text }, scope, ctx, services })).toEqual({ ok: true, message: `Said is now ${cut}`, outputs: { value: text } });
+    expect(await channelGetHandler.run({ config: { key: "said" }, scope, ctx, services })).toMatchObject({ message: `Said is ${cut}`, outputs: { value: text } });
+  });
+
   test("Get outputs the value and whether there is one", async () => {
     const { services } = setup({ channel: { game: { name: "Celeste" } } });
     expect(await channelGetHandler.run({ config: { key: "game" }, scope, ctx, services })).toMatchObject({ outputs: { value: '{"name":"Celeste"}', exists: true } });

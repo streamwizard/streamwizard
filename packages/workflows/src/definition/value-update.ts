@@ -1,4 +1,5 @@
 import type { Update } from "../catalog/state";
+import { cutText } from "../lib/text";
 import { isOneVariable, resolveTemplate, type TemplateScope } from "../variables/resolve";
 import type { WorkflowDefinition, WorkflowNode } from "./schema";
 
@@ -32,6 +33,8 @@ export function amountOf(config: Update, scope: TemplateScope): number {
   const text = resolveTemplate(config.value, scope, { maxLength: 50 });
   const amount = Number(text);
   if (text === "" || !Number.isFinite(amount)) throw new ValueProblem(`"How much" needs a number, and "${text}" isn't one.`);
+  // Only a number the streamer filled in may be below 0, not one from a variable.
+  if (amount < 0 && isOneVariable(config.value)) throw new ValueProblem(`"How much" needs a number of 0 or more, and "${text}" is below 0.`);
   return config.action === "take" ? 0 - amount : amount;
 }
 
@@ -91,7 +94,7 @@ export function nextValue(config: Update, scope: TemplateScope, current: unknown
 export function outputValue(value: unknown): SavedScalar | null {
   if (value === null || value === undefined) return null;
   if (typeof value === "number" || typeof value === "boolean") return value;
-  return (typeof value === "string" ? value : JSON.stringify(value)).slice(0, MAX_OUTPUT);
+  return cutText(typeof value === "string" ? value : JSON.stringify(value), MAX_OUTPUT);
 }
 
 /** Whose value a viewer step is about: the "Whose" field, or the event's viewer when it's empty. */

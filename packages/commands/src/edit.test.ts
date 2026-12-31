@@ -48,6 +48,7 @@ test("it leaves the rest alone, and says why", async () => {
     [commands.add("user", "!hype", "hi"), "taken", "A workflow already uses !hype."],
     [commands.add("user", "!x", "/ban you"), "refused", "can't start with /"],
     [commands.edit("user", "!hi", "/ban you"), "refused", "can't start with /"],
+    [commands.edit("user", "!hi", "Hi {{ event.name | friend }}"), "refused", "as it's typed"],
     [commands.add("user", "!x", ""), "refused", "Type what the bot says."],
     [commands.add("user", "no-name", "hi"), "refused", "A command is one word"],
   ];
