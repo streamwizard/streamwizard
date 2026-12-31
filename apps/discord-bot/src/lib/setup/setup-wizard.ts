@@ -31,28 +31,8 @@ import { closeGuildSessions, invalidateSettingsCache } from "@/lib/activity/acti
 import { reportError } from "@repo/sentry";
 import { WIZARD_PURPLE } from "@repo/discord-message";
 import { whyCannotHandOut } from "@/lib/setup/role-grant-check";
-
-// customId namespace for the /setup wizard's components. interactionCreate
-// routes anything starting with "setup:" here. Each step writes straight to
-// the DB and re-renders the next step, so there's no in-memory wizard state
-// to lose across bot restarts.
-export const SETUP_IDS = {
-  welcomeChannel: "setup:welcome-channel",
-  welcomeChannelSkip: "setup:welcome-channel-skip",
-  welcomeEnable: "setup:welcome-enable",
-  welcomeDisable: "setup:welcome-disable",
-  verifiedRole: "setup:verified-role",
-  verifiedRoleSkip: "setup:verified-role-skip",
-  activityEnable: "setup:activity-enable",
-  activityDisable: "setup:activity-disable",
-  activityIgnoredChannels: "setup:activity-ignored-channels",
-  activityIgnoredSkip: "setup:activity-ignored-skip",
-  ticketsYes: "setup:tickets-yes",
-  ticketsNo: "setup:tickets-no",
-  ticketStaffRole: "setup:ticket-staff-role",
-  ticketCategory: "setup:ticket-category",
-  ticketPanelChannel: "setup:ticket-panel-channel",
-} as const;
+import { SETUP_IDS } from "@/lib/setup/setup-ids";
+import { stepActivityIgnoredChannels, untrackedChannelsLine } from "@/lib/setup/untracked-channels-step";
 
 function stepWelcomeChannel() {
   const embed = new EmbedBuilder()
@@ -149,39 +129,6 @@ function stepActivityPrompt() {
   return {
     embeds: [embed],
     components: [new ActionRowBuilder<ButtonBuilder>().addComponents(enable, disable)],
-  };
-}
-
-function stepActivityIgnoredChannels(currentChannelIds: string[]) {
-  const embed = new EmbedBuilder()
-    .setColor(WIZARD_PURPLE)
-    .setTitle("StreamWizard Setup — Untracked Channels")
-    .setDescription(
-      "Pick any channels or categories to leave out of activity tracking — think `#bot-spam` or `#commands`. Messages, reactions, and voice time there won't count. Picking a category covers every channel in it.\n\nLeave it empty to track everything, then continue.",
-    );
-
-  const select = new ChannelSelectMenuBuilder()
-    .setCustomId(SETUP_IDS.activityIgnoredChannels)
-    .setPlaceholder("Select channels to ignore")
-    .addChannelTypes(ChannelType.GuildText, ChannelType.GuildVoice, ChannelType.GuildCategory)
-    .setMinValues(0)
-    .setMaxValues(25);
-
-  if (currentChannelIds.length > 0) {
-    select.setDefaultChannels(...currentChannelIds);
-  }
-
-  const skip = new ButtonBuilder()
-    .setCustomId(SETUP_IDS.activityIgnoredSkip)
-    .setLabel("Continue")
-    .setStyle(ButtonStyle.Secondary);
-
-  return {
-    embeds: [embed],
-    components: [
-      new ActionRowBuilder<ChannelSelectMenuBuilder>().addComponents(select),
-      new ActionRowBuilder<ButtonBuilder>().addComponents(skip),
-    ],
   };
 }
 
@@ -304,8 +251,7 @@ async function summary(guildId: string) {
 
   // No settings row means tracking is on by default.
   const activityStatus = activitySettings?.tracking_enabled === false ? "Disabled" : "Enabled";
-  const ignoredLine = ignoredChannels.length > 0 ? ignoredChannels.map((id) => `<#${id}>`).join(", ") : "none";
-  const activityLines = `**Status:** ${activityStatus}\n**Untracked channels:** ${ignoredLine}`;
+  const activityLines = `**Status:** ${activityStatus}\n**Untracked channels:** ${untrackedChannelsLine(ignoredChannels)}`;
 
   const embed = new EmbedBuilder()
     .setColor(WIZARD_PURPLE)
