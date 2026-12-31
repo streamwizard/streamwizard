@@ -8,16 +8,27 @@
 # organization, on this repo only (contents, pull requests and workflows
 # read/write).
 #
-# Env: GH_TOKEN (of the release app), REPO, SHA (the commit that was built and
-# migrated).
+# Env: GH_TOKEN (of the release app), ACTIONS_TOKEN (reads this repo's runs), REPO,
+# SHA (the commit that was built and migrated).
 set -euo pipefail
+source "$(dirname "$0")/newer-run.sh"
 
 # Ship only that commit. If main moved on during the migration, the newer
-# commit's own run builds, migrates and merges.
+# commit's own run builds, migrates and merges. Without such a run nothing would,
+# and production would keep the old apps on the new database.
 main_sha=$(gh api "repos/$REPO/commits/main" --jq '.sha')
 if [ "$main_sha" != "$SHA" ]; then
-  echo "::notice::main moved to ${main_sha:0:8} in the meantime. The run for that commit does the merge."
-  exit 0
+  state=$(newer_run_state "$main_sha")
+  case "$state" in
+    waiting | success)
+      echo "::notice::main moved to ${main_sha:0:8} in the meantime. The run for that commit does the merge."
+      exit 0
+      ;;
+    *)
+      echo "::error::main moved to ${main_sha:0:8} in the meantime, and the run for that commit is: $state. The migrations are done, but nothing was merged. Start this workflow by hand on main."
+      exit 1
+      ;;
+  esac
 fi
 
 ahead=$(gh api "repos/$REPO/compare/production...main" --jq '.ahead_by')
