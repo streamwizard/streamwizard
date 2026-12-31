@@ -3,7 +3,7 @@ export { trackTwitchApiRequest, closeMetrics, isMetricsEnabled } from "./twitch-
 export { initMetrics } from "./influx-client";
 export * from "./buckets";
 export { trackWsConnection, trackWsMessage, trackWsAuthFailure, trackWsMessageDrop, trackWsRoomEvent } from "./ws-metrics";
-export { trackHttpRequest, metricsMiddleware } from "./http-metrics";
+export { trackHttpRequest, markExpectedAnswer, metricsMiddleware } from "./http-metrics";
 export { trackSupabaseQuery } from "./supabase-metrics";
 export {
   trackEventSubReceived,

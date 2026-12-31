@@ -6,7 +6,7 @@ Writes numbers about our services to InfluxDB, and reads them back for the admin
 
 | Import | What it gives you |
 |---|---|
-| `@repo/metrics` | Write: `trackHttpRequest`, `trackWsMessage`, `trackJobRun` and friends. Read: `runFluxQuery` and the ready-made queries. Reading is for servers only |
+| `@repo/metrics` | Write: `trackHttpRequest`, `markExpectedAnswer` (a 4xx or 5xx that is no error), `trackWsMessage`, `trackJobRun` and friends. Read: `runFluxQuery` and the ready-made queries. Reading is for servers only |
 | `@repo/metrics/apps-model` | Types and helpers for the app pages, safe in the browser |
 | `@repo/metrics/traefik-model` | The same for the traffic pages |
 

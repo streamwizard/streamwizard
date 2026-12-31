@@ -31,7 +31,7 @@ export default async function HttpDashboard() {
   // Real request counts, not the number of aggregated points on the chart.
   const total = (points: { count: number }[] | null) =>
     points === null ? "—" : points.reduce((acc, c) => acc + c.count, 0).toLocaleString("en-US");
-  const errors = counts && counts.filter((c) => Number(c.status) >= 400);
+  const errors = counts && counts.filter((c) => c.isError);
   const avgLatency = weightedMean((routeStats ?? []).map((r) => ({ mean: r.avgDurationMs, count: r.requestCount })));
 
   return (
