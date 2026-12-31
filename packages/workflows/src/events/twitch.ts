@@ -7,7 +7,7 @@ import {
   ChannelSubscriptionMessageEventSchema,
 } from "@repo/schemas/eventsub/channel";
 import { ChannelPointsCustomRewardRedemptionAddEventSchema } from "@repo/schemas/eventsub/channel-points";
-import { ChannelChatMessageEventSchema } from "@repo/schemas/eventsub/chat";
+import { type ChannelChatMessageEvent, ChannelChatMessageEventSchema } from "@repo/schemas/eventsub/chat";
 import { AutomodMessageHoldV2EventSchema } from "@repo/schemas/eventsub/automod";
 import { ChannelUnbanRequestCreateEventSchema } from "@repo/schemas/eventsub/channel";
 import { ChannelHypeTrainBeginEventSchema, ChannelHypeTrainEndEventSchema } from "@repo/schemas/eventsub/misc";
@@ -47,6 +47,17 @@ function tier(raw: "1000" | "2000" | "3000"): SubTier {
 
 function user(id: string, login: string, name: string): UserRef {
   return { id, login, name };
+}
+
+/**
+ * What somebody typed in chat. Twitch puts "@Name " of the person they answer
+ * in front of a reply, and wraps a /me in "\u0001ACTION ... \u0001".
+ */
+export function typedText({ message, reply }: Pick<ChannelChatMessageEvent, "message" | "reply">): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: this is how Twitch marks a /me.
+  const text = message.text.replace(/^\u0001ACTION ([\s\S]*)\u0001$/, "$1");
+  const answered = reply && `@${reply.parent_user_name} `;
+  return answered && text.startsWith(answered) ? text.slice(answered.length) : text;
 }
 
 /**
@@ -150,6 +161,7 @@ export function mapTwitchEvent(n: TwitchNotification): NeutralEvent | null {
     }
     case "channel.chat.message": {
       const e = ChannelChatMessageEventSchema.parse(n.event);
+      const text = typedText(e);
       return {
         ...head,
         type: "stream.chat_message",
@@ -157,8 +169,8 @@ export function mapTwitchEvent(n: TwitchNotification): NeutralEvent | null {
         data: {
           user: user(e.chatter_user_id, e.chatter_user_login, e.chatter_user_name),
           messageId: e.message_id,
-          text: e.message.text,
-          ...splitChatCommand(e.message.text),
+          text,
+          ...splitChatCommand(text),
           badges: e.badges.map((b) => ({ setId: b.set_id, id: b.id, info: b.info })),
           isReply: Boolean(e.reply),
           sourceBroadcasterId: e.source_broadcaster_user_id ?? null,

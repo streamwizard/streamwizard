@@ -80,6 +80,16 @@ test("answers a command by any of its names, as a reply", async () => {
   expect(used).toEqual([[CHANNEL, "custom", "!hello"]]);
 });
 
+test("answers a command in a reply and after /me", async () => {
+  const reply = { parent_user_name: "StreamWizard" } as ChannelChatMessageEvent["reply"];
+  rows = [row({ names: ["hi"] }), row({ names: ["say"], answer: "{{ event.text }}" })];
+  expect(await say("@StreamWizard !hi", { reply })).toEqual(["Hi Alex"]);
+  expect(await say("\u0001ACTION !hi\u0001")).toEqual(["Hi Alex"]);
+  expect(await say("@StreamWizard !say hello there", { reply })).toEqual(["hello there"]);
+  // Typed by hand: not a reply.
+  expect(await say("@StreamWizard !say hello")).toEqual([]);
+});
+
 test("says nothing to what isn't a command here, and reads the list once", async () => {
   expect(await say("!other")).toEqual([]);
   expect(await say("hello !hi")).toEqual([]);
