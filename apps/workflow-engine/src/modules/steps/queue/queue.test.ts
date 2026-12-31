@@ -13,6 +13,24 @@ test("opens and closes it, and says so when it already was", async () => {
   expect(await run(queueOpenHandler, { to: "close" }, { setOpen: async (_user, open) => open })).toMatchObject({ way: "path:already", message: "The queue was already closed" });
 });
 
+test("a second try after a failed count still says it opened", async () => {
+  let isOpen = false;
+  let counts = 0;
+  const queue: Partial<StepServices["queue"]> = {
+    setOpen: async (_user, open) => {
+      const changed = isOpen !== open;
+      isOpen = open;
+      return changed;
+    },
+    waiting: async () => {
+      if (++counts === 1) throw new Error("away");
+      return 3;
+    },
+  };
+  await expect(run(queueOpenHandler, { to: "open" }, queue)).rejects.toThrow("away");
+  expect(await run(queueOpenHandler, { to: "open" }, queue)).toMatchObject({ way: "path:done", message: "The queue is open", outputs: { waiting: 3 } });
+});
+
 test("takes as many as they type, or as the streamer set", async () => {
   const asked: unknown[] = [];
   const next: StepServices["queue"]["next"] = async (_user, count, key, depth) => (asked.push([count, key, depth]), [{ name: "Anna", game_name: "AnnaPlays", twitch_user_id: "1" }, { name: "Ben", game_name: null, twitch_user_id: "2" }]);
