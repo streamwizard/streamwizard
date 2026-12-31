@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, mock, setSystemTime, spyOn } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest, mock, setSystemTime, spyOn } from "bun:test";
 
 /**
  * Drives the watcher through `tick()` directly; the 5-minute interval never
@@ -568,6 +568,52 @@ describe("resume", () => {
     expect(watcher.isWatching("b2")).toBe(true);
     expect(watcher.isWatching("b3")).toBe(true);
     expect(watcher.watchedCount()).toBe(2);
+  });
+
+  it("keeps looking: a stream that is marked live after the start is watched too, once, until the watcher stops", async () => {
+    const flush = async () => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    };
+    const looks = spyOn(watcher, "watch");
+    jest.useFakeTimers();
+    try {
+      watcher.start();
+      jest.advanceTimersByTime(1);
+      await flush();
+      expect(watcher.watchedCount()).toBe(0);
+
+      // Marked live by the process that stops in this deploy.
+      liveRows = [{ broadcaster_id: "b2", stream_id: STREAM_ID, user_id: "u2" }];
+      jest.advanceTimersByTime(5 * 60_000);
+      await flush();
+      expect(watcher.isWatching("b2")).toBe(true);
+      jest.advanceTimersByTime(5 * 60_000);
+      await flush();
+      expect(looks).toHaveBeenCalledTimes(1);
+
+      await watcher.stop();
+      liveRows.push({ broadcaster_id: "b3", stream_id: "s3", user_id: "u3" });
+      jest.advanceTimersByTime(5 * 60_000);
+      await flush();
+      expect(watcher.isWatching("b3")).toBe(false);
+    } finally {
+      jest.useRealTimers();
+      looks.mockRestore();
+    }
+  });
+
+  it("watches nothing more when the list comes in after the stop", async () => {
+    liveRows = [{ broadcaster_id: "b2", stream_id: "s2", user_id: "u2" }];
+    expect(await watcher.resume(AbortSignal.abort())).toBe(0);
+    expect(watcher.isWatching("b2")).toBe(false);
+  });
+
+  it("leaves a channel alone that it watches already, also when the list still has its last stream", async () => {
+    await start(BROADCASTER, STREAM_ID);
+    liveRows = [{ broadcaster_id: BROADCASTER, stream_id: "s0", user_id: "u1" }];
+    expect(await watcher.resume()).toBe(0);
+    await settle();
+    expect(viewerInserts).toHaveLength(1);
   });
 
   it("keeps the record of the same stream and replaces it for a new one", async () => {
