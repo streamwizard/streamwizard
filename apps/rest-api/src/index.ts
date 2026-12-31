@@ -17,7 +17,7 @@ import { twitchDisconnects } from "@/modules/accounts/twitch-disconnects";
 import { analyticsRetention } from "@/modules/analytics-retention/jobs";
 import { appSubscriptions } from "@/modules/eventsub/app-subscriptions";
 import { channelSubscriptions } from "@/modules/eventsub/channel-subscriptions";
-import { resumePendingOnline } from "@/modules/eventsub/resume-online";
+import { pendingOnline, resumePendingOnline } from "@/modules/eventsub/resume-online";
 import { liveStreamWatcher } from "@/modules/streams/live-stream-watcher";
 import { twitchTokenValidator } from "@/jobs/twitch-token-validator";
 import { liveRoleSweeper } from "@/modules/discord-live/role-sweeper";
@@ -75,6 +75,8 @@ const R2_SETTINGS = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"
 const jobs = [
   // Its records live in memory only; picks up streams that were live across the restart.
   liveStreamWatcher,
+  // Go-lives that the other process of a deploy got and never finished. Every minute.
+  pendingOnline,
   // Twitch wants every user token validated on boot and hourly; the sweep also
   // keeps integrations_twitch.twitch_scopes current for the scope prompts.
   twitchTokenValidator,

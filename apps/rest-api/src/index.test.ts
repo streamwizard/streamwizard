@@ -72,6 +72,7 @@ describe("the background jobs at the start", () => {
       "[social-stats] off: needs YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN",
     ]);
     expect(log).toContain("[plan-changes] active");
+    expect(log).toContain("[pending-online] active");
   });
 
   it("tells web-admin the same, and nobody else", async () => {
