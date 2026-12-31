@@ -244,6 +244,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
     orderBy: ["id"],
   },
   { key: "chat_commands", table: "chat_commands", column: "user_id", owner: "user", orderBy: ["created_at", "id"] },
+  { key: "chat_command_uses", table: "chat_command_uses", column: "user_id", owner: "user", orderBy: ["day", "command_id", "platform"] },
   { key: "quotes", table: "quotes", column: "user_id", owner: "user", orderBy: ["number"] },
   { key: "chat_timers", table: "chat_timers", column: "user_id", owner: "user", orderBy: ["created_at", "id"] },
   { key: "viewer_queues", table: "viewer_queues", column: "user_id", owner: "user", orderBy: ["user_id"] },

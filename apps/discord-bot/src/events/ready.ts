@@ -9,6 +9,7 @@ import { reconcileTempChannels } from "../lib/voice/lifecycle";
 import { reportError } from "@repo/sentry";
 import { startHistory } from "@/modules/analytics/history";
 import { startAnalytics } from "@/modules/analytics/jobs";
+import { commandUses } from "@/modules/chat-commands/uses";
 import { startCommandSync } from "@/modules/commands/sync";
 import { startInviteChecks } from "@/modules/invites/checks";
 import { startMessageSchedules } from "@/modules/message-schedules/jobs";
@@ -57,6 +58,9 @@ export default {
 
     // The viewer queues of streamers: their cards, and who is up.
     startQueueRounds(client);
+
+    // Save how often the commands of streamers are used.
+    commandUses.start();
 
     // Add up how busy the servers are that want to know.
     startAnalytics(client);

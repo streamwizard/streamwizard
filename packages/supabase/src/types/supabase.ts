@@ -499,6 +499,33 @@ export type Database = {
           },
         ]
       }
+      chat_command_uses: {
+        Row: {
+          command_id: string
+          day: string
+          name: string
+          platform: string
+          user_id: string
+          uses: number
+        }
+        Insert: {
+          command_id: string
+          day: string
+          name: string
+          platform: string
+          user_id: string
+          uses: number
+        }
+        Update: {
+          command_id?: string
+          day?: string
+          name?: string
+          platform?: string
+          user_id?: string
+          uses?: number
+        }
+        Relationships: []
+      }
       chat_commands: {
         Row: {
           active_when: string
@@ -8856,6 +8883,7 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      add_chat_command_uses: { Args: { p_uses: Json }; Returns: undefined }
       add_discord_activity: {
         Args: { p_at: string; p_batch_id: string; p_servers: Json }
         Returns: boolean
@@ -9894,6 +9922,14 @@ export type Database = {
           days_since_last_visit: number
         }[]
       }
+      count_chat_command_uses: {
+        Args: { p_user_id: string }
+        Returns: {
+          command_id: string
+          last_month: number
+          last_year: number
+        }[]
+      }
       count_reader_comments_to_review: {
         Args: never
         Returns: {
@@ -10538,6 +10574,10 @@ export type Database = {
       prune_workflow_revisions: {
         Args: { p_workflow_id?: string }
         Returns: number
+      }
+      purge_chat_command_uses: {
+        Args: { p_batch?: number }
+        Returns: undefined
       }
       purge_cron_run_history: { Args: never; Returns: undefined }
       purge_data_past_retention: { Args: { p_batch?: number }; Returns: Json }

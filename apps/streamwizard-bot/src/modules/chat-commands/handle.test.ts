@@ -1,4 +1,4 @@
-import { beforeEach, expect, mock, test } from "bun:test";
+import { beforeEach, expect, mock, spyOn, test } from "bun:test";
 import type { ChannelChatMessageEvent } from "@repo/schemas/eventsub/chat";
 import type { ChatCommandRow } from "@repo/supabase/queries/commands/chat-commands";
 
@@ -36,6 +36,8 @@ mock.module("@/modules/workflows/live", () => ({ workflowIntake: { handIn: async
 
 const { handleChatCommand, resetChatCommands } = await import("./handle");
 const { createCommandChangesFeed } = await import("./changes-feed");
+const { commandUses } = await import("./uses");
+const counted = spyOn(commandUses, "record");
 
 const row = (patch: Partial<ChatCommandRow>): Partial<ChatCommandRow> => ({
   id: String(patch.names),
@@ -72,12 +74,14 @@ beforeEach(() => {
   isAway = false;
   engineTakes = true;
   for (const list of [reported, used, started]) list.length = 0;
+  counted.mockClear();
 });
 
 test("answers a command by any of its names, as a reply", async () => {
   expect(await say("!Hello there")).toEqual(["Hi Alex"]);
   expect(sent[0]?.replyToMessageId).toBe(`m${messages}`);
   expect(used).toEqual([[CHANNEL, "custom", "!hello"]]);
+  expect(counted.mock.calls).toEqual([[rows[0]!.id!, "twitch"]]);
 });
 
 test("answers a command in a reply and after /me", async () => {
@@ -145,12 +149,14 @@ test("one that starts a workflow hands it in once, and says nothing itself", asy
   const data = { workflowId: workflow_id, platform: "twitch", command: "hype", text: "let's go", name: "Alex", user: { id: "7", login: "alex", name: "Alex" }, messageId: "same", server: null };
   expect(started).toMatchObject([{ userId: "user", event: { id: "command-same", type: "command.used", provider: "twitch", broadcasterId: CHANNEL, data } }]);
   expect(used).toHaveLength(1);
+  expect(counted).toHaveBeenCalledTimes(1);
 
   resetChatCommands();
   // Nothing started, so it doesn't count as used.
   engineTakes = false;
   expect(await say("!hype")).toEqual([]);
   expect(used).toHaveLength(1);
+  expect(counted).toHaveBeenCalledTimes(1);
 
   resetChatCommands();
   rows = [row({ ...hype, workflow: { ...hype.workflow, enabled: false } })];

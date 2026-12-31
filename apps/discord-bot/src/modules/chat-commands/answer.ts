@@ -10,6 +10,7 @@ import { personMay, serverMay } from "@/modules/workflows/limits";
 import { type CommandServer, findSlashCommand } from "./lookup";
 import { refusal, reportCommandError, type Said } from "./refusals";
 import { runFor } from "./run";
+import { commandUses } from "./uses";
 
 // A command of the streamer, used with "/". A "!name" in a channel is for Twitch
 // chat only. Nothing of what somebody types is saved.
@@ -24,7 +25,7 @@ const noPings = { parse: [] };
 /** What stands under "used /name" now. The other copy of the bot may have put it there, so not editReply(): that wants its own reply. */
 const replaceReply = (interaction: ChatInputCommandInteraction, said: Said) => interaction.webhook.editMessage("@original", { ...said, allowedMentions: noPings });
 
-type Started = { event: NeutralEventOf<"command.used">; answers: boolean; giveBack(): void };
+type Started = { commandId: string; event: NeutralEventOf<"command.used">; answers: boolean; giveBack(): void };
 type Outcome = { said: Said; isAnswer: boolean; starts?: Started };
 
 /**
@@ -36,12 +37,12 @@ type Outcome = { said: Said; isAnswer: boolean; starts?: Started };
 async function start(interaction: ChatInputCommandInteraction, server: CommandServer, { said, starts }: Outcome): Promise<void> {
   if (!starts) return;
   const { applicationId, token } = interaction;
-  const { event, answers, giveBack } = starts;
+  const { commandId, event, answers, giveBack } = starts;
   let isTaken = false;
   await keepOpenFor(
     handIn(server, event, { applicationId, token }).then(async (taken) => {
       isTaken = taken;
-      if (taken) return;
+      if (taken) return commandUses.record(commandId, "discord");
       giveBack();
       await replaceReply(interaction, { content: TRY_LATER });
     }),
@@ -75,9 +76,12 @@ export async function runSlashCommand(interaction: ChatInputCommandInteraction):
   };
   const work = runFor(found.server, found.command, interaction.member, use).then(
     (result): Outcome => {
-      if (result.kind === "answer") return { said: { content: result.text || "Done." }, isAnswer: true };
+      if (result.kind === "answer") {
+        commandUses.record(found.command.id, "discord");
+        return { said: { content: result.text || "Done." }, isAnswer: true };
+      }
       if (result.kind !== "starts") return { said: refusal(result), isAnswer: false };
-      return { said: { content: defaultReply(interaction.commandName) }, isAnswer: result.answers, starts: result };
+      return { said: { content: defaultReply(interaction.commandName) }, isAnswer: result.answers, starts: { ...result, commandId: found.command.id } };
     },
     (error: unknown): Outcome => {
       reportCommandError(error, interaction.guildId);

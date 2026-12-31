@@ -16,6 +16,7 @@ import { recordChatCommand } from "@/functions/trackChatCommand";
 import { userStateService, viewerStateService } from "@/lib/user-state-service";
 import { queueDesk } from "@/modules/queue/queue";
 import { workflowIntake } from "@/modules/workflows/live";
+import { commandUses } from "./uses";
 
 /**
  * Commands change only when the streamer edits them, but every chat message
@@ -137,6 +138,7 @@ export async function handleChatCommand(message: ChannelChatMessageEvent, twitch
   if (result.kind !== "answer" || !hasStarted || !(result.text || result.start || result.does)) return;
 
   recordChatCommand(broadcasterId, command.builtin ? "default" : "custom", `!${command.builtin ?? typed.name}`);
+  commandUses.record(command.id, "twitch");
   if (!result.text) return;
   await twitchApi.chat.sendMessage({ message: result.text, replyToMessageId: message.message_id });
 }

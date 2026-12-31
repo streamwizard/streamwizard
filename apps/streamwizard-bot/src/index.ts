@@ -18,6 +18,7 @@ import { createEventSubTelemetry, createShardHeartbeat } from "./lib/eventsub-te
 import { createShutdown } from "./lib/shutdown";
 import { overlayWsClient } from "./overlay-ws-client";
 import { createCommandChangesFeed } from "./modules/chat-commands/changes-feed";
+import { commandUses } from "./modules/chat-commands/uses";
 import { queueDesk } from "./modules/queue/queue";
 import { timerChat } from "./modules/timers/chat-counter";
 import { workflowIntake } from "./modules/workflows/live";
@@ -34,6 +35,7 @@ async function main() {
     const intake = workflowIntake;
     if (intake) handlers.setWorkflowSink((n) => intake.send(n));
     timerChat.start();
+    commandUses.start();
 
     const commandChanges = websocketUrl ? createCommandChangesFeed(websocketUrl, () => serviceAuthHeader("consumer")) : null;
     if (websocketUrl) {
@@ -107,6 +109,7 @@ async function main() {
         () => workflowIntake?.close(),
         () => logGroup?.flush(),
         flushChatCommands,
+        () => commandUses.flush(),
         flushTracking,
         () => flushSentry(),
         () => process.exit(0),

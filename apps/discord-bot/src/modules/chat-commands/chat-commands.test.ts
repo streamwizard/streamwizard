@@ -26,6 +26,7 @@ const { TRY_AGAIN, TRY_LATER } = await import("@/modules/interactions/answers");
 const { getServerAccess } = await import("@/modules/servers/access");
 const { startWorkflows } = await import("@/modules/workflows/jobs");
 const { resetLimits } = await import("@/modules/workflows/limits");
+const { commandUses } = await import("./uses");
 startWorkflows(client);
 
 /** The bot waits this long for a workflow's answer. Here until a test says so. */
@@ -288,6 +289,18 @@ describe("a command that starts a workflow", () => {
     await use("hype");
     expect(queued).toEqual([]);
   });
+});
+
+test("only real uses count for the Commands page", async () => {
+  const counted = spyOn(commandUses, "record");
+  const id = add({});
+  add({ names: ["mods"], discordWho: { everyone: false, roleIds: [bot.idsIn(server).memberRole] } });
+  await saved();
+  await use("hi");
+  await use("mods");
+  await use("nothere");
+  expect(counted.mock.calls).toEqual([[id, "discord"]]);
+  counted.mockRestore();
 });
 
 describe("Twitch is away or slow", () => {

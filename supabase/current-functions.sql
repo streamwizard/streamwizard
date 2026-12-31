@@ -84,6 +84,22 @@ END;
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.add_chat_command_uses(p_uses jsonb)
+ RETURNS void
+ LANGUAGE sql
+ SET search_path TO ''
+AS $function$
+  INSERT INTO public.chat_command_uses AS saved (user_id, command_id, day, platform, name, uses)
+  SELECT c.user_id, c.id, u.day, u.platform, c.names[1], sum(u.uses)::integer
+  FROM pg_catalog.jsonb_to_recordset(p_uses) AS u(command_id uuid, platform text, day date, uses integer)
+  JOIN public.chat_commands c ON c.id = u.command_id
+  GROUP BY c.user_id, c.id, u.day, u.platform, c.names[1]
+  ORDER BY c.user_id, c.id, u.day, u.platform
+  ON CONFLICT (user_id, command_id, day, platform)
+  DO UPDATE SET uses = saved.uses + EXCLUDED.uses, name = EXCLUDED.name;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.add_discord_activity(p_batch_id uuid, p_at timestamp with time zone, p_servers jsonb)
  RETURNS boolean
  LANGUAGE plpgsql
@@ -4721,6 +4737,22 @@ end;
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.count_chat_command_uses(p_user_id uuid)
+ RETURNS TABLE(command_id uuid, last_year bigint, last_month bigint)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  SELECT u.command_id,
+         sum(u.uses),
+         coalesce(sum(u.uses) FILTER (WHERE u.day > (now() AT TIME ZONE 'utc')::date - 30), 0)
+  FROM public.chat_command_uses u
+  WHERE u.user_id = p_user_id
+    AND u.day > ((now() AT TIME ZONE 'utc')::date - interval '12 months')::date
+  GROUP BY u.command_id;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.count_reader_comments_to_review()
  RETURNS TABLE(waiting integer, reported integer)
  LANGUAGE sql
@@ -8076,6 +8108,18 @@ BEGIN
   GET DIAGNOSTICS v_deleted = ROW_COUNT;
   RETURN v_deleted;
 END;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.purge_chat_command_uses(p_batch integer DEFAULT 20000)
+ RETURNS void
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  DELETE FROM public.chat_command_uses WHERE (user_id, command_id, day, platform) IN (
+    SELECT o.user_id, o.command_id, o.day, o.platform FROM public.chat_command_uses o
+    WHERE o.day < (now() - interval '13 months')::date ORDER BY o.day LIMIT p_batch);
 $function$
 ;
 

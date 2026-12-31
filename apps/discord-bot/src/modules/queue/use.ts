@@ -23,6 +23,7 @@ import { cutText } from "@repo/workflows/lib/text";
 import { type CommandServer, commandServer } from "@/modules/chat-commands/lookup";
 import { refusal, reportCommandError, type Said } from "@/modules/chat-commands/refusals";
 import { runFor } from "@/modules/chat-commands/run";
+import { commandUses } from "@/modules/chat-commands/uses";
 import { answer, NOT_HERE, tell, TRY_LATER } from "@/modules/interactions/answers";
 import { TOO_MANY } from "@/modules/workflows/commands";
 import { personMay, serverMay } from "@/modules/workflows/limits";
@@ -103,6 +104,8 @@ export async function useQueue(interaction: QueueInteraction, { server, command 
     const use = { name: command.names[0]!, text: "", channel: { id: channelId ?? "", name: "" }, at: createdAt, id };
     const result = await runFor(server, command, member, use);
     if (result.kind !== "answer") return result.kind === "starts" ? { content: TRY_LATER } : refusal(result);
+    // A button of the card is not a command somebody used.
+    if (interaction.isChatInputCommand()) commandUses.record(command.id, "discord");
     return does === "queue.join" ? join(server, member, gameName) : leave(server, member);
   };
   const work = run().catch((error: unknown): Outcome => {

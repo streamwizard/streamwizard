@@ -12,6 +12,7 @@ One command for Twitch chat (`!socials`) and Discord (`/socials`). Both bots and
 | `slash` | Which commands get a `/` in Discord, and how that looks |
 | `who`, `twitch` | Who may use it, and what that asks Twitch (cached) |
 | `messages` | What tells the Twitch bot that a command changed |
+| `use-counter` | Counts how often each command is used and saves that once a minute, never who used it |
 | `edit` | Adding, changing and removing a command from chat, for the workflow steps that do it (`command.add`, `command.edit`, `command.remove`) |
 
 ```ts
