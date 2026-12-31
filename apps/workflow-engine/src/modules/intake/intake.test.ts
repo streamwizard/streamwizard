@@ -172,6 +172,29 @@ describe("intake", () => {
     expect(h.queued).toMatchObject([{ jobId: stepJobId(`${WF}|evt_twitch_sample`, 1), job: { nodeId: "n", seq: 1 } }]);
   });
 
+  test("a retry starts the run that was written, also when it wouldn't be allowed anymore", async () => {
+    const lost: EventJob = { event: cameraLost.sample, userId: USER, chainDepth: 0, test: false, workflowId: WF };
+    const chat: EventJob = { ...raidJob, event: twitchChatMessage.sample };
+    const changes: [EventJob, Opts][] = [
+      [lost, { live: false }],
+      [lost, { liveFails: true }],
+      [chat, { cooldownOpen: false }],
+    ];
+    for (const [job, change] of changes) {
+      const opts: Opts = { failEnqueue: 1 };
+      const h = harness(opts);
+      await expect(h.intake.handle(job)).rejects.toThrow("redis blip");
+      Object.assign(opts, { noSteps: true }, change);
+      expect((await h.intake.handle(job, true, true)).started).toHaveLength(1);
+      expect(h.queued).toMatchObject([{ job: { nodeId: "n", seq: 1 } }]);
+      expect(h.runs.filter((run) => run.finished)).toEqual([]);
+    }
+    // Without a run that waits for its first step, a retry is refused like any other try.
+    const refused = harness({ live: false });
+    expect((await refused.intake.handle(lost, false, true)).skipped).toEqual([{ workflowId: WF, reason: "not_allowed" }]);
+    expect(refused.runs).toEqual([]);
+  });
+
   test("over the per-minute cap the run is recorded as skipped", async () => {
     const h = harness({ allow: false });
     await h.intake.handle(raidJob);
