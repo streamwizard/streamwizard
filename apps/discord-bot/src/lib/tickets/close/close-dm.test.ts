@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import type { AttachmentBuilder, Guild } from "discord.js";
 import type { DiscordTicket } from "@repo/supabase/queries/tickets/tickets";
 import { addRow, addTicketConfig, db, fakeGuild, reported, resetTicketTest } from "@/lib/tickets/test-support";
@@ -74,6 +74,17 @@ test("a long closing text leaves room for the question that belongs to the ratin
   const { content } = await closingDm();
   expect(content).toHaveLength(2000);
   expect(content).toEndWith("x…\n\nHow did we do?");
+});
+
+test("nobody is looked up when the opener deleted their account", async () => {
+  ticket.opener_discord_user_id = "deleted";
+  const lookUp = mock(async () => {
+    throw new Error("Invalid Form Body");
+  });
+  Object.assign(guild.client.users, { fetch: lookUp });
+  await sendCloseDm(guild, ticket);
+  expect(lookUp).not.toHaveBeenCalled();
+  expect(reported).toEqual([]);
 });
 
 test("the member's copy by DM leaves out a message that was deleted", async () => {
