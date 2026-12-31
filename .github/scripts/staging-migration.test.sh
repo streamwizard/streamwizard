@@ -71,9 +71,9 @@ check green "a red run, and one by hand that still runs" 2 "" "$(runs 05 in_prog
 check red "the one by hand is red too" 1 "$ended failure: https://runs.test/2" "$(runs 05 completed failure 2 00 completed failure 1)"
 check red "a green run, and a red one after it" 1 "$ended failure: https://runs.test/2" "$(runs 05 completed failure 2 00 completed success 1)"
 check green "the older run was started again and is green now" 1 "" "$(runs 05 completed failure 2 09 completed success 1)"
-check red "there is no run at all" 6 "The migrations of aaaaaaaa never ran. Start \"Deploy Staging Database Migrations\" by hand on staging." "$none"
-check red "it never ends" 45 "The migrations of aaaaaaaa still weren't done after 0 minutes: https://runs.test/1" "$busy"
-check red "GitHub never answers" 45 "The migrations of aaaaaaaa still weren't done after 0 minutes: no answer from GitHub" down
+check red "there is no run at all" 7 "The migrations of aaaaaaaa never ran. Start \"Deploy Staging Database Migrations\" by hand on staging." "$none"
+check red "it never ends" 46 "The migrations of aaaaaaaa still weren't done after 0 minutes: https://runs.test/1" "$busy"
+check red "GitHub never answers" 46 "The migrations of aaaaaaaa still weren't done after 0 minutes: no answer from GitHub" down
 
 is() { # <case> <got> <want>
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: $2"$'\n'"not: $3" && failures=$((failures + 1)); fi

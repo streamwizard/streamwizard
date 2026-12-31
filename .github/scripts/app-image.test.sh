@@ -34,7 +34,8 @@ DOCKER
 cat >"$tmp/bin/gh" <<'GH'
 #!/usr/bin/env bash
 case "$*" in
-  "api repos/o/r/commits/staging --jq .sha") echo "$TIP" ;;
+  "api repos/o/r/commits/staging --jq .sha")
+    if [ -n "${LATER:-}" ] && [ -f "$REGISTRY/../migration" ]; then echo "$LATER"; else echo "$TIP"; fi ;;
   "api repos/o/r/actions/workflows/deploy-staging-db.yml/runs?"*)
     echo asked >>"$REGISTRY/../migration"
     if [ "$MIGRATION" = down ]; then exit 1; fi
@@ -116,6 +117,7 @@ migration fail "migration: red, so nothing moves and nothing is deployed" failur
   "::error::ws-server isn't deployed. The migrations of aaaaaaaa aren't on staging, their run ended with failure: https://runs.test/1 When they are green, start this job again."
 migration fail "migration: nobody knows, so nothing is deployed" down $SHA no "::error::ws-server isn't deployed. The migrations of aaaaaaaa still weren't done"
 migration pass "migration: dropped for a newer commit, whose run releases the app" cancelled bbbbbbbbbb no "newer commit"
+LATER=bbbbbbbbbb migration pass "migration: a newer commit came in during the wait, so its run releases the app" success $SHA no "newer commit"
 migration fail "migration: dropped without a newer commit" cancelled $SHA no "ended with cancelled"
 rm -f "$tmp/migration"
 release pass "migration: an app that didn't change doesn't wait for them" sha256:new $SHA "" 200 "$hooks" no 0 "didn't change"

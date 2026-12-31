@@ -14,9 +14,9 @@ set -euo pipefail
 
 # Fifteen minutes. Each look is one request, and ten apps can be waiting: GitHub
 # gives all the workflows together a thousand an hour.
-looks=45
+looks=46
 # Two minutes: a run shows up a moment after the push.
-looks_without_a_run=6
+looks_without_a_run=7
 
 short="${SHA:0:8}"
 runs="repos/$REPO/actions/workflows/deploy-staging-db.yml/runs?branch=$BRANCH&head_sha=$SHA&per_page=20"
@@ -45,5 +45,5 @@ for ((look = 1; look <= looks; look++)); do
   esac
   echo "Waiting for the migrations of $short ($look of $looks): ${run:-no answer from GitHub}" >&2
 done
-echo "The migrations of $short still weren't done after $((looks * ${POLL_SECONDS:-20} / 60)) minutes: ${url:-${run:-no answer from GitHub}}"
+echo "The migrations of $short still weren't done after $(((looks - 1) * ${POLL_SECONDS:-20} / 60)) minutes: ${url:-${run:-no answer from GitHub}}"
 exit 1
