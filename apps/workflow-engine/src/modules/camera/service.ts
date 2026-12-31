@@ -17,6 +17,7 @@ const CLAIM_SECONDS = 4;
 const StoredCameraSchema = z.object({ seenAt: z.number(), awaySince: z.number().nullable() });
 
 export function createCameraService(store: Pick<CounterStore, "get" | "set">, deps: Pick<CameraWatcherDeps, "triggers" | "channelId" | "queue" | "sessionEndedAt">) {
+  const replica = crypto.randomUUID();
   const watcher = createCameraWatcher({
     ...deps,
     load: async (userId, cameraId) => {
@@ -24,7 +25,12 @@ export function createCameraService(store: Pick<CounterStore, "get" | "set">, de
       return stored === null ? null : StoredCameraSchema.parse(JSON.parse(stored));
     },
     save: async (userId, cameraId, camera, seconds) => void (await store.set(`wf:camera:${userId}:${cameraId}`, JSON.stringify(camera), "EX", String(seconds))),
-    claim: async (moment) => (await store.set(`wf:camera-told:${moment}`, "1", "EX", String(CLAIM_SECONDS), "NX")) !== null,
+    claim: async (moment) => {
+      const key = `wf:camera-told:${moment}`;
+      if ((await store.set(key, replica, "EX", String(CLAIM_SECONDS), "NX")) !== null) return true;
+      // Ours already: telling it failed, and this is the next try.
+      return (await store.get(key)) === replica;
+    },
   });
 
   const allowReport = createReportThrottle({ intervalMs: 60 * 60_000 });
