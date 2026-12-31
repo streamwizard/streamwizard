@@ -3,7 +3,7 @@ import { LegalTabs } from "@/components/legal/legal-tabs";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 
-const LAST_UPDATED = "29 December 2026";
+const LAST_UPDATED = "31 December 2026";
 const CONTACT_EMAIL = LEGAL_CONTACT_EMAIL;
 
 function NormalContent() {
@@ -285,10 +285,12 @@ function NormalContent() {
           <li>
             <span className="font-medium text-foreground">Workflows.</span>{" "}
             If the streamer made a workflow for it, we save it when you use a
-            command, press a button, join the server, get or lose a role, or
-            connect your Twitch account. That includes your Discord name and ID,
-            and what you typed with a command. See &quot;Workflow Run
-            History&quot; above.
+            command, press a button, join or leave the server, agree to its
+            rules, boost it, get or lose a role, join or leave a voice channel,
+            or connect your Twitch account. That includes your Discord name and
+            ID, your roles, when you joined the server, when you made your
+            Discord account, if you boost the server, and what you typed with a
+            command. See &quot;Workflow Run History&quot; above.
           </li>
         </ul>
         <p className="text-muted-foreground leading-relaxed mb-4">
@@ -1464,9 +1466,12 @@ function GenZContent() {
           <li>
             <span className="font-medium text-foreground">workflows.</span>{" "}
             if the streamer made a workflow for it, we save it when u use a
-            command, press a button, join, get or lose a role, or connect ur
-            Twitch. that includes ur Discord name and ID, and what u typed with
-            a command. more in &quot;what workflows did&quot; above.
+            command, press a button, join or leave, agree to the rules, boost,
+            get or lose a role, join or leave a voice channel, or connect ur
+            Twitch. that includes ur Discord name and ID, ur roles, when u
+            joined, when u made ur Discord account, if u boost the server, and
+            what u typed with a command. more in &quot;what workflows did&quot;
+            above.
           </li>
         </ul>
         <p className="text-muted-foreground leading-relaxed mb-4">
