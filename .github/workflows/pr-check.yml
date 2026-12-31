@@ -52,6 +52,9 @@ jobs:
         with:
           bun-version: "1.4.2"
 
+      - name: No file is too long to compare
+        run: .github/scripts/dupes-limits.sh
+
       - name: Duplicated code
         run: bun run check:dupes
 
