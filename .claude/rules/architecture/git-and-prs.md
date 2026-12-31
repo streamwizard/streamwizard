@@ -26,6 +26,7 @@ Part of the StreamWizard rulebook; this page has no `paths:` list, so Claude Cod
 
 - **Run the checks first:** types, tests, `bun run check:dupes`, the Rust, Android or OBS plugin commands in ARCHITECTURE.md when you touched those, and `.github/scripts/check-migrations.sh origin/staging` when the branch adds a migration. Fix problems before opening the PR; a warning in the description is not enough, PRs get merged fast.
 - **Follow `.github/pull_request_template.md`.** Say what changed, why, how it was tested, and the deploy order when more than one service or repo is involved.
+- **Read the second review before you merge.** On a PR that touches sign-in, tokens, payments, the database or a release, Claude leaves one comment a few minutes after a push (`second-review.yml`, [repo-hygiene.md](repo-hygiene.md)). Check each point in the code; it can be wrong. An answer about security that says more than the PR does goes in the ticket.
 - **This repo is public.** PR titles, descriptions, commits and code comments describe what changed, never an unfixed weakness, a way to bypass a check, a server address or an internal hostname. Put that detail in the ticket.
 - **Keep PRs focused:** one ticket or one concern. A restructure or rename is its own PR, not mixed into a feature.
 
