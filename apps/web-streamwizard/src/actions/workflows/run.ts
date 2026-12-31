@@ -27,11 +27,15 @@ import { discordTestEvent } from "@/server/workflows/discord-test";
 
 const SIGNED_OUT = "Your session ran out. Refresh the page and sign in again.";
 
-/** The streamer as the sample viewer. The name is only shown in their own test messages. */
-function streamerRef(ctx: { broadcasterId: string; user: { user_metadata?: Record<string, unknown> } }) {
-  const meta = ctx.user.user_metadata ?? {};
-  const login = typeof meta.preferred_username === "string" ? meta.preferred_username : "you";
-  const name = typeof meta.nickname === "string" ? meta.nickname : typeof meta.name === "string" ? meta.name : login;
+/**
+ * The streamer as the sample viewer, as Twitch knows them. Supabase keeps
+ * Twitch's login under `name` and the name people see under `nickname`. Not from
+ * user_metadata: that also takes in the name of a Discord they connect.
+ */
+function streamerRef(ctx: Pick<AuthContext, "broadcasterId" | "user">) {
+  const twitch = ctx.user.identities?.find(({ provider, id }) => provider === "twitch" && id === ctx.broadcasterId)?.identity_data;
+  const login = typeof twitch?.name === "string" ? twitch.name : "you";
+  const name = typeof twitch?.nickname === "string" ? twitch.nickname : login;
   return { id: ctx.broadcasterId, login: login.slice(0, 50), name: name.slice(0, 50) };
 }
 
