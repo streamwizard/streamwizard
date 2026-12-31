@@ -24,21 +24,22 @@ export default {
       return;
     }
 
+    // Posting the message can take longer than Discord waits for a first answer.
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
     const member = interaction.options.getMember("member") ?? interaction.member;
 
     const result = await sendTestWelcome(member);
     if (!result.ok) {
-      await interaction.reply({
+      await interaction.editReply({
         content: "No usable welcome channel is configured. Run `/setup` to set one, or set a system channel.",
-        flags: MessageFlags.Ephemeral,
       });
       return;
     }
 
     const disabledNote = result.welcomeEnabled ? "" : "\n⚠️ Welcome messages are currently disabled, so this won't fire on real joins.";
-    await interaction.reply({
+    await interaction.editReply({
       content: `✅ Sent a mock welcome message in <#${result.channelId}>.${disabledNote}`,
-      flags: MessageFlags.Ephemeral,
     });
   },
 } satisfies Command;
