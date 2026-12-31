@@ -1,5 +1,7 @@
 import { reportError } from "@repo/sentry";
+import { EdgeKindSchema } from "@repo/workflows/definition/schema";
 import { type OutcomeNote, OutcomeNoteSchema } from "@repo/workflows/outcome-notes";
+import { StepOutputValueSchema } from "@repo/workflows/step-outputs";
 import { z } from "zod";
 import type { CounterStore } from "@/modules/limits/rate";
 import type { StepResult } from "@/modules/steps/types";
@@ -14,9 +16,8 @@ import type { StepResult } from "@/modules/steps/types";
 /** Longer than any retry backoff; the step's job is long done by then. */
 const RESULT_TTL_SECONDS = 24 * 60 * 60;
 
-const OutputValue = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 const StoredResultSchema = z.union([
-  z.object({ ok: z.literal(true), message: z.string().optional(), outputs: z.record(z.string(), OutputValue).optional() }),
+  z.object({ ok: z.literal(true), message: z.string().optional(), outputs: z.record(z.string(), StepOutputValueSchema).optional(), way: EdgeKindSchema.optional() }),
   z.object({ skip: z.string(), note: OutcomeNoteSchema.optional() }),
   z.object({ failed: z.string(), note: OutcomeNoteSchema.optional() }),
 ]);
