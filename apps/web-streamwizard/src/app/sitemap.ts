@@ -55,11 +55,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     reportError(error, "cms: sitemap");
   }
   try {
-    // Newest first. An empty library isn't worth a visit, so it stays out.
-    const workflows = await loadLibrary();
-    const paths = workflows.map(({ slug, publishedAt }) => ({ path: `${workflowLibraryLink}/${slug}`, publishedAt }));
-    for (const { path, publishedAt } of [...paths.slice(0, 1).map((newest) => ({ ...newest, path: workflowLibraryLink })), ...paths]) {
-      routes.push({ url: absoluteUrl(path), lastModified: new Date(publishedAt) });
+    // The page they are listed on is one of PUBLIC_ROUTES.
+    for (const { slug, publishedAt } of await loadLibrary()) {
+      routes.push({ url: absoluteUrl(`${workflowLibraryLink}/${slug}`), lastModified: new Date(publishedAt) });
     }
   } catch (error) {
     reportError(error, "workflows.sitemap");

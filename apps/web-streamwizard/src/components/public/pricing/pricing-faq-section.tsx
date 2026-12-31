@@ -15,7 +15,7 @@ export const PRICING_FAQ_ITEMS = [
   {
     question: "Is StreamWizard free?",
     answer:
-      "Mostly. Clip sync, clip folders, overlays, VOD clipping and stream analytics are free with a Twitch login, no card. Cloud OBS, the ingest server and the deck are a separate paid plan. All of it is open source under the MIT license.",
+      "Mostly. Clip sync, clip folders, overlays, workflows, chat commands, VOD clipping and stream analytics are free with a Twitch login, no card. Cloud OBS, the ingest server and the deck are a separate paid plan. All of it is open source under the MIT license.",
   },
   {
     question: "What does Cloud OBS cost?",
@@ -30,7 +30,7 @@ export const PRICING_FAQ_ITEMS = [
   {
     question: "What are the limits on the free tier?",
     answer:
-      `The only quota is media storage for overlay assets: ${FREE_MAX_FILE_MB}MB per file, ${FREE_MEDIA_QUOTA_MB}MB total. Clip sync, folders, VOD clipping and analytics have no caps.`,
+      `Media storage for overlay assets is ${FREE_MAX_FILE_MB}MB per file, ${FREE_MEDIA_QUOTA_MB}MB total. You can have 5 workflows with 20 steps each, 100 chat commands, 20 timers and 1,000 quotes. Clip sync, folders, VOD clipping and analytics have no caps.`,
   },
   {
     question: "Can I run it myself instead of paying?",

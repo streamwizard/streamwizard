@@ -12,7 +12,7 @@
 import { pricingLink } from "@/lib/constant";
 
 /** What costs nothing. Lower-case so it can sit mid-sentence. */
-export const FREE_TIER_SUMMARY = "clip sync, clip folders, overlays, VOD clipping and stream analytics";
+export const FREE_TIER_SUMMARY = "clip sync, clip folders, overlays, workflows, chat commands, VOD clipping and stream analytics";
 
 /** The paid part, stated without a price: there is no public price yet. */
 export const PAID_PLAN_SUMMARY =

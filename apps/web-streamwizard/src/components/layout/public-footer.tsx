@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { contentLinks, discordInviteLink, docsLink, githubLink, pricingLink, productLinks, workflowLibraryLink } from "@/lib/constant";
+import { automationLinks, contentLinks, discordInviteLink, docsLink, githubLink, pricingLink, productLinks, workflowLibraryLink } from "@/lib/constant";
 import { resetCookieConsent } from "@repo/posthog";
 import { TrackedLink } from "@/components/shared/tracked-link";
 import { Separator } from "@repo/ui";
@@ -17,11 +17,14 @@ const navigation = {
     { name: "Clips", href: productLinks.clips, cta: "clips" },
     { name: "VOD clipping", href: productLinks.vods, cta: "vods" },
     { name: "Analytics", href: productLinks.analytics, cta: "analytics" },
+    { name: "Workflows", href: workflowLibraryLink, cta: "workflows" },
+    { name: "Chat commands", href: automationLinks.chatCommands, cta: "chat_commands" },
+    { name: "Viewer queue", href: automationLinks.viewerQueue, cta: "viewer_queue" },
+    { name: "Discord bot", href: automationLinks.discordBot, cta: "discord_bot" },
     { name: "Minecraft challenges", href: contentLinks.minecraftChallenges, cta: "minecraft_challenges" },
     { name: "Pricing", href: pricingLink, cta: "pricing" },
     { name: "Docs", href: docsLink, cta: "docs" },
     { name: "Guides", href: contentLinks.guides, cta: "guides" },
-    { name: "Workflow library", href: workflowLibraryLink, cta: "workflow_library" },
   ],
   company: [
     { name: "About", href: "/about", cta: "about" },

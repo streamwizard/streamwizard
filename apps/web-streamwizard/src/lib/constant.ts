@@ -54,8 +54,22 @@ export const contentLinks = {
   minecraftChallenges: CONTENT_TYPES.challenge.basePath,
 } as const;
 
-/** The public library of workflows streamers share. */
+/** The workflows page, with the library of workflows streamers share. A shared one is at `/workflows/<name>`. */
 export const workflowLibraryLink = "/workflows";
+
+/**
+ * The other pages about what StreamWizard does by itself, in chat and in
+ * Discord. Not in productLinks: those are the platform pages, which the About
+ * page draws as a pentagon.
+ */
+export const automationLinks = {
+  chatCommands: "/chat-commands",
+  viewerQueue: "/viewer-queue",
+  discordBot: "/discord-bot",
+} as const;
+
+/** StreamWizard Live for Android. Out of search and out of the menus until people can test the app. */
+export const irlAppLink = "/irl-app";
 
 /**
  * Deep links for the cross-page doors. A band that names one section on another

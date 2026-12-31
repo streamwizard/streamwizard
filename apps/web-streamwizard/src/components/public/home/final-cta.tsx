@@ -5,7 +5,17 @@ import TwitchLogin from "@/components/shared/twitch/twitch-login";
 import { discordInviteLink, githubLink } from "@/lib/constant";
 import { Reveal } from "@/components/public/common/reveal";
 
-export function FinalCta() {
+export function FinalCta({
+  title = "Sign in and poke around.",
+  text = "Log in with Twitch, no card needed. Clips, overlays, and analytics are free and open source.",
+  redirect = "/dashboard",
+  source = "landing_final_cta",
+}: {
+  title?: string;
+  text?: string;
+  redirect?: string;
+  source?: string;
+} = {}) {
   return (
     <section className="py-20 md:py-28">
       <SectionView section="final_cta" className="container mx-auto px-4">
@@ -18,19 +28,18 @@ export function FinalCta() {
             />
             <div className="relative">
               <h2 className="mx-auto max-w-xl text-3xl font-bold sm:text-4xl">
-                Sign in and poke around.
+                {title}
               </h2>
               <p className="mx-auto mt-4 max-w-md text-muted-foreground">
-                Log in with Twitch, no card needed. Clips, overlays, and analytics are free and open
-                source.
+                {text}
               </p>
               <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
                 <TwitchLogin
-                  redirect="/dashboard"
+                  redirect={redirect}
                   text="Connect Twitch"
                   variant="default"
                   size="lg"
-                  source="landing_final_cta"
+                  source={source}
                 />
                 <TrackedLink
                   href={githubLink}

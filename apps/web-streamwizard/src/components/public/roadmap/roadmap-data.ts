@@ -45,6 +45,24 @@ export const SHIPPED: TimelineEntryData[] = [
       "Your best hour called out, and a switch to hide the lot",
     ],
   },
+  {
+    area: "Workflows",
+    items: [
+      "When this happens on stream, do that",
+      "Ready-made ones for raids, subs, cheers and channel points",
+      "A public library to share workflows and copy someone else's",
+      "A history that says why something didn't run",
+    ],
+  },
+  {
+    area: "Chat",
+    items: [
+      "Your own commands, and who may use each one",
+      "Timers that wait until chat is awake",
+      "Quotes your mods can save from chat",
+      "A viewer queue: chat types !join, you take the next group",
+    ],
+  },
 ];
 
 /*
@@ -75,24 +93,7 @@ export interface PlannedItem {
  * anything more specific belongs in the issue tracker first.
  */
 export const PLANNED: PlannedItem[] = [
-  {
-    text: "Chat commands",
-    items: [
-      "Your own commands, answered by the StreamWizard bot or under your name",
-      "IRL commands that switch scenes from chat",
-      "Permissions you set per command",
-      "A commands page your viewers can read",
-    ],
-  },
-  {
-    text: "A workflow builder",
-    items: [
-      "When this happens on stream, do that",
-      "Integrations to pull into a workflow, not just Twitch",
-      "Multiple workflows running side by side",
-      "A public library to share workflows and copy someone else's",
-    ],
-  },
+  { text: "A commands page your viewers can read" },
   {
     text: "An auto poster for shorts",
     items: [

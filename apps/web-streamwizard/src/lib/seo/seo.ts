@@ -1,4 +1,4 @@
-import { discordInviteLink, docsLink, githubLink, twitchChannelLink } from "@/lib/constant";
+import { discordInviteLink, docsLink, githubLink, twitchChannelLink, workflowLibraryLink } from "@/lib/constant";
 import { LEGAL_OPERATOR } from "@/lib/public/legal";
 import { env } from "@/lib/env";
 import { FREE_TIER_OFFER_DESCRIPTION } from "@/lib/public/pricing";
@@ -30,7 +30,11 @@ export const PUBLIC_ROUTES: PublicRoute[] = [
   { path: "/clips", lastModified: "2026-09-07" },
   { path: "/vods", lastModified: "2026-09-07" },
   { path: "/analytics", lastModified: "2026-09-07" },
-  { path: "/pricing", lastModified: "2026-09-07" },
+  { path: "/workflows", lastModified: "2026-12-31" },
+  { path: "/chat-commands", lastModified: "2026-12-31" },
+  { path: "/viewer-queue", lastModified: "2026-12-31" },
+  { path: "/discord-bot", lastModified: "2026-12-31" },
+  { path: "/pricing", lastModified: "2026-12-31" },
   { path: "/about", lastModified: "2026-09-07" },
   { path: "/contact", lastModified: "2026-09-07" },
   { path: "/privacy-policy", lastModified: "2026-12-23" },
@@ -49,7 +53,8 @@ export const PUBLIC_ROUTES: PublicRoute[] = [
  * be found: it is the answer to a "streamwizard login" search. /roadmap is
  * also absent here and from PUBLIC_ROUTES: it carries `noindex, follow`
  * because it is too thin to rank (SW-308), and a crawler still has to be able
- * to read that tag.
+ * to read that tag. /irl-app is absent for the same reason: `noindex, follow`
+ * until people can test the app.
  */
 export const DISALLOWED_PATHS = ["/api/", "/auth/", "/dashboard", "/deck", "/obs-viewer", "/preview/"];
 
@@ -247,11 +252,34 @@ export function faqPageSchema(items: readonly FaqItem[]): Record<string, unknown
   };
 }
 
+/** The library of shared workflows. Each one has a page that points back here as `isPartOf`. */
+export function workflowLibrarySchema(workflows: readonly { slug: string; name: string }[]): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "@id": absoluteUrl(`${workflowLibraryLink}#collection`),
+    name: "Workflow library – StreamWizard",
+    url: absoluteUrl(workflowLibraryLink),
+    inLanguage: "en",
+    description: "Twitch workflows made and shared by streamers, free to copy and change.",
+    isPartOf: { "@id": absoluteUrl("/#website") },
+    mainEntity: {
+      "@type": "ItemList",
+      itemListElement: workflows.map(({ slug, name }, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        url: absoluteUrl(`${workflowLibraryLink}/${slug}`),
+        name,
+      })),
+    },
+  };
+}
+
 /**
  * The product itself: what AI answers and rich results read to describe us.
  *
  * Rendered on the home page, on the four free pillar pages (overlays,
- * clips, vods, analytics) and on /pricing, always under the same @id so it is
+ * clips, vods, analytics), on /workflows, /chat-commands, /viewer-queue and on /pricing, always under the same @id so it is
  * one node however many pages carry it. Not on /cloud-obs: that page sells the paid
  * tier, and the free-tier offer below would sit oddly next to it.
  */
@@ -286,6 +314,9 @@ export function softwareApplicationSchema(): Record<string, unknown> {
       "Automatic Twitch clip sync with nested clip folders, stacking filters, and portrait downloads",
       "VOD timeline marking follows, subs, cheers, raids and ad breaks, with 5 to 60 second clip creation",
       "Per-stream analytics with follows, subs and clips plotted on the viewer graph",
+      "Workflows that react to raids, subs, cheers, rewards and chat commands, built without code",
+      "Twitch chat commands, timers that wait until chat is active, and saved quotes",
+      "Viewer queue: viewers join with !join, and the streamer takes the next group with one button",
     ],
     license: "https://opensource.org/licenses/MIT",
     // Google wants offers, review or aggregateRating before it shows a software

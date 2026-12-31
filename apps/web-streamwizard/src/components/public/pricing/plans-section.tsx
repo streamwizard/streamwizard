@@ -22,6 +22,7 @@ const FREE_FEATURES = [
   "Alert box, overlay editor, widget library and custom widgets",
   "VOD clipping: 5 to 60 second clips off the marked timeline",
   "Per-stream analytics with follows, subs and clips on the viewer graph",
+  "Workflows, chat commands, timers, quotes and a viewer queue",
   `${FREE_MEDIA_QUOTA_MB}MB of media storage for overlay assets`,
   "Open source under the MIT license",
 ] as const;

@@ -22,6 +22,8 @@ Five pillars, one page each:
 | VOD clipping | `/vods` | Cutting clips out of past broadcasts |
 | Analytics | `/analytics` | Stream stats a streamer can act on |
 
+What runs by itself has pages of its own, next to the pillars and in the default purple: `/workflows`, `/chat-commands`, `/viewer-queue` and `/discord-bot` (invite only). `/irl-app`, about StreamWizard Live, stays out of search and the menus until people can test the app.
+
 Site title and description live in `apps/web-streamwizard/src/app/layout.tsx`:
 
 - Title: `StreamWizard: Cloud OBS, Clips, and Analytics for Twitch`

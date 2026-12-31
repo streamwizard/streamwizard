@@ -1,10 +1,13 @@
 import {
   BarChart3,
   BookOpen,
+  Bot,
   Film,
   GraduationCap,
   Layers,
+  ListOrdered,
   MessageCircle,
+  MessageSquareReply,
   Newspaper,
   Pickaxe,
   Radio,
@@ -15,7 +18,7 @@ import {
   Workflow,
   type LucideIcon,
 } from "lucide-react";
-import { contentLinks, docsLink, pricingLink, productLinks, workflowLibraryLink } from "@/lib/constant";
+import { automationLinks, contentLinks, docsLink, pricingLink, productLinks, workflowLibraryLink } from "@/lib/constant";
 
 export interface NavItem {
   name: string;
@@ -70,12 +73,40 @@ export const platformNavItems: NavItem[] = [
 ];
 
 /*
- * The Product menu: the platform pages plus the Minecraft challenges. The
+ * The Product menu: the platform pages, what runs by itself, and the Minecraft challenges. The
  * header renders this twice (desktop dropdown and mobile sheet), so the list
  * lives here rather than inside either component.
  */
 export const productNavItems: NavItem[] = [
   ...platformNavItems,
+  {
+    name: "Workflows",
+    href: workflowLibraryLink,
+    cta: "workflows",
+    icon: Workflow,
+    description: "Thank raiders, count deaths and play clips by themselves.",
+  },
+  {
+    name: "Chat commands",
+    href: automationLinks.chatCommands,
+    cta: "chat_commands",
+    icon: MessageSquareReply,
+    description: "Commands, timers and quotes for your Twitch chat.",
+  },
+  {
+    name: "Viewer queue",
+    href: automationLinks.viewerQueue,
+    cta: "viewer_queue",
+    icon: ListOrdered,
+    description: "Viewers type !join. You take the next group with one button.",
+  },
+  {
+    name: "Discord bot",
+    href: automationLinks.discordBot,
+    cta: "discord_bot",
+    icon: Bot,
+    description: "Your Discord knows when you're live. Invite only for now.",
+  },
   {
     name: "Minecraft challenges",
     href: contentLinks.minecraftChallenges,
@@ -85,7 +116,7 @@ export const productNavItems: NavItem[] = [
   },
 ];
 
-/** Guides, the blog and the workflow library, in the Learn menu. */
+/** Guides and the blog, in the Learn menu. */
 export const contentNavItems: NavItem[] = [
   {
     name: "Guides",
@@ -100,13 +131,6 @@ export const contentNavItems: NavItem[] = [
     cta: "blog",
     icon: Newspaper,
     description: "What we shipped, why we built it that way, and what we learned.",
-  },
-  {
-    name: "Workflow library",
-    href: workflowLibraryLink,
-    cta: "workflow_library",
-    icon: Workflow,
-    description: "Twitch workflows other streamers made. Copy one and make it yours.",
   },
 ];
 

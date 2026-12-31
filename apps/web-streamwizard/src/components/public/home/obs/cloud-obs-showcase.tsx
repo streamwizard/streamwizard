@@ -2,13 +2,14 @@ import { TrackedLink } from "@/components/shared/tracked-link";
 import { SectionView } from "@/components/public/analytics/section-view";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@repo/ui/components/ui/button";
-import { productLinks, xpuduChannelLink } from "@/lib/constant";
+import { productLinks } from "@/lib/constant";
 import { Reveal } from "@/components/public/common/reveal";
 import { DeckMock } from "@/components/public/home/obs/deck-mock";
 import { ObsWindowMock } from "@/components/public/home/obs/obs-window-mock";
 import { ObsDemoProvider } from "@/components/public/home/obs/obs-demo-store";
 import { HandoffArrow } from "@/components/public/home/obs/handoff-arrow";
 import { CheckItem } from "@/components/public/common/check-item";
+import { FootageCredit } from "@/components/public/common/footage-credit";
 import { env } from "@/lib/env";
 
 /*
@@ -58,23 +59,7 @@ export function CloudObsShowcase({
               </Reveal>
               <Reveal direction="right">
                 <ObsWindowMock cdnUrl={env.NEXT_PUBLIC_CDN_URL} />
-                {/* The scene previews and the away screens' clip rotator play
-                    xpudu's streams. Credit sits with the component that shows
-                    the footage, so it travels to /cloud-obs too. */}
-                <p className="mt-3 text-center font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-                  Real footage from{" "}
-                  <TrackedLink
-                    href={xpuduChannelLink}
-                    cta="xpudu_channel"
-                    section="cloud_obs"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-foreground/80 transition-colors hover:text-foreground"
-                  >
-                    xpudu
-                  </TrackedLink>
-                  &apos;s IRL streams
-                </p>
+                <FootageCredit section="cloud_obs" />
               </Reveal>
             </div>
 

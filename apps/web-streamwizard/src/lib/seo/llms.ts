@@ -1,4 +1,5 @@
 import {
+  automationLinks,
   contentLinks,
   discordInviteLink,
   docsClipsLink,
@@ -7,6 +8,7 @@ import {
   pricingLink,
   productLinks,
   twitchChannelLink,
+  workflowLibraryLink,
 } from "@/lib/constant";
 import { absoluteUrl } from "@/lib/seo/seo";
 
@@ -42,7 +44,7 @@ export const LLMS_SUMMARY =
   "StreamWizard is open source Twitch tooling built by one streamer in the Netherlands since 2024: " +
   "cloud OBS for IRL streaming (SRT or SRTLA ingest with an auto switcher that covers connection drops), " +
   "overlays and alerts in one browser source, a clip manager with folders, VOD clipping from a marked timeline, " +
-  "and per-stream analytics, all behind one Twitch login. The code is MIT licensed. " +
+  "per-stream analytics, and workflows, chat commands and a viewer queue that run by themselves, all behind one Twitch login. The code is MIT licensed. " +
   "Cloud OBS is the paid tier; the rest is free.";
 
 export const LLMS_SECTIONS: LlmsSection[] = [
@@ -83,6 +85,32 @@ export const LLMS_SECTIONS: LlmsSection[] = [
         href: productLinks.analytics,
         description:
           "Per-stream viewer graph with follows, subs and clips plotted on it, plus a best hour summary.",
+      },
+      {
+        title: "Workflows",
+        href: workflowLibraryLink,
+        description:
+          "Twitch automation without code: thank raiders, count deaths, play clips. Runs on our servers, with ready-made " +
+          "ones and a library of workflows streamers share. Free up to 5 workflows with 20 steps each.",
+      },
+      {
+        title: "Chat commands",
+        href: automationLinks.chatCommands,
+        description:
+          "Custom Twitch chat commands, timers that wait until chat is active, and quotes. " +
+          "Free up to 100 commands, 20 timers and 1,000 quotes.",
+      },
+      {
+        title: "Viewer queue",
+        href: automationLinks.viewerQueue,
+        description: "Play with viewers: they type !join in Twitch chat, the streamer takes the next group with one button. Free.",
+      },
+      {
+        title: "Discord bot",
+        href: automationLinks.discordBot,
+        description:
+          "For Twitch streamers with a Discord server: go-live posts, stream recaps, clips, Twitch roles, tickets and voice rooms. " +
+          "Free, and invite only for now.",
       },
       {
         title: "Pricing",

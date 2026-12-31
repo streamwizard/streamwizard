@@ -365,6 +365,7 @@ export {
 export { QUEUE_LIVE } from "./components/overlay/widgets/queue/queue-live";
 export { buildQueueView } from "./components/overlay/widgets/queue/queue-view";
 export { QueueWidgetRenderer } from "./components/overlay/widgets/queue/QueueWidgetRenderer";
+export { QueueList } from "./components/overlay/widgets/queue/presets/QueueList";
 export { queueWidgetBaseDefinition, QUEUE_WIDGET_DEFAULT_SIZE } from "./components/overlay/widgets/queue/queue-widget-definition";
 export type { WidgetTextConfig } from "./components/overlay/widgets/goal/presets/shared";
 export { useLiveWidgetState } from "./components/overlay/hooks/use-live-widget-state";
