@@ -20,6 +20,7 @@ import { channelSubscriptions } from "@/modules/eventsub/channel-subscriptions";
 import { resumePendingOnline } from "@/modules/eventsub/resume-online";
 import { liveStreamWatcher } from "@/modules/streams/live-stream-watcher";
 import { twitchTokenValidator } from "@/jobs/twitch-token-validator";
+import { livePostSweeper } from "@/modules/discord-live/post-sweeper";
 import { liveRoleSweeper } from "@/modules/discord-live/role-sweeper";
 import { discordAlertNames, discordAlertPosts, discordAlerts } from "@/modules/discord-servers/alerts/jobs";
 import { discordClips, discordClipViews } from "@/modules/discord-servers/clips/jobs";
@@ -81,6 +82,8 @@ const jobs = [
   // The Discord live role is event-driven; this pass fixes what a restart or a
   // settings change in web-admin left behind.
   onlyWith(env.DISCORD_BOT_TOKEN && env.DISCORD_GUILD_ID ? liveRoleSweeper : null, "discord-live-role", ["DISCORD_BOT_TOKEN", "DISCORD_GUILD_ID"]),
+  // The go-live posts there that still say live after the stream.
+  onlyWith(env.DISCORD_BOT_TOKEN && env.DISCORD_GUILD_ID ? livePostSweeper : null, "discord-live-posts", ["DISCORD_BOT_TOKEN", "DISCORD_GUILD_ID"]),
   // Go-live alerts in the Discord servers of streamers: who is live, posts that
   // still have to be sent or ended, and the names in them once a day.
   onlyWith(discordAlerts, "discord-alerts", ["DISCORD_BOT_TOKEN"]),

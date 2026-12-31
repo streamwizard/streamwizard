@@ -26,6 +26,39 @@ export async function getLatestLivePost(client: DBClient, broadcasterId: string)
   return data;
 }
 
+/**
+ * Posts sent between these two moments that still say live while their stream
+ * is over, also when the channel is live again with another stream. `endedAt`
+ * is null when that stream's end isn't known any more.
+ */
+export async function listLivePostsLeftOpen(
+  client: DBClient,
+  posted: { after: Date; before: Date },
+): Promise<{ post: DiscordLivePost; endedAt: string | null }[]> {
+  const posts = await fetchAllPages((from, to) =>
+    client
+      .from("discord_live_posts")
+      .select("*")
+      .is("ended_at", null)
+      .gte("posted_at", posted.after.toISOString())
+      .lt("posted_at", posted.before.toISOString())
+      .order("posted_at")
+      .order("id")
+      .range(from, to),
+  );
+  const channels = await readByIds(
+    posts.map((post) => post.broadcaster_id),
+    (ids) => client.from("broadcaster_live_status").select("broadcaster_id, stream_id, is_live, stream_ended_at").in("broadcaster_id", ids),
+  );
+
+  const lastStreams = new Map(channels.map((channel) => [channel.broadcaster_id, channel]));
+  return posts.flatMap((post) => {
+    const last = lastStreams.get(post.broadcaster_id);
+    if (last?.stream_id !== post.stream_id) return [{ post, endedAt: null }];
+    return last.is_live ? [] : [{ post, endedAt: last.stream_ended_at }];
+  });
+}
+
 export async function insertLivePost(client: DBClient, row: DiscordLivePostInsert): Promise<DiscordLivePost> {
   const { data, error } = await client.from("discord_live_posts").insert(row).select("*").single();
 
