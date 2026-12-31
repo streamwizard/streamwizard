@@ -12,6 +12,7 @@ const { stopJobs } = await import("./shutdown");
 const { startLogWorker } = await import("@/lib/log-channel/worker");
 const { startServerChecks } = await import("@/modules/servers/lifecycle/server-checks");
 const { forgetServer } = await import("@/modules/servers/sync-server");
+const { beforeStop, postInTurn } = await import("@/modules/welcome/member-post");
 
 const { gateway, idsIn, inServer, MEMBER_ID, OTHER_ID, OWN_SERVER } = bot;
 const STREAMER = "90000000000000002";
@@ -77,6 +78,34 @@ test("what a dashboard asked is finished first, but not for longer than those se
   jest.advanceTimersByTime(3_000);
   await microtasks();
   expect(done.long).toBe(true);
+});
+
+test("the join, leave and boost messages that wait for their turn still go out", async () => {
+  const first = Promise.withResolvers<void>();
+  const sent: string[] = [];
+  void postInTurn(STREAMER, "welcome", () => first.promise);
+  void postInTurn(STREAMER, "welcome", async () => void sent.push("second"));
+  let stopped = false;
+  const stop = stopJobs(Promise.resolve()).then(() => (stopped = true));
+  await bot.settle();
+  expect(stopped).toBe(false);
+  first.resolve();
+  await stop;
+  expect(sent).toEqual(["second"]);
+});
+
+test("so does one that isn't waiting yet, because the bot still looks something up for it", async () => {
+  const lookedUp = Promise.withResolvers<void>();
+  const sent: string[] = [];
+  void beforeStop(async () => {
+    await lookedUp.promise;
+    await postInTurn(STREAMER, "leave", async () => void sent.push("goodbye"));
+  });
+  const stop = stopJobs(Promise.resolve());
+  await bot.settle();
+  lookedUp.resolve();
+  await stop;
+  expect(sent).toEqual(["goodbye"]);
 });
 
 test("the time people spent in voice is saved right away, and the bot stops within seconds", async () => {
