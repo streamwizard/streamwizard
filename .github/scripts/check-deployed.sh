@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # After a push that Dokploy deploys (check-deploy.yml): waits until every app
 # answers its health check with that commit or a newer one. An older commit is
-# fine too when nothing of the app changed since: Dokploy doesn't build such an
-# app again when its watch paths are set (app-paths.sh). Fails with the names of
-# the apps that keep running something older, and when it could check none at all.
+# fine too when nothing of the app changed since: App Images doesn't build such an
+# app again, and Dokploy doesn't either when its watch paths are set (app-paths.sh).
+# After going back, that is the image from before. Fails with the names of the apps
+# that keep running something older, and when it could check none at all.
 #
 # The log is public, so it names apps and never prints an address.
 #
@@ -125,7 +126,7 @@ if [ "${#unlisted[@]}" -gt 0 ]; then
 fi
 
 if [ "$behind" -gt 0 ]; then
-  echo "Look at the last build of each app named above in Dokploy."
+  echo "Look at each app named above: its job in App Images if its image comes from GitHub, and its last deploy in Dokploy."
   exit 1
 fi
 if [ "$checked" = 0 ]; then

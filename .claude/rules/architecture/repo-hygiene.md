@@ -93,11 +93,11 @@ Today ESLint checks the three Next apps, and an error fails the PR; a warning do
   - So each run only tests its own PR, and the queue has to ask for a green `ci-ok` on every PR in a group, not only on the last.
   - The queue has to merge with merge commits: `check-migrations.sh` finds the PR's own branch through the second parent, and fails an entry that has none.
 - **`staging-check.yml` tests staging after every merge,** because two green PRs can still break each other: types, tests and lint, the tests that read other folders, and the database tests when the database changed, for everything since the last merge it passed on. A deploy never waits for it. When it is red, the newest merges don't fit together: fix that before you merge more.
-- **`build-check-staging.yml` builds the images of the apps that changed** since its last green run, from the Dockerfiles Dokploy uses for production. `changed-apps.sh` decides which; "Re-run all jobs" builds every app. The builds here and in `deploy-prod.yml` only show that an app builds: they get made-up settings and no secrets.
 - **`second-review.yml` lets Claude read a PR that touches a risky part.** The files that count as risky are in its `paths:` list: a new folder for sign-in, tokens or payments goes in there. It skips drafts, bots and forks, runs again on a push, and stops at $3 or 15 minutes. It is not a required check: red means the review didn't finish.
   - Claude only gets to read the checkout. Another job posts the comment. Nothing else of what it says ends up in the log.
   - The comment only describes what the PR itself brings in, on a line it touched (`second-review.sh`). When the PR is closed before the review is done, it only says how many points there are. Anything else is counted, not named, because everybody can read it. Ask for a review of the branch in your own Claude Code session for the rest.
   - Without its secret it does nothing and stays green.
+- **`build-check-staging.yml` builds the images of the apps that changed** since its last green run, from the Dockerfiles of the apps themselves, which Dokploy uses for an app it still builds on production. `changed-apps.sh` decides which; "Re-run all jobs" builds every app. The builds here and in `deploy-prod.yml` only show that an app builds: they get made-up settings and no secrets.
 - **Caches come from `staging`.** GitHub lets a PR read the caches of its base branch, not those of other PRs or of the merge queue, so `warm-caches.yml` runs the Rust and Android checks on `staging` when their dependencies change. A new slow check that downloads or compiles dependencies joins it.
 - **A secret in a workflow comes from a GitHub environment**, never from the repository's own list, so only the branches of that environment can use it. Infisical fills those environments: add or change a secret there, not on GitHub, and never use the token of a person. A new workflow that needs one goes in the environment it belongs to:
 
@@ -105,6 +105,7 @@ Today ESLint checks the three Next apps, and an error fails the PR; a warning do
   |---|---|---|---|
   | `production` | `main` | the owner | `RELEASE_APP_CLIENT_ID`, `RELEASE_APP_PRIVATE_KEY` and `BACKUP_*` ([going-back.md](../../../docs/going-back.md)), `SUPABASE_DB_URL` (Infisical puts them there, from the folder `/github` of prod) |
   | `app-images` | `staging` | no | `DEPLOY_HOOKS`, `SENTRY_AUTH_TOKEN`, the build settings of the web apps (Infisical puts them there, from the folder `/github/app-images`; [dokploy-deploy.md](../../../docs/dokploy-deploy.md#images-from-github)) |
+  | `app-images-production` | `production` | no | The same names, with the values of production (from the folder `/github/app-images` of prod), and `GHCR_PUSH_TOKEN`: only this branch may push those images. Only used for the apps in the repository variable `PRODUCTION_IMAGES` |
   | `node-images` | `staging`, `production` | no | `GHCR_PUSH_TOKEN` |
   | `deploy-check` | `staging`, `production` | no | `PRODUCTION_HEALTH_URLS`, `STAGING_HEALTH_URLS` (both optional) |
   | `staging` | `staging` | no | `SUPABASE_DB_URL` (Infisical puts it there, from the folder `/github` of staging) |
