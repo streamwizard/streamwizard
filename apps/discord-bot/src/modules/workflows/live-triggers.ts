@@ -9,7 +9,7 @@ import type { WorkflowServer } from "./server";
 // streamers together. Most servers have none, so what happens there is looked
 // up here in memory and goes no further.
 
-const base = { workflowId: z.string(), createdAt: z.string() };
+const base = { workflowId: z.string(), changedAt: z.string() };
 const TriggerSchema = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("discord.command_used"), config: catalog.discordCommandUsed.config }),
   z.object({ ...base, type: z.literal("discord.button_clicked"), config: catalog.discordButtonClicked.config }),
@@ -34,8 +34,8 @@ export type LiveTriggers = ReadonlyMap<string, readonly LiveTrigger[]>;
 const EVENT_TYPES = TriggerSchema.options.map(({ shape }) => shape.type.value);
 
 /** Settings that don't fit any more start nothing in the engine either, so those are left out. */
-function toTriggers({ workflowId, triggerType, config, createdAt }: LiveWorkflowTrigger): LiveTrigger[] {
-  const parsed = TriggerSchema.safeParse({ workflowId, createdAt, type: triggerType, config });
+function toTriggers({ workflowId, triggerType, config, changedAt }: LiveWorkflowTrigger): LiveTrigger[] {
+  const parsed = TriggerSchema.safeParse({ workflowId, changedAt, type: triggerType, config });
   return parsed.success ? [parsed.data] : [];
 }
 

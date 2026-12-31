@@ -115,6 +115,9 @@ export function accountLinked(e: Happened & { user: UserRef }): NeutralEventOf<"
   };
 }
 
+/** How far back the bot looks for polls that ended while it was away. The engine takes them for as long. */
+export const POLL_LOOK_BACK_MS = 12 * 60 * 60_000;
+
 /** What a poll came to. `answers` in the order of the poll. */
 export interface PollCount {
   question: string;

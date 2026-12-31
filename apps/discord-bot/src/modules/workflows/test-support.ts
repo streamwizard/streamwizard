@@ -66,7 +66,8 @@ export function addServer(row: Row = {}, userId = uuid(++made)): string {
 /** A switched-on workflow of the streamer of this server. Newer than every one before it. */
 export function addWorkflow(guildId: string, type: string, config: Row, patch: Row = {}): string {
   const id = uuid(100_000 + ++made);
-  rowsOf("workflows").push({ id, enabled: true, created_at: new Date(Date.UTC(2026, 0, 1) + made * 60_000).toISOString(), ...patch });
+  const madeAt = new Date(Date.UTC(2026, 0, 1) + made * 60_000).toISOString();
+  rowsOf("workflows").push({ id, enabled: true, created_at: madeAt, updated_at: madeAt, ...patch });
   rowsOf("workflow_triggers").push({ workflow_id: id, user_id: accountOf(guildId), event_type: type, trigger_type: type, config });
   return id;
 }
