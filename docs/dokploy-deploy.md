@@ -209,8 +209,11 @@ An app without a line there gets an image and no deploy.
 - **To go back to an earlier version:** put its tag in the image field, such as
   `sha-<commit>`, and deploy. New images then don't reach the app until it says
   `edge` again.
+- **When Dokploy didn't take a deploy,** the job is red and the next run tries
+  again, also when the app didn't change in between. The tag `deployed` is the last
+  image Dokploy said yes to.
 - **To deploy again:** start the workflow by hand on `staging`, or the job of one
-  app again. That also helps when Dokploy didn't answer.
+  app again in the newest run. An older run leaves it to the newest one.
 - **To let Dokploy build again:** Provider **GitHub**, and remove its line from
   `DEPLOY_HOOKS`.
 - The settings don't change: they come from the app's **Environment** when it
