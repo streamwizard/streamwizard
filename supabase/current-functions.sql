@@ -1790,6 +1790,23 @@ END;
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.clips_in_folders(p_user_id uuid, p_folder_ids uuid[])
+ RETURNS SETOF public.clips
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  SELECT c.*
+    FROM public.clips c
+   WHERE c.twitch_clip_id IN (
+     SELECT j.clip_id
+       FROM public.clip_folder_junction j
+      WHERE j.user_id = p_user_id
+        AND j.folder_id = ANY (p_folder_ids)
+   );
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.close_left_viewer_queues()
  RETURNS SETOF uuid
  LANGUAGE sql
@@ -7842,6 +7859,26 @@ AS $function$
   )
   FROM public.overlay_widgets w
   WHERE w.id = p_widget_id;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.pick_random_clip_in_folders(p_user_id uuid, p_folder_ids uuid[], p_game_ids text[], p_creator_ids text[], p_is_featured_only boolean, p_min_view_count integer, p_start timestamp with time zone, p_end timestamp with time zone, p_exclude_twitch_ids text[])
+ RETURNS SETOF public.clips
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  SELECT *
+    FROM public.pick_random_overlay_clip(
+      NULL, NULL,
+      ARRAY(
+        SELECT j.clip_id
+          FROM public.clip_folder_junction j
+         WHERE j.user_id = p_user_id
+           AND j.folder_id = ANY (p_folder_ids)
+      ),
+      p_game_ids, p_creator_ids, p_is_featured_only, p_min_view_count, p_start, p_end, p_exclude_twitch_ids
+    );
 $function$
 ;
 

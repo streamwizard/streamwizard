@@ -37,7 +37,7 @@ let itemLookups: string[] = [];
 
 let excluded: string[] = [];
 let clipQueries: { userId: string | null }[];
-let clipFilters: { folderClips: string[] | null; games: string[]; creators: string[] } | null;
+let clipFilters: { folders: string[] | null; games: string[]; creators: string[] } | null;
 let clipId: string;
 let clipCounter = 0;
 let itemType: string;
@@ -97,20 +97,28 @@ mock.module("@repo/supabase/queries/clips/clips", () => ({
     };
     return query;
   },
-  getClipFolderJunctions: async () => ({ data: [{ clip_id: "FolderClip" }], error: null }),
-  pickRandomOverlayClip: async (
-    _client: unknown,
-    args: { p_user_id: string | null; p_clip_twitch_ids: string[] | null; p_game_ids: string[]; p_creator_ids: string[]; p_exclude_twitch_ids: string[] },
-  ) => {
-    excluded = args.p_exclude_twitch_ids;
-    clipQueries.push({ userId: args.p_user_id });
-    clipFilters = { folderClips: args.p_clip_twitch_ids, games: args.p_game_ids, creators: args.p_creator_ids };
-    return {
-      data: clipRow({ id: "55555555-5555-4555-8555-555555555555", twitch_clip_id: clipId, view_count: 1 }),
-      error: null,
-    };
+  // The items with folders in this file all play in random order.
+  createFolderClipQuery: () => {
+    throw new Error("not mocked");
   },
+  pickRandomOverlayClip: async (_client: unknown, args: RandomArgs) => pickRandom(args, null),
+  pickRandomClipInFolders: async (_client: unknown, args: RandomArgs & { p_folder_ids: string[] }) => pickRandom(args, args.p_folder_ids),
 }));
+
+interface RandomArgs {
+  p_user_id: string | null;
+  p_game_ids: string[];
+  p_creator_ids: string[];
+  p_exclude_twitch_ids: string[];
+}
+
+function pickRandom(args: RandomArgs, folders: string[] | null) {
+  excluded = args.p_exclude_twitch_ids;
+  clipQueries.push({ userId: args.p_user_id });
+  clipFilters = { folders, games: args.p_game_ids, creators: args.p_creator_ids };
+  return { data: clipRow({ id: "55555555-5555-4555-8555-555555555555", twitch_clip_id: clipId, view_count: 1 }), error: null };
+}
+
 // Helix is mocked rather than @/lib/clip-download-url, so the real download-URL
 // cache and error classification run here too (and so twitch.test.ts, which
 // tests that module, isn't handed a mock of it: bun's module mocks are global).
@@ -295,12 +303,13 @@ describe("getNextOverlayClip", () => {
       clipId = `Clip-${++clipCounter}`;
       await getNextOverlayClip(token, itemId, null, []);
       seen[mode] = clipFilters;
+      expect(clipQueries.at(-1)).toEqual({ userId: scene.user_id });
     }
     expect(seen).toEqual({
-      all: { folderClips: null, games: [], creators: [] },
-      game: { folderClips: null, games: ["g1"], creators: [] },
-      folders: { folderClips: ["FolderClip"], games: [], creators: [] },
-      custom: { folderClips: ["FolderClip"], games: ["g1"], creators: ["c1"] },
+      all: { folders: null, games: [], creators: [] },
+      game: { folders: null, games: ["g1"], creators: [] },
+      folders: { folders: [FOLDER_ID], games: [], creators: [] },
+      custom: { folders: [FOLDER_ID], games: ["g1"], creators: ["c1"] },
     });
   });
 
