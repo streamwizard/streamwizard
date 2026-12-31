@@ -8,7 +8,8 @@ import { expireReply } from "../lib/ephemeral";
 export default {
   data: new SlashCommandBuilder().setName("link").setDescription("Link your Discord account to StreamWizard"),
   async execute(interaction) {
-    const { data: existing } = await getDiscordIntegrationByDiscordUserId(supabase, interaction.user.id);
+    const { data: existing, error } = await getDiscordIntegrationByDiscordUserId(supabase, interaction.user.id);
+    if (error) throw error;
 
     if (existing) {
       await interaction.reply({
