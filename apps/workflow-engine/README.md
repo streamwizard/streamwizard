@@ -29,6 +29,22 @@ next ones taken from the viewer queue (a step, or the Queue tab) ──► queue
 - **One step per job.** Waits are delayed jobs, retries use BullMQ backoff,
   and a crash re-runs only the step that was in progress (step log rows are
   upserted on `(run_id, seq)`).
+- **The places are shared between streamers** (`modules/runs/places.ts`). Each
+  engine runs `WORKER_CONCURRENCY` steps at once, and the places of all engines
+  count together. A streamer gets another one only while more are free than
+  they already have, and an eighth is kept for streamers with nothing running:
+  of 20 places, a streamer who is alone gets 9, and the next busy one 4. So
+  many or slow steps of one streamer don't hold up the others. The price: when
+  a streamer's own slow steps fill their share, their next step waits until one
+  ends, also while other places are free. A higher `WORKER_CONCURRENCY` or
+  another engine gives everyone more.
+- **A step without a place** waits as a delayed job, which doesn't count as a
+  try. As soon as there is room, any engine calls one back: the oldest of the
+  streamer whose turn it is. Streamers with the fewest places go first, and take
+  turns when they have as many. Who has a place and who waits is noted in Redis
+  (`place-table.ts`). An engine that stops leaves its places free at once, one
+  that crashed after 10 seconds. A job that nobody calls comes back by itself
+  within a minute, to be looked at again.
 - **Job ids are deterministic** (`@repo/workflows/queues`), so a repeated
   event or step is a no-op instead of a second run.
 - **Limits:** steps per run and runs per minute come from
@@ -97,7 +113,7 @@ src/
     camera/          turns a camera's live stats into camera events for workflows
     schedules/       the once-a-minute tick for "On a schedule" workflows
     state/           saved channel and viewer values (`@repo/user-state`)
-    runs/            step executor and its worker
+    runs/            step executor, its worker and the places streamers share
     steps/           one handler per catalog action (command/, discord/, flow/, obs/, overlay/, queue/, quote/, state/, timer/, twitch/)
     waits/           what a run waits for, and moving it on when it happens
     definitions/     cached revisions and active triggers
@@ -155,7 +171,7 @@ for a real channel point redemption. Those two test the bot → engine path.
 | `WS_SERVICE_SIGNING_JWK` | The engine's own ws-server service key (scopes `broadcast`, `consumer`). Required in production; elsewhere those parts are off without it |
 | `INFISICAL_KMS_URL`, `KMS_KEY_ID`, `KMS_CLIENT_ID`, `KMS_CLIENT_SECRET` | The same service key in Infisical KMS, in place of `WS_SERVICE_SIGNING_JWK` ([`@repo/service-token`](../../packages/service-token)) |
 | `ASSET_CDN_URL` | The media library's CDN, optional. When set, a workflow's pictures must be the owner's own files there, or it won't run |
-| `WORKER_CONCURRENCY` | Jobs per queue per process (default 20) |
+| `WORKER_CONCURRENCY` | Jobs per queue per process (default 20). One streamer gets less than half of them for steps |
 | `INFLUXDB_URL`, `INFLUXDB_TOKEN`, `INFLUXDB_ORG` | Metrics (bucket `workflow-engine`), optional |
 | `POSTHOG_KEY`, `POSTHOG_HOST`, `POSTHOG_OPT_OUT_USER_IDS` | Run counts to PostHog, optional; only sent when `NODE_ENV` (or `APP_ENV`) is `staging` or `production` |
 | `SENTRY_DSN_WORKFLOW_ENGINE` or `SENTRY_DSN`, `SENTRY_RELEASE` | Sentry, optional |
