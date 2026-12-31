@@ -28,8 +28,21 @@ export function neededFor(message: BuiltMessage): (keyof typeof POST_PERMISSIONS
   ];
 }
 
+const SAME_LEAVE_MS = 60_000;
+
+/**
+ * What makes one leave different from the next. The minute, and not when they
+ * joined: a copy of the bot that just started doesn't know that. Who came back
+ * less than a minute ago can leave twice in one, so then it is when they joined.
+ */
+function leaveMoment(leftAt: number, joinedAt: number | null): number {
+  return joinedAt !== null && leftAt - joinedAt < SAME_LEAVE_MS ? joinedAt : Math.round(leftAt / SAME_LEAVE_MS);
+}
+
 interface PostOptions extends Pick<MemberPost, "feature" | "texts"> {
   isTest?: boolean;
+  /** When they left. */
+  leftAt?: number;
 }
 
 /**
@@ -41,19 +54,19 @@ interface PostOptions extends Pick<MemberPost, "feature" | "texts"> {
  *   whoever doesn't know the member yet, so that message also gets their name
  *   on a line of its own.
  * - Whoever left is never pinged.
- * - Every message has a nonce made of the time they joined. Of a boost it
- *   is the same each time: Discord only looks a few minutes back. During a deploy two
- *   copies of the bot hear about the same join or leave, and Discord gives the
- *   second one the message that is already there.
+ * - Every message has a nonce made of the time they joined, or of leaveMoment.
+ *   Of a boost it is the same each time: Discord only looks a few minutes back.
+ *   During a deploy two copies of the bot hear about the same join or leave, and
+ *   Discord gives the second one the message that is already there.
  */
 function memberChannel(
   channel: MessageChannel,
   member: GuildMember | PartialGuildMember,
-  { feature, isTest }: Required<Omit<PostOptions, "texts">>,
+  { feature, isTest, leftAt }: Omit<PostOptions, "texts">,
 ): BuiltMessageChannel {
   const mention = `<@${member.id}>`;
   // A test isn't about a real one, and every one of them is a new message.
-  const moment = isTest ? randomUUID() : feature === "boost" ? "" : String(member.joinedTimestamp);
+  const moment = isTest ? randomUUID() : feature === "boost" ? "" : String(leftAt ? leaveMoment(leftAt, member.joinedTimestamp) : member.joinedTimestamp);
   let named = false;
   let sent = 0;
   return {
@@ -85,7 +98,7 @@ export async function postAboutMember(
   channel: MessageChannel,
   member: GuildMember | PartialGuildMember,
   message: BuiltMessage,
-  { feature, texts, isTest = false }: PostOptions,
+  { feature, texts, isTest = false, leftAt }: PostOptions,
 ): Promise<"channel_gone" | "missing_permission" | "message_refused" | null> {
   const access = await getServerAccess(member.guild.id);
   const filled = resolveWelcome(nextText(`${feature}:${member.guild.id}`, message, texts), {
@@ -100,7 +113,7 @@ export async function postAboutMember(
   });
   try {
     await publishBuiltMessage({
-      channel: memberChannel(channel, member, { feature, isTest }),
+      channel: memberChannel(channel, member, { feature, isTest, leftAt }),
       message: filled,
       values: {},
       pictures: { ...serverPictures(member.guild), member: member.displayAvatarURL(PICTURE) },

@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import * as bot from "@/test/fake-bot";
 import { rowsOf } from "@/test/fake-database";
 import { letEmbed, posted, resetMessages } from "@/test/fake-messages";
@@ -12,6 +12,7 @@ import type { Client } from "discord.js";
 const { FEATURES } = await import("@/modules/features");
 const { dropServerCaches, syncServer } = await import("@/modules/servers/sync-server");
 const { banWait, memberLeft } = await import("./departures");
+const { finishMemberPosts } = await import("./member-post");
 
 const SERVER = "10000000000000061";
 const ids = bot.idsIn(SERVER);
@@ -60,6 +61,7 @@ beforeAll(async () => {
   banWait.ms = 30;
   client = await bot.startBot();
 });
+afterEach(() => void setSystemTime());
 beforeEach(async () => {
   await done();
   bot.resetBot();
@@ -93,6 +95,46 @@ describe("somebody leaves a streamer's server", () => {
     leaves(id);
     await done();
     expect(JSON.stringify(posted)).toContain(`user-${id} left`);
+  });
+
+  test("once, when a copy of the bot that just started hears it too", async () => {
+    setUp();
+    setSystemTime(new Date("2027-03-01T18:00:31.000Z"));
+    const id = member();
+    await bot.settle();
+    leaves(id);
+    // Now nobody knows any more when they joined.
+    leaves(id);
+    await done();
+    expect(posted).toHaveLength(1);
+    setSystemTime(new Date("2027-03-01T18:02:00.000Z"));
+    leaves(id);
+    await done();
+    expect(posted).toHaveLength(2);
+  });
+
+  test("again, when they come back and are gone within the same seconds", async () => {
+    setUp();
+    setSystemTime(new Date("2027-03-01T18:00:31.000Z"));
+    const id = member({ joined_at: "2027-01-01T00:00:00.000Z" });
+    await bot.settle();
+    leaves(id);
+    await done();
+    setSystemTime(new Date("2027-03-01T18:00:33.000Z"));
+    bot.gateway("GUILD_MEMBER_ADD", bot.memberPayload(SERVER, id, { pending: false, joined_at: "2027-03-01T18:00:33.000Z" }));
+    await bot.settle();
+    leaves(id);
+    await done();
+    expect(posted).toHaveLength(2);
+  });
+
+  test("also when the bot stops right after", async () => {
+    setUp();
+    leaves(member());
+    await bot.settle();
+    expect(posted).toEqual([]);
+    await finishMemberPosts();
+    expect(posted).toHaveLength(1);
   });
 
   test("not for a ban, whichever of the two events comes first", async () => {

@@ -11,7 +11,7 @@ import { reportError } from "@repo/sentry";
 import { TtlCache } from "@repo/ttl-cache";
 import { readServerAccess } from "@/modules/servers/access";
 import { postAboutMember } from "./greeting";
-import { boostPost, findPostSetup, postInTurn, setPostProblem, type BoostSettings } from "./member-post";
+import { beforeStop, boostPost, findPostSetup, postInTurn, setPostProblem, type BoostSettings } from "./member-post";
 
 // Somebody boosts a streamer's server. Two things tell: the date of their
 // first boost, and the message Discord posts itself for every boost, when the
@@ -56,14 +56,16 @@ export async function thankBooster(member: GuildMember, settings: BoostSettings)
   });
 }
 
-async function boosted(guild: Guild, userId: string): Promise<void> {
-  try {
-    const access = await readServerAccess(guild.id);
-    if (access?.kind !== "active" || !access.server.settings.boost_enabled) return;
-    await thankBooster(await guild.members.fetch(userId), access.server.settings);
-  } catch (error) {
-    reportError(error, "discord-bot boost: member", { guildId: guild.id });
-  }
+function boosted(guild: Guild, userId: string): Promise<void> {
+  return beforeStop(async () => {
+    try {
+      const access = await readServerAccess(guild.id);
+      if (access?.kind !== "active" || !access.server.settings.boost_enabled) return;
+      await thankBooster(await guild.members.fetch(userId), access.server.settings);
+    } catch (error) {
+      reportError(error, "discord-bot boost: member", { guildId: guild.id });
+    }
+  });
 }
 
 /**
