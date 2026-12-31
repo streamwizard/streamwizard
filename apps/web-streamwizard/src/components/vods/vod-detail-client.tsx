@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { TwitchVideo } from "@/types/twitch-video";
 import { parseDuration } from "@/lib/twitch/twitch-video";
 import { Button, IconButton } from "@repo/ui";
@@ -14,6 +14,15 @@ import { EventTypeFilter } from "./event-type-filter";
 import { useVideoPlayerStore } from "@/stores/video-dialog-store";
 import { ExternalLink, Eye, Globe, Calendar, Scissors, Play, Pause, Volume2, VolumeX, X, SkipBack, ArrowLeft } from "lucide-react";
 import Link from "next/link";
+
+// From here up the events sit beside the player instead of below it.
+const DESKTOP = "(min-width: 1024px)";
+
+function subscribeDesktop(onChange: () => void) {
+  const query = window.matchMedia(DESKTOP);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
 
 interface VodDetailClientProps {
   video: TwitchVideo;
@@ -59,16 +68,12 @@ export function VodDetailClient({ video }: VodDetailClientProps) {
   const timeUpdateRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const leftPanelRef = useRef<HTMLDivElement>(null);
   const [leftPanelHeight, setLeftPanelHeight] = useState<number | undefined>(undefined);
-  const [isDesktop, setIsDesktop] = useState(false);
-
   // Track desktop breakpoint for conditional height sync
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1024px)");
-    setIsDesktop(mq.matches);
-    const handler = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
-  }, []);
+  const isDesktop = useSyncExternalStore(
+    subscribeDesktop,
+    () => window.matchMedia(DESKTOP).matches,
+    () => false,
+  );
 
   // Measure left panel height and sync to right panel (desktop only)
   useEffect(() => {

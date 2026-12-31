@@ -161,6 +161,7 @@ export function NodeMetricChart({
 
   // Real time axis anchored at "now": offline nodes leave visible empty
   // space on the right instead of their last sample hugging the edge.
+  // eslint-disable-next-line react-hooks/purity -- the axis has to end at the moment the chart is drawn
   const now = Date.now();
   const domainStart = now - fluxRangeToMs(range.fluxRange);
   let points = raw?.[dataKey] ?? initialData;

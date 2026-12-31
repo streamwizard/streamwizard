@@ -51,6 +51,7 @@ import { arrowNudge } from "@/components/overlays/editor/shortcuts/arrow-nudge";
 import { ShortcutsDialog } from "@/components/overlays/editor/shortcuts/shortcuts-dialog";
 import { useOverlayStore } from "@/stores/overlay-editor-store";
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
+import { useKeyedState } from "@/hooks/use-keyed-state";
 import { UnsavedChangesDialog } from "@/components/shared/unsaved-changes-dialog";
 import { useOverlayDraft } from "@/hooks/overlays/use-overlay-draft";
 import { RestoreDraftDialog } from "./restore-draft-dialog";
@@ -439,17 +440,13 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, chang
   const clipPreviewHintsNeeded =
     hasClipsWidget && editorClipPreviewAutoplayBlocked;
 
-  const [clipPreviewHintsVisible, setClipPreviewHintsVisible] = useState(false);
+  const [clipPreviewHintsVisible, setClipPreviewHintsVisible] = useKeyedState(clipPreviewHintsNeeded, () => clipPreviewHintsNeeded);
 
   useEffect(() => {
-    if (!clipPreviewHintsNeeded) {
-      setClipPreviewHintsVisible(false);
-      return;
-    }
-    setClipPreviewHintsVisible(true);
+    if (!clipPreviewHintsNeeded) return;
     const id = window.setTimeout(() => setClipPreviewHintsVisible(false), 5200);
     return () => window.clearTimeout(id);
-  }, [clipPreviewHintsNeeded]);
+  }, [clipPreviewHintsNeeded, setClipPreviewHintsVisible]);
 
   if (!scene) return null;
 

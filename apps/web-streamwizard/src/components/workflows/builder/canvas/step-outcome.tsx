@@ -76,7 +76,8 @@ const NOTE_AFTER_HOVER_MS = 3_000;
 
 /** Hides the note after a while, but never while the pointer is on it. A new outcome shows it again. */
 function useAutoHide(shownAt: number) {
-  const [visible, setVisible] = useState(true);
+  // The outcome whose note is hidden, so a new one shows from its first paint.
+  const [hiddenFor, setHiddenFor] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stop = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -85,16 +86,15 @@ function useAutoHide(shownAt: number) {
   const start = useCallback(
     (ms: number) => {
       stop();
-      timer.current = setTimeout(() => setVisible(false), ms);
+      timer.current = setTimeout(() => setHiddenFor(shownAt), ms);
     },
-    [stop],
+    [stop, shownAt],
   );
   useEffect(() => {
-    setVisible(true);
     start(NOTE_SHOW_MS);
     return stop;
-  }, [shownAt, start, stop]);
-  return { visible, onMouseEnter: stop, onMouseLeave: () => start(NOTE_AFTER_HOVER_MS) };
+  }, [start, stop]);
+  return { visible: hiddenFor !== shownAt, onMouseEnter: stop, onMouseLeave: () => start(NOTE_AFTER_HOVER_MS) };
 }
 
 export function StepOutcomeBubble({ entry, besideRemove, onOpen }: StepOutcomeBubbleProps) {

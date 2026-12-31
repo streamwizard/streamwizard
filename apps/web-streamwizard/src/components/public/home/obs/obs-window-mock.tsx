@@ -29,6 +29,7 @@ import {
 import { OverlayLiveChat } from "@/components/public/home/overlays/overlay-live-chat";
 import { handoffKey, useCurrentScene, useObsDemo } from "@/components/public/home/obs/obs-demo-store";
 import { useDemoTracking } from "@/components/public/analytics/use-demo-tracking";
+import { useKeyedState } from "@/hooks/use-keyed-state";
 
 /*
  * The cloud OBS window, rebuilt from the screenshot in the docs
@@ -223,7 +224,8 @@ export function ObsWindowMock({ cdnUrl }: { cdnUrl: string }) {
   const [selectedSource, setSelectedSource] = useState<string | null>(null);
   const [studioMode, setStudioMode] = useState(false);
   const track = useDemoTracking("cloud_obs");
-  const [cpu, setCpu] = useState(0.3);
+  // Idle again as soon as the stream stops.
+  const [cpu, setCpu] = useKeyedState(streaming, () => 0.3);
 
   const sources = scene.sources ?? [];
 
@@ -233,11 +235,7 @@ export function ObsWindowMock({ cdnUrl }: { cdnUrl: string }) {
     if (!inView || !streaming) return;
     const id = setInterval(() => setCpu(Number((2.4 + Math.random() * 1.6).toFixed(1))), 1000);
     return () => clearInterval(id);
-  }, [inView, streaming]);
-
-  useEffect(() => {
-    if (!streaming) setCpu(0.3);
-  }, [streaming]);
+  }, [inView, streaming, setCpu]);
 
   const pickScene = (next: DemoScene) => {
     if (next.divider) return;

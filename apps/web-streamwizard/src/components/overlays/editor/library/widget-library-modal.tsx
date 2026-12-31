@@ -67,11 +67,19 @@ export function WidgetLibraryModal({ open, onOpenChange, onAddToCanvas }: Widget
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
+  // Every opening starts out as loading, from its first frame.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setLoadingMine(true);
+      setMineLoaded(false);
+      setLoadingLibrary(true);
+    }
+  }
+
   useEffect(() => {
     if (!open) return;
-    setLoadingMine(true);
-    setMineLoaded(false);
-    setLoadingLibrary(true);
     // One guard, so a lost connection gives one message.
     guardRequest(
       () =>

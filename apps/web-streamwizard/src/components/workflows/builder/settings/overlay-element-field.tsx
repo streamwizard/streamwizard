@@ -50,7 +50,7 @@ function NewPlayerDialog({ open, onOpenChange, onAdded }: { open: boolean; onOpe
         <DialogHeader>
           <DialogTitle data-record="true">New Workflow player</DialogTitle>
           <DialogDescription data-record="true">
-            The spot in your overlay where workflows play clips, videos, sounds and messages. It's empty until one does.
+            The spot in your overlay where workflows play clips, videos, sounds and messages. It&apos;s empty until one does.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-1.5">
@@ -150,7 +150,7 @@ export function OverlayElementField({ id, input, value, onChange }: { id: string
           onClick={leaveToEdit}
           className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs underline-offset-2 hover:underline"
         >
-          Open "{picked.sceneName}" in the overlay editor <ExternalLink className="h-3 w-3" />
+          Open &quot;{picked.sceneName}&quot; in the overlay editor <ExternalLink className="h-3 w-3" />
         </Link>
       )}
       {isPlayer && (
