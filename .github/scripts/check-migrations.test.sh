@@ -141,7 +141,17 @@ git checkout -q main
 merge feature
 expect_both pass "that hotfix on staging once main has it" "with include_all on"
 
+# More names than a pipe holds, so a reader that stops early breaks the check.
+hotfix 20260101000100_hotfix.sql 'SELECT 1;'
+git checkout -q staging
+for ((i = 10000; i < 15000; i++)); do echo 'SELECT 1;' >"supabase/migrations/202603010$i""_waiting.sql"; done
+commit "a long list that waits"
+expect_both pass "a hotfix while a long list waits on staging"
+
 # Staging takes it in through a commit of its own; then the release follows.
+hotfix 20260101000100_hotfix.sql 'SELECT 1;'
+git checkout -q main
+merge feature
 git checkout -q staging
 migration 20260101000100_hotfix.sql 'SELECT 1;'
 commit "the hotfix again"
