@@ -48,23 +48,27 @@ async function publish({ guild, id, channelId, userId }: PublishInput): Promise<
 
   // Asked now, not remembered: the dashboard saves the settings right before it posts the rules.
   const extraRows = agreeRows(id, await getServerSettings(supabase, guild.id));
-  const { refused, posted } = await postDesign({ guild, what: "message", postedAt: row, userId, channelId, design, extraRows });
+  const sentToFollowers = row.send_to_followers && row.published !== null;
+  const { refused, posted } = await postDesign({ guild, what: "message", postedAt: row, userId, channelId, design, extraRows, sentToFollowers });
   if (!posted) return refused;
 
-  const { channel, messageIds, isWhole } = posted;
+  const { channel, messageIds, isWhole, atFollowers = [] } = posted;
+  const isSame = messageIds.join() === row.message_ids.join();
   // The old one is still there as it was: nothing to save.
-  if (refused && row.message_ids.length > 0 && messageIds.join() === row.message_ids.join()) return refused;
+  if (refused && row.message_ids.length > 0 && isSame) return refused;
   try {
     // A part of it doesn't count as published.
     const publication = { published: isWhole ? design : row.published, channel_id: channel.id, message_ids: messageIds };
     await saveAfterSend(() => recordBuiltMessagePublication(supabase, guild.id, id, publication));
   } catch (error) {
     reportError(error, "discord-bot messages: save", { guildId: guild.id });
+    if (isSame) return refuse("other", `The message in #${channel.name} has changed, but saving that here failed. Try again.`);
     return refuse("other", `The message is in #${channel.name}, but saving that here failed. Delete it in Discord before you post it again, or it's there twice.`);
   }
   forgetServerButtons(guild.id);
-  // Only the first time: the servers that follow the channel keep what they got, so an update would be there twice.
-  if (row.send_to_followers && row.published === null && isWhole) await publishAll(guild.id, channel.id, messageIds);
+  // Only what they don't have yet: Discord brings an edit to them by itself. And not next to an old one that is still in the channel.
+  const isTwice = refused !== null && row.channel_id === channel.id;
+  if (row.send_to_followers && isWhole && !isTwice) await publishAll(guild.id, channel.id, messageIds.filter((messageId) => !atFollowers.includes(messageId)));
   return refused ?? { ok: true, channelId: channel.id, messageIds };
 }
 

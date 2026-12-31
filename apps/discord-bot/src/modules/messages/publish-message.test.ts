@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { PermissionFlagsBits } from "discord.js";
+import { ChannelType, PermissionFlagsBits } from "discord.js";
 import { buttonCustomId } from "@repo/discord-message";
 import * as bot from "@/test/fake-bot";
 import { outage, rowsOf } from "@/test/fake-database";
-import { deletePosts, design, designOfTwo, embed, fault, messageAnswers, posted, postsIn, refusal, resetMessages, serverForMessages, takeFromBot, textsIn } from "@/test/fake-messages";
+import { buttons, deletePosts, design, designOfTwo, embed, fault, linkButton, messageAnswers, posted, postsIn, refusal, resetMessages, serverForMessages, takeFromBot, textsIn } from "@/test/fake-messages";
 
 const client = await bot.startBot();
 const { publishMessage, deleteMessage, takeDownMessage } = await import("./publish-message");
@@ -46,6 +46,15 @@ describe("publishing", () => {
     expect(row()).toMatchObject({ published: saved, channel_id: general, message_ids: ids });
   });
 
+  test("says what is wrong when a placeholder can't be filled in", async () => {
+    rowsOf("integrations_twitch").length = 0;
+    save(design(embed("e", "Follow [streamer.url]")));
+    const result = await publish();
+    expect(result).toMatchObject({ ok: false, code: "design" });
+    expect(result.ok ? "" : result.error).toContain("[streamer.url]");
+    expect(postsIn(general)).toEqual([]);
+  });
+
   test("pings nobody", async () => {
     save(design(embed("e", "<@1> @everyone")));
     await publish();
@@ -82,16 +91,195 @@ describe("publishing", () => {
   describe("to the servers that follow the channel", () => {
     const published = () => bot.sent.filter(({ path }) => path.endsWith("/crosspost")).map(({ path }) => path);
 
-    test("goes the first time only, with every message of the design", async () => {
-      save(designOfTwo("First", "Second"), { send_to_followers: true });
-      await publish();
-      const first = postsIn(general).map(({ id }) => `/channels/${general}/messages/${id}/crosspost`);
-      expect(first).toHaveLength(2);
-      expect(published()).toEqual(first);
+    const asked = (method: string) => bot.sent.filter((request) => request.method === method);
+    const idsNow = () => postsIn(general).map(({ id }) => id);
 
+    /** An announcement channel, with a message in it that went to followers. */
+    async function postForFollowers(draft = design(embed("e", "Old"))): Promise<string[]> {
+      bot.gateway("CHANNEL_UPDATE", { id: general, guild_id: GUILD, type: ChannelType.GuildAnnouncement, name: "news", position: 0, permission_overwrites: [], parent_id: null });
+      save(draft, { send_to_followers: true });
+      expect(await publish()).toMatchObject({ ok: true });
+      return idsNow();
+    }
+
+    test("goes with every message of the design", async () => {
+      const ids = await postForFollowers(designOfTwo("First", "Second"));
+      expect(ids).toHaveLength(2);
+      expect(published()).toEqual(ids.map((id) => `/channels/${general}/messages/${id}/crosspost`));
+    });
+
+    test("is edited where it stands, because they lose their copy with a deleted one", async () => {
+      const ids = await postForFollowers();
+      const saved = design(embed("e", "New"));
+      save(saved);
+      expect(await publish()).toEqual({ ok: true, channelId: general, messageIds: ids });
+      expect(textsIn(general)).toEqual(["New"]);
+      expect(asked("DELETE")).toEqual([]);
+      expect(published()).toHaveLength(1);
+      expect(row()).toMatchObject({ published: saved, channel_id: general, message_ids: ids });
+    });
+
+    test("is edited too when a person published it, or the switch is off by now", async () => {
+      const ids = await postForFollowers();
+      save(design(embed("e", "New")), { send_to_followers: false });
+      await publish();
+      expect(idsNow()).toEqual(ids);
+      expect(textsIn(general)).toEqual(["New"]);
+    });
+
+    test("is edited when Discord doesn't say whether they have it", async () => {
+      const ids = await postForFollowers();
+      bot.discordAnswers.with = ((usual) => (method, path) => (method === "GET" && path.includes("/messages/") ? refusal(403, 50001) : usual?.(method, path) ?? null))(bot.discordAnswers.with);
+      save(designOfTwo("New", "More"));
+      await publish();
+      expect(idsNow()[0]).toBe(ids[0]!);
+      expect(published()).toContain(`/channels/${general}/messages/${idsNow()[1]}/crosspost`);
+    });
+
+    test("gets only the part that is new, and loses the part that went", async () => {
+      const [first] = await postForFollowers();
+      save(designOfTwo("First", "Second"));
+      await publish();
+      expect(textsIn(general)).toEqual(["First", "Second"]);
+      const [same, added] = idsNow();
+      expect(same).toBe(first!);
+      expect(published()).toEqual([first, added].map((id) => `/channels/${general}/messages/${id}/crosspost`));
+
+      save(design(embed("e", "One")));
+      await publish();
+      expect(idsNow()).toEqual([first!]);
+      expect(textsIn(general)).toEqual(["One"]);
+    });
+
+    test("goes again when somebody deleted a part of it", async () => {
+      const before = await postForFollowers(designOfTwo("First", "Second"));
+      deletePosts(general, 1);
+      expect(await publish()).toMatchObject({ ok: true });
+      expect(textsIn(general)).toEqual(["First", "Second"]);
+      expect(published()).toEqual([...before, ...idsNow()].map((id) => `/channels/${general}/messages/${id}/crosspost`));
+    });
+
+    test("goes when the switch comes on after the first post", async () => {
+      await postForFollowers();
+      deletePosts(general);
+      save(design(embed("e", "Hi")), { published: null, channel_id: null, message_ids: [], send_to_followers: false });
+      await publish();
+      expect(published()).toHaveLength(1);
+      save(design(embed("e", "Hi")), { send_to_followers: true });
+      await publish();
+      expect(published()).toHaveLength(2);
+      expect(published()[1]).toContain(idsNow()[0]!);
+    });
+
+    const foldout = design({ id: "f", type: "foldout", items: [{ id: "i", label: "Rules", description: "", text: "Be kind", expanded: false }] });
+
+    test("keeps the old one when it can't be edited and the new one doesn't get through", async () => {
+      const ids = await postForFollowers();
+      const old = row()!.published;
+      save(foldout);
+      messageAnswers.with = (method, path) => (method === "POST" && path.endsWith("/messages") ? refusal(400, 50035) : null);
+      expect(await publish()).toMatchObject({ ok: false, code: "design" });
+      expect(textsIn(general)).toEqual(["Old"]);
+      expect(row()).toMatchObject({ published: old, message_ids: ids });
+    });
+
+    test("remembers a part that can't be deleted, and the next try deletes it", async () => {
+      const [first] = await postForFollowers(designOfTwo("First", "Second"));
+      save(design(embed("e", "One")));
+      messageAnswers.with = (method) => (method === "DELETE" ? fault() : null);
+      expect(await publish()).toMatchObject({ ok: false, code: "partly_sent" });
+      expect(textsIn(general)).toEqual(["One", "Second"]);
+      expect(row()!.message_ids).toHaveLength(2);
+
+      messageAnswers.with = null;
+      expect(await publish()).toMatchObject({ ok: true });
+      expect(textsIn(general)).toEqual(["One"]);
+      expect(published()).toHaveLength(2);
+      expect(first).toBeDefined();
+    });
+
+    test("keeps its order when a part that couldn't be deleted is still there", async () => {
+      await postForFollowers(design(embed("e1", "1"), buttons(linkButton), embed("e2", "2"), { ...buttons(linkButton), id: "row2" }, embed("e3", "3")));
+      save(designOfTwo("One", "Two"));
+      messageAnswers.with = (method) => (method === "DELETE" ? fault() : null);
+      await publish();
+      messageAnswers.with = null;
+      expect(await publish()).toMatchObject({ ok: true });
+      expect(textsIn(general)).toEqual(["One", "Two"]);
+    });
+
+    test("goes to the ones of a new channel, also when the old one can't be deleted", async () => {
+      await postForFollowers();
+      messageAnswers.with = (method) => (method === "DELETE" ? refusal(403, 50001) : null);
+      expect(await publish(second)).toMatchObject({ ok: false, code: "partly_sent" });
+      expect(published().at(-1)).toBe(`/channels/${second}/messages/${postsIn(second)[0]!.id}/crosspost`);
+    });
+
+    test("gets the parts that are still missing after an update that failed halfway", async () => {
+      const [first] = await postForFollowers();
+      save(design(embed("e1", "1"), buttons(linkButton), embed("e2", "2"), { ...buttons(linkButton), id: "row2" }, embed("e3", "3")));
+      let sends = 0;
+      messageAnswers.with = (method, path) => (method === "POST" && path.endsWith("/messages") && ++sends > 1 ? fault() : null);
+      expect(await publish()).toMatchObject({ ok: false, code: "partly_sent" });
+      expect(published()).toHaveLength(1);
+
+      messageAnswers.with = null;
+      expect(await publish()).toMatchObject({ ok: true });
+      expect(textsIn(general)).toEqual(["1", "2", "3"]);
+      expect(idsNow()[0]).toBe(first!);
+      expect(published()).toEqual(idsNow().map((id) => `/channels/${general}/messages/${id}/crosspost`));
+    });
+
+    test("doesn't ask to delete it when only saving an edit fails", async () => {
+      const ids = await postForFollowers();
+      save(design(embed("e", "New")));
+      outage.of = (name) => name === "discord_built_messages" && textsIn(general).includes("New");
+      const result = await publish();
+      expect(result).toMatchObject({ ok: false, code: "other" });
+      expect(result.ok ? "" : result.error).not.toContain("Delete");
+      expect(idsNow()).toEqual(ids);
+    });
+
+    test("goes again when somebody deleted it", async () => {
+      const [before] = await postForFollowers();
+      deletePosts(general);
       save(design(embed("e", "New")));
       expect(await publish()).toMatchObject({ ok: true });
-      expect(published()).toEqual(first);
+      expect(textsIn(general)).toEqual(["New"]);
+      expect(published()).toEqual([before, ...idsNow()].map((id) => `/channels/${general}/messages/${id}/crosspost`));
+    });
+
+    test("goes again when Discord can't edit it, because it is in another style now", async () => {
+      const [before] = await postForFollowers();
+      save(foldout);
+      expect(await publish()).toMatchObject({ ok: true });
+      const [after, ...others] = idsNow();
+      expect(others).toEqual([]);
+      expect(after).not.toBe(before!);
+      expect(published()).toEqual([before, after].map((id) => `/channels/${general}/messages/${id}/crosspost`));
+    });
+
+    test("stays as it was when the edit fails, and the next try does it", async () => {
+      const ids = await postForFollowers();
+      const old = row()!.published;
+      save(design(embed("e", "New")));
+      messageAnswers.with = (method) => (method === "PATCH" ? fault() : null);
+      expect(await publish()).toMatchObject({ ok: false });
+      expect(textsIn(general)).toEqual(["Old"]);
+      expect(row()).toMatchObject({ published: old, message_ids: ids });
+
+      messageAnswers.with = null;
+      expect(await publish()).toMatchObject({ ok: true });
+      expect(textsIn(general)).toEqual(["New"]);
+      expect(idsNow()).toEqual(ids);
+    });
+
+    test("is posted again in another channel, and goes from there", async () => {
+      await postForFollowers();
+      expect(await publish(second)).toMatchObject({ ok: true });
+      expect(textsIn(general)).toEqual([]);
+      expect(textsIn(second)).toEqual(["Old"]);
+      expect(published().at(-1)).toBe(`/channels/${second}/messages/${postsIn(second)[0]!.id}/crosspost`);
     });
 
     test("doesn't go when it is off", async () => {

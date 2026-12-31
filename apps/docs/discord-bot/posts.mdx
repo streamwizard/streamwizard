@@ -118,7 +118,9 @@ schedule for the next two weeks become events in your server, 25 at most.
 
 To change a posted message, edit it and select **Update in Discord**. The bot
 posts it again and removes the old one. So it moves to the bottom of the channel
-and loses its reactions and pin.
+and loses its reactions and pin. A message that went to servers that follow the
+channel stays where it is: see
+[below](#send-posts-to-servers-that-follow-you).
 
 In the list you can copy a message, **Take out of Discord** (it stays here as a
 draft) or delete it.
@@ -140,8 +142,12 @@ this channel** shows up under it. You find it on a go-live alert, a clip rule, a
 message, and in a workflow on **Send a Discord message**. In any other channel
 the switch isn't there.
 
-- Your own message goes to them the first time you post it. An update stays in
-  your own server, because they would get it twice. So does a message on a timer.
+- Your own message goes to them when you post it. When you update it, the bot
+  edits it, and they get the new text too. Discord then shows "(edited)" under
+  it.
+- When you pick another channel, the servers that follow the old one lose your
+  message. The servers that follow the new one get it.
+- A message on a timer stays in your own server.
 - Discord lets about 10 posts an hour through per channel. The rest are only in
   your own channel, and you can still publish those yourself in Discord.
 

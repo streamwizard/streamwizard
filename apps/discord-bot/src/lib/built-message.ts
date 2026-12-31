@@ -78,6 +78,12 @@ export interface PublishBuiltMessageInput {
   pictures?: PictureUrls;
   /** What an earlier publish left behind, so it gets updated instead of posted twice. */
   previous?: { channel: BuiltMessageChannel | null; messageIds: string[] } | null;
+  /**
+   * Only edit `previous`, and never delete a message of it: the caller does
+   * that with the ones that aren't in the answer. Throws CantEditError when
+   * editing can't do it.
+   */
+  onlyEdit?: boolean;
   /** Nothing pings by default. A join message passes `{ parse: [], users: [member.id] }`. */
   allowedMentions?: AllowedMentions;
   validate?: ValidateOptions;
@@ -109,11 +115,16 @@ export class BuiltMessageSendError extends Error {
   constructor(
     readonly messageIds: string[],
     override readonly cause: unknown,
+    /** How many of them are the way they should be. */
+    readonly done = 0,
   ) {
     super("Discord rejected part of the message");
     this.name = "BuiltMessageSendError";
   }
 }
+
+/** With `onlyEdit`: an old message is gone, in another channel, or in a style that an edit can't change. */
+export class CantEditError extends Error {}
 
 const UNKNOWN_MESSAGE = 10008;
 const INVALID_BODY = 50035;
@@ -226,6 +237,7 @@ export async function publishBuiltMessage(input: PublishBuiltMessageInput): Prom
   const sent: string[] = [];
   const styleChanged = payloads.some((payload, i) => i < oldStyles.length && (oldStyles[i] ?? false) !== isNewStyle(payload));
   let postFresh = !sameChannel || styleChanged;
+  if (postFresh && input.onlyEdit) throw new CantEditError();
   try {
     if (!postFresh) {
       for (const [i, payload] of payloads.entries()) {
@@ -244,7 +256,8 @@ export async function publishBuiltMessage(input: PublishBuiltMessageInput): Prom
           break;
         }
       }
-      if (!postFresh) await deleteOld(oldIds.slice(payloads.length));
+      if (postFresh && input.onlyEdit) throw new CantEditError();
+      if (!postFresh && !input.onlyEdit) await deleteOld(oldIds.slice(payloads.length));
     }
 
     if (postFresh) {
@@ -253,8 +266,9 @@ export async function publishBuiltMessage(input: PublishBuiltMessageInput): Prom
       for (const payload of payloads) sent.push((await channel.send(payload)).id);
     }
   } catch (error) {
+    if (error instanceof CantEditError) throw error;
     const leftovers = postFresh ? [] : oldIds.slice(sent.length);
-    throw new BuiltMessageSendError([...sent, ...leftovers], error);
+    throw new BuiltMessageSendError([...sent, ...leftovers], error, sent.length);
   }
 
   return { messageIds: sent };
