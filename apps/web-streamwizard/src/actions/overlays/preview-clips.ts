@@ -12,7 +12,6 @@ import {
   skipOrder,
   type ClipCursor,
 } from "@repo/supabase/queries/clips/clip-rotation";
-import { getClipFolderJunctions } from "@repo/supabase/queries/clips/clips";
 import { tryAuthContext } from "@/lib/auth";
 import { previewClipsConfigSchema } from "@/schemas/overlay-actions";
 
@@ -30,19 +29,15 @@ export async function getNextPreviewClip(
   const ctx = await tryAuthContext();
   const parsed = previewClipsConfigSchema.safeParse(widgetConfig);
   if (!ctx || !parsed.success) return { status: "failed", cursor };
-  const { supabase, user } = ctx;
+  const { user } = ctx;
   const filter = { ...parsed.data, ...activeClipSourceFilters(parsed.data) };
 
   try {
     // Service role, like the live widget: a folder may hold other channels'
     // clips, which the user's own client can't read. The scope is the user's
-    // channel, or clip ids from the user's own folders (read with their client).
+    // channel, or what is in the user's own folders.
     const admin = createAdminClient();
-    const scope = await resolveClipScope(admin, user.id, filter.folderIds, async (userId, folderIds) => {
-      const { data, error } = await getClipFolderJunctions(supabase, userId, folderIds);
-      if (error) throw error;
-      return [...new Set(data.map((row) => row.clip_id))];
-    });
+    const scope = await resolveClipScope(admin, user.id, filter.folderIds);
     if (!scope) return { status: "empty" };
 
     const [row] = await fetchNextClips(admin, filter, scope, {

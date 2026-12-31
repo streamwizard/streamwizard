@@ -194,14 +194,6 @@ export async function getClipFolderClipCounts(client: DBClient, userId: string):
   return Object.fromEntries((data ?? []).map((folder) => [folder.id, folder.clip_folder_junction[0]?.count ?? 0]));
 }
 
-export async function getClipFolderJunctions(client: DBClient, userId: string, folderIds: string[]) {
-  return client
-    .from("clip_folder_junction")
-    .select("clip_id")
-    .eq("user_id", userId)
-    .in("folder_id", folderIds);
-}
-
 /** Columns streamed by OBS overlay playlists (dedupe by `twitch_clip_id` in the app layer). */
 export const OVERLAY_PLAYLIST_CLIP_COLUMNS =
   "id, twitch_clip_id, broadcaster_id, title, creator_name, game_name, created_at_twitch, view_count, duration";
@@ -210,10 +202,12 @@ export function createOverlayPlaylistClipQuery(client: DBClient) {
   return client.from("clips").select(OVERLAY_PLAYLIST_CLIP_COLUMNS);
 }
 
-export interface PickRandomOverlayClipParams {
-  p_user_id: string | null;
-  p_broadcaster_id: string | null;
-  p_clip_twitch_ids: string[] | null;
+/** The clips in these folders of the user, each one once. The database looks them up, so a folder can be any size. Service role only. */
+export function createFolderClipQuery(client: DBClient, userId: string, folderIds: string[]) {
+  return client.rpc("clips_in_folders", { p_user_id: userId, p_folder_ids: folderIds }).select(OVERLAY_PLAYLIST_CLIP_COLUMNS);
+}
+
+interface PickRandomClipFilters {
   p_game_ids: string[];
   p_creator_ids: string[];
   p_is_featured_only: boolean;
@@ -224,26 +218,37 @@ export interface PickRandomOverlayClipParams {
   p_exclude_twitch_ids: string[];
 }
 
+export interface PickRandomOverlayClipParams extends PickRandomClipFilters {
+  p_user_id: string | null;
+  p_broadcaster_id: string | null;
+  p_clip_twitch_ids: string[] | null;
+}
+
+export interface PickRandomClipInFoldersParams extends PickRandomClipFilters {
+  p_user_id: string;
+  p_folder_ids: string[];
+}
+
 type ClipRow = Database["public"]["Tables"]["clips"]["Row"];
 
 /**
  * One random clip from the filtered set. Lives in Postgres because `order by
  * random()` cannot be expressed through PostgREST, and the clips overlay widget
  * fetches a single clip per transition rather than a playlist.
- *
- * Cast because the function post-dates the generated `Database` types; regenerate
- * them (`supabase gen types`) and this can be typed directly.
  */
-export async function pickRandomOverlayClip(
-  client: DBClient,
-  params: PickRandomOverlayClipParams
-): Promise<{ data: ClipRow | null; error: unknown }> {
-  const rpc = client.rpc as unknown as (
-    fn: string,
-    args: PickRandomOverlayClipParams
-  ) => Promise<{ data: ClipRow[] | null; error: unknown }>;
+export async function pickRandomOverlayClip(client: DBClient, params: PickRandomOverlayClipParams) {
+  return pickRandomClip(client, "pick_random_overlay_clip", params);
+}
 
-  const { data, error } = await rpc.call(client, "pick_random_overlay_clip", params);
+/** The same for the clips in folders of the user. */
+export async function pickRandomClipInFolders(client: DBClient, params: PickRandomClipInFoldersParams) {
+  return pickRandomClip(client, "pick_random_clip_in_folders", params);
+}
+
+async function pickRandomClip(client: DBClient, name: string, params: object): Promise<{ data: ClipRow | null; error: unknown }> {
+  // Cast because the generated types don't say that an argument can be null.
+  const rpc = client.rpc as unknown as (fn: string, args: object) => Promise<{ data: ClipRow[] | null; error: unknown }>;
+  const { data, error } = await rpc.call(client, name, params);
   return { data: data?.[0] ?? null, error };
 }
 
