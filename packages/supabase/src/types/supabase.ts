@@ -8869,6 +8869,24 @@ export type Database = {
         }
         Returns: boolean
       }
+      admin_find_users: {
+        Args: { p_filter?: string; p_search?: string }
+        Returns: {
+          avatar_url: string | null
+          created_at: string
+          email: string | null
+          id: string
+          name: string
+          role: string
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "users"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       admin_query_stats: {
         Args: { limit_count?: number }
         Returns: {
