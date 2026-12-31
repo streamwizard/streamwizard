@@ -1,10 +1,15 @@
-import { InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { WIZARD_PURPLE } from "@repo/discord-message";
 import { supabase } from "@repo/supabase";
 import { addCommandRole, getCommandRoles, getGuildCommandPermissions, removeCommandRole } from "@repo/supabase/queries/discord/discord";
 import type { Command } from "../types/discord";
+import { restrictedCommands, rolesOfCommand } from "../lib/permission-list";
 import { invalidateCommandPermissionCache } from "../lib/permissions";
 import { hasCommand } from "@/modules/interactions/commands";
 import { getServerAccess } from "@/modules/servers/access";
+
+// In an embed there is room for twice as much text as in a plain message.
+const listEmbed = (text: string) => new EmbedBuilder().setColor(WIZARD_PURPLE).setDescription(text);
 
 export default {
   data: new SlashCommandBuilder()
@@ -100,12 +105,13 @@ export default {
     // view
     if (commandName) {
       const rows = await getCommandRoles(supabase, interaction.guildId, commandName);
-      const content =
-        rows.length === 0
-          ? `\`/${commandName}\` has no role restrictions — open to everyone.`
-          : `\`/${commandName}\` is restricted to: ${rows.map((row) => `<@&${row.role_id}>`).join(", ")}`;
+      if (rows.length === 0) {
+        await interaction.reply({ content: `\`/${commandName}\` has no role restrictions — open to everyone.`, flags: MessageFlags.Ephemeral });
+        return;
+      }
 
-      await interaction.reply({ content, flags: MessageFlags.Ephemeral });
+      const roleIds = rows.map((row) => row.role_id);
+      await interaction.reply({ embeds: [listEmbed(rolesOfCommand(commandName, roleIds))], flags: MessageFlags.Ephemeral });
       return;
     }
 
@@ -120,9 +126,6 @@ export default {
       byCommand.set(row.command_name, [...(byCommand.get(row.command_name) ?? []), row.role_id]);
     }
 
-    const lines = [...byCommand.entries()].map(
-      ([command, roleIds]) => `\`/${command}\` → ${roleIds.map((roleId) => `<@&${roleId}>`).join(", ")}`
-    );
-    await interaction.reply({ content: lines.join("\n"), flags: MessageFlags.Ephemeral });
+    await interaction.reply({ embeds: [listEmbed(restrictedCommands(byCommand))], flags: MessageFlags.Ephemeral });
   },
 } satisfies Command;
