@@ -1,5 +1,9 @@
-import { describe, expect, test } from "bun:test";
-import { plannedTime, runRetention, scheduleMaintenance } from "./jobs";
+import { describe, expect, mock, test } from "bun:test";
+
+const reported: string[] = [];
+const realSentry = await import("@repo/sentry");
+mock.module("@repo/sentry", () => ({ ...realSentry, reportError: (error: Error) => void reported.push(error.message) }));
+const { plannedTime, runCleanUps, runRetention, scheduleMaintenance } = await import("./jobs");
 
 describe("runRetention", () => {
   test("keeps deleting in batches until a short batch", async () => {
@@ -21,6 +25,20 @@ describe("runRetention", () => {
     await runRetention({ purgeExpiredRuns: async () => (calls++, 5000)});
     expect(calls).toBe(50);
   });
+});
+
+test("a clean-up that fails doesn't stop the others, and fails the job", async () => {
+  const ran: string[] = [];
+  const cleanUp = (name: string, fails: boolean) => async () => {
+    ran.push(name);
+    if (fails) throw new Error(`${name} failed`);
+    return 0;
+  };
+  const run = runCleanUps({ purgeExpiredRuns: cleanUp("runs", true), pruneRevisions: cleanUp("versions", true), purgeState: cleanUp("saved values", false) });
+  await expect(run).rejects.toThrow("runs failed");
+  expect(ran).toEqual(["runs", "versions", "saved values"]);
+  // The worker reports the first one, which it gets.
+  expect(reported).toEqual(["versions failed"]);
 });
 
 test("starting plans every job and runs the schedule tick once right away", async () => {

@@ -33,6 +33,36 @@ describe("workflow messages", () => {
     const signed = { ...play, clip: { ...clip, downloadUrl: "https://clips.example/a.mp4?Signature=x" } };
     expect(sanitizePayload(signed)).toEqual({ ...play, clip: { ...clip, broadcasterName: "S***" }, caption: "[redacted]" });
   });
+
+  test("a command of the bot: every word they typed is hidden, and their name on either platform is masked", () => {
+    const words = { command: "hype", text: "let's go team", firstWord: "let's", secondWord: "go", afterSecondWord: "team" };
+    const hidden = Object.fromEntries(Object.keys(words).map((key) => [key, "[redacted]"]));
+    const used = { workflowId: "w1", platform: "twitch", ...words, name: "SampleViewer", user: viewer, messageId: "m1", member: null, channel: null, server: null };
+    expect(sanitizePayload(testMessage("command.used", used))).toEqual(testMessage("command.used", { ...used, ...hidden, name: "S***", user: masked }));
+  });
+
+  test("a Discord member is masked, also when the bot knew only their name; the server, channel and roles stay readable", () => {
+    const place = { server: { id: "1", name: "My server" }, channel: { id: "3", name: "general" } };
+    const member = { id: "2", name: "SampleMember", roles: [{ id: "4", name: "VIP" }], joinedAt: "2026-11-22T20:00:00.000Z", isBoosting: false };
+    expect(sanitizePayload(testMessage("discord.button_clicked", { ...place, member, button: "join" }))).toEqual(
+      testMessage("discord.button_clicked", { ...place, member: { ...member, name: "S***" }, button: "join" }),
+    );
+    expect(sanitizePayload(testMessage("discord.member_left", { ...place, member: { id: "2", name: "SampleMember" } }))).toEqual(
+      testMessage("discord.member_left", { ...place, member: { id: "2", name: "S***" } }),
+    );
+  });
+
+  test("whose turn it is in the queue is masked, how many there are stays readable", () => {
+    const turn = { names: "Anna and Ben", mentions: "@Anna and @Ben", gameNames: "AnnaPlays and Ben", count: 2, waiting: 10 };
+    expect(sanitizePayload(testMessage("queue.turn", turn))).toEqual(testMessage("queue.turn", { ...turn, names: "A***", mentions: "@***", gameNames: "A***" }));
+    expect(sanitizePayload({ open: true, playing: ["Anna"], next: ["Ben", "Cem"], waiting: 2 })).toEqual({ open: true, playing: ["A***"], next: ["B***", "C***"], waiting: 2 });
+  });
+
+  test("why a run failed is hidden: it can repeat what a viewer typed", () => {
+    const end = { kind: "finished", runId: "r1", workflowId: "w1", test: false, status: "failed" };
+    expect(sanitizePayload({ ...end, error: '"How much" needs a number, and "hello" isn\'t one.' })).toEqual({ ...end, error: "[redacted]" });
+    expect(sanitizePayload({ ...end, error: null })).toEqual({ ...end, error: null });
+  });
 });
 
 describe("other messages", () => {
@@ -50,6 +80,29 @@ describe("other messages", () => {
       message: "[redacted]",
       bits: 5,
     });
+  });
+
+  test("what a viewer typed is hidden wherever Twitch puts it", () => {
+    expect(sanitizePayload({ user_name: "Viewer", user_input: "the blue one", reward: { title: "Pick a color", prompt: "Which one?" } })).toEqual({
+      user_name: "V***",
+      user_input: "[redacted]",
+      reward: { title: "Pick a color", prompt: "Which one?" },
+    });
+    expect(sanitizePayload({ reply: { parent_user_name: "Viewer", parent_message_id: "m1", parent_message_body: "their message" } })).toEqual({
+      reply: { parent_user_name: "V***", parent_message_id: "m1", parent_message_body: "[redacted]" },
+    });
+    expect(sanitizePayload({ notice_type: "sub", system_message: "Viewer subscribed at Tier 1." })).toEqual({ notice_type: "sub", system_message: "[redacted]" });
+  });
+
+  test("the reason of a ban is hidden, that of the auto switcher stays readable", () => {
+    expect(sanitizePayload({ user_name: "Viewer", reason: "kept asking", is_permanent: true })).toEqual({ user_name: "V***", reason: "[redacted]", is_permanent: true });
+    expect(sanitizePayload({ mode: "auto", reason: "low_bitrate" })).toEqual({ mode: "auto", reason: "low_bitrate" });
+  });
+
+  test("the viewer of a saved value is masked, the value stays readable", () => {
+    const saved = { key: "points", viewerId: "1", value: 3, exists: true };
+    expect(sanitizePayload({ ...saved, viewerName: "Viewer" })).toEqual({ ...saved, viewerName: "V***" });
+    expect(sanitizePayload({ ...saved, viewerName: null })).toEqual({ ...saved, viewerName: null });
   });
 
   test("who was timed out or banned is masked, how long it lasts stays readable", () => {

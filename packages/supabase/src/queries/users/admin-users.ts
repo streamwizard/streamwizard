@@ -5,7 +5,6 @@ import { countClipsByUserId } from "../clips/clips";
 import { planCounts, whereCounts } from "../subscriptions/plan-rule";
 import { toTwitchLink } from "../../lib/twitch-link";
 import type { UserIdentity } from "./identity";
-import { isGuid } from "@repo/schemas/ids";
 
 type DBClient = SupabaseClient<Database>;
 
@@ -44,94 +43,25 @@ export interface UserListRow extends AdminUserBase {
 
 const DIGITS = /^\d{5,20}$/;
 
-/** PostgREST `or` values are comma separated; strip what would break the filter. */
-const orSafe = (value: string) => value.replace(/[,()*\\]/g, " ").trim();
-
-async function planHolderIds(client: DBClient): Promise<string[]> {
-  const { data, error } = await whereCounts(client.from("user_subscriptions").select("user_id"));
-  if (error) throw error;
-  return [...new Set(data.map((row) => row.user_id))];
-}
-
-/** User ids a search term points at through Twitch or Discord. */
-async function searchLinkedIds(client: DBClient, term: string): Promise<string[]> {
-  const safe = orSafe(term);
-  if (!safe) return [];
-  const exact = DIGITS.test(safe);
-  const [twitch, discord] = await Promise.all([
-    client
-      .from("integrations_twitch")
-      .select("user_id")
-      .or(exact ? `twitch_user_id.eq.${safe},twitch_username.ilike.%${safe}%` : `twitch_username.ilike.%${safe}%`)
-      .limit(200),
-    client
-      .from("integrations_discord")
-      .select("user_id")
-      .or(exact ? `discord_user_id.eq.${safe},discord_username.ilike.%${safe}%` : `discord_username.ilike.%${safe}%`)
-      .limit(200),
-  ]);
-  if (twitch.error) throw twitch.error;
-  if (discord.error) throw discord.error;
-  return [...new Set([...twitch.data, ...discord.data].map((row) => row.user_id))];
-}
-
-async function linkedUserIds(client: DBClient, table: "integrations_twitch" | "integrations_discord"): Promise<string[]> {
-  const { data, error } = await client.from(table).select("user_id");
-  if (error) throw error;
-  return data.map((row) => row.user_id);
-}
-
 // integrations_twitch/_discord have no FK to public.users (only to auth.users),
-// so PostgREST can't embed them: filters and the page's links are separate reads.
+// so PostgREST can't embed them: admin_find_users applies the filters and the
+// search in the database, and the page's links are separate reads.
 export async function listUsers(
   client: DBClient,
   filters: UserListFilters,
   page: number,
   pageSize: number,
 ): Promise<{ users: UserListRow[]; total: number }> {
-  const admin = filters.filter === "admin";
   let query = client
-    .from("users")
-    .select(`id, name, email, avatar_url, created_at, ${admin ? "user_roles!inner(role)" : "user_roles(role)"}`, { count: "exact" });
-
-  if (admin) query = query.eq("user_roles.role", "admin");
-  if (filters.filter === "paying" || filters.filter === "discord") {
-    const ids = filters.filter === "paying" ? await planHolderIds(client) : await linkedUserIds(client, "integrations_discord");
-    if (!ids.length) return { users: [], total: 0 };
-    query = query.in("id", ids);
-  }
-  if (filters.filter === "no_twitch") {
-    const ids = await linkedUserIds(client, "integrations_twitch");
-    if (ids.length) query = query.not("id", "in", `(${ids.join(",")})`);
-  }
-
-  const search = filters.search?.trim();
-  if (search) {
-    if (isGuid(search)) {
-      query = query.eq("id", search);
-    } else {
-      const safe = orSafe(search);
-      const linked = await searchLinkedIds(client, search);
-      const clauses = [`name.ilike.%${safe}%`, `email.ilike.%${safe}%`];
-      if (linked.length) clauses.push(`id.in.(${linked.join(",")})`);
-      query = query.or(clauses.join(","));
-    }
-  }
+    .rpc("admin_find_users", { p_filter: filters.filter, p_search: filters.search?.trim() || undefined }, { count: "exact" })
+    .select("id, name, email, avatar_url, created_at, user_roles(role)");
 
   const sort = filters.sort ?? "newest";
   query = sort === "name" ? query.order("name") : query.order("created_at", { ascending: sort === "oldest" });
 
   const start = (page - 1) * pageSize;
-  const { data, error, count } = await query.range(start, start + pageSize - 1);
+  const { data: rows, error, count } = await query.range(start, start + pageSize - 1);
   if (error) throw error;
-  const rows = data as unknown as {
-    id: string;
-    name: string;
-    email: string | null;
-    avatar_url: string | null;
-    created_at: string;
-    user_roles: { role: string }[];
-  }[];
   if (!rows.length) return { users: [], total: count ?? 0 };
 
   const userIds = rows.map((row) => row.id);
@@ -191,16 +121,17 @@ export interface UserListStats {
 }
 
 export async function getUserListStats(client: DBClient): Promise<UserListStats> {
-  const [total, payingIds, admins, discord] = await Promise.all([
+  const [total, paying, admins, discord] = await Promise.all([
     client.from("users").select("id", { count: "exact", head: true }),
-    planHolderIds(client),
+    client.rpc("admin_find_users", { p_filter: "paying" }, { count: "exact", head: true }),
     client.from("user_roles").select("user_id", { count: "exact", head: true }).eq("role", "admin"),
     client.from("integrations_discord").select("id", { count: "exact", head: true }),
   ]);
   if (total.error) throw total.error;
+  if (paying.error) throw paying.error;
   if (admins.error) throw admins.error;
   if (discord.error) throw discord.error;
-  return { total: total.count ?? 0, paying: payingIds.length, admins: admins.count ?? 0, discordLinked: discord.count ?? 0 };
+  return { total: total.count ?? 0, paying: paying.count ?? 0, admins: admins.count ?? 0, discordLinked: discord.count ?? 0 };
 }
 
 // ── One user ────────────────────────────────────────────────────────────────
