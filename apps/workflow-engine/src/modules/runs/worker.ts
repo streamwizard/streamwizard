@@ -1,16 +1,19 @@
-import { type ConnectionOptions, type Job, Worker } from "bullmq";
+import { type ConnectionOptions, Job, Worker } from "bullmq";
 import { trackWorkflowJob } from "@repo/metrics";
 import { reportError } from "@repo/sentry";
 import { QUEUES, StepJobSchema } from "@repo/workflows/queues";
 import type { Executor } from "./executor";
+import { createSharedPlaces } from "./place-table";
+import { createPlaceRunner } from "./places";
 
 /**
  * Consumes `workflow-steps`: one job is one step of one run. Retries with
  * backoff are BullMQ's (set on the job when it is queued); the executor is
- * told when the attempt is the last one so it can close the run.
+ * told when the attempt is the last one so it can close the run. The places for
+ * steps are shared between streamers (`places.ts`).
  */
 export function createStepsWorker(executor: Executor, connection: ConnectionOptions, concurrency: number) {
-  const worker = new Worker(
+  const worker: Worker = new Worker(
     QUEUES.steps,
     async (job: Job) => {
       const started = performance.now();
@@ -21,21 +24,35 @@ export function createStepsWorker(executor: Executor, connection: ConnectionOpti
         trackWorkflowJob(QUEUES.steps, "ignored", performance.now() - started);
         return;
       }
-      const lastAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
-      try {
-        const outcome = await executor.run(parsed.data, lastAttempt, job.attemptsMade + 1);
-        if (outcome.unexpected !== undefined) {
-          reportError(outcome.unexpected, "steps.run", { runId: parsed.data.runId, nodeId: parsed.data.nodeId });
+      await placed.run(job, parsed.data.userId, async () => {
+        const lastAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+        try {
+          const outcome = await executor.run(parsed.data, lastAttempt, job.attemptsMade + 1);
+          if (outcome.unexpected !== undefined) {
+            reportError(outcome.unexpected, "steps.run", { runId: parsed.data.runId, nodeId: parsed.data.nodeId });
+          }
+          trackWorkflowJob(QUEUES.steps, outcome.kind === "finished" && outcome.status === "failed" ? "failed" : "completed", performance.now() - started);
+        } catch (error) {
+          trackWorkflowJob(QUEUES.steps, lastAttempt ? "failed" : "retried", performance.now() - started);
+          throw error;
         }
-        trackWorkflowJob(QUEUES.steps, outcome.kind === "finished" && outcome.status === "failed" ? "failed" : "completed", performance.now() - started);
-      } catch (error) {
-        trackWorkflowJob(QUEUES.steps, lastAttempt ? "failed" : "retried", performance.now() - started);
-        throw error;
-      }
+      });
     },
     { connection, concurrency, autorun: false },
   );
+  const placed = createPlaceRunner({
+    shared: createSharedPlaces(worker, concurrency),
+    callBack: async (jobId) => {
+      const job = await Job.fromId(worker, jobId);
+      const called = job ? await job.promote().then(() => true, () => false) : false;
+      // To the front: behind a long queue it would come after its place is no longer kept, and be set aside again and again.
+      if (called) await job?.changePriority({ lifo: true }).catch(() => {});
+      return called;
+    },
+  });
   worker.on("failed", (job, error) => void closeGivenUp(executor, job, error));
+  worker.once("ready", placed.start);
+  worker.once("closing", placed.stop);
   return worker;
 }
 
