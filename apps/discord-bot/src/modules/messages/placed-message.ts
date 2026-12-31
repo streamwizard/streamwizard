@@ -8,7 +8,7 @@ import { isMessageChannel, type MessageChannel } from "@/lib/channel-checks";
 import { createOneAtATime } from "@/lib/one-at-a-time";
 import { saveAfterSend } from "@/lib/save-after-send";
 import { getServerAccess } from "@/modules/servers/access";
-import { findPostPlace, postProblem } from "@/modules/welcome/post-place";
+import { findPostPlace, POST_PERMISSIONS, postProblem } from "@/modules/welcome/post-place";
 
 // A message with buttons that a server has at most once, and that the streamer
 // puts in a channel from the dashboard. When somebody deletes it in Discord, it
@@ -66,7 +66,8 @@ async function post(kind: PlacedMessage, guild: Guild, channelId: string): Promi
   if ("problem" in place) {
     if (place.problem === "channel_gone")
       throw new BotRefusalError("channel", "That channel is gone, or it isn't a text channel. Pick another one.");
-    if (place.name === null)
+    // Of a channel the bot can't see, Discord also hides the name.
+    if (place.name === null || place.missing.includes(POST_PERMISSIONS.view[1]))
       throw new BotRefusalError("channel", "The bot can't see that channel. Give it View Channel there.");
     throw new BotRefusalError("channel", `The bot is missing ${place.missing.join(" and ")} in #${place.name}.`);
   }

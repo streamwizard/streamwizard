@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { PermissionFlagsBits } from "discord.js";
 import { type CommandInput, CommandSchema, commandToRow } from "@repo/commands/schema";
 import * as bot from "@/test/fake-bot";
 import { functions, outage, rowsOf, type Row } from "@/test/fake-database";
-import { messageAnswers, posted, refusal, resetMessages, textsIn } from "@/test/fake-messages";
+import { messageAnswers, posted, refusal, resetMessages, takeFromBot, textsIn } from "@/test/fake-messages";
 import { accountOf, addServer, limitCommands, save } from "@/modules/workflows/test-support";
 
 // The real bot, with Discord, Twitch and the database in memory. What the
@@ -173,6 +174,14 @@ describe("the card", () => {
     errors.length = 0;
     await drawOldCards(client, (error) => errors.push(error));
   };
+
+  test("isn't posted in a channel the bot can't see, and doesn't name it", async () => {
+    queue();
+    bot.gateway("GUILD_ROLE_UPDATE", { guild_id: server, role: bot.rolePayload(server, 0n) });
+    takeFromBot(server, PermissionFlagsBits.ViewChannel);
+    await expect(placeQueueCard(guild(), general())).rejects.toThrow("The bot can't see that channel. Give it View Channel there.");
+    expect(posted).toEqual([]);
+  });
 
   test("is posted once, drawn again in place, and taken away", async () => {
     queue();
