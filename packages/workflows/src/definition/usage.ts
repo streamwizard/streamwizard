@@ -35,6 +35,13 @@ function pathsIn(value: unknown, out: Set<string>, inText = templatePaths): void
   }
 }
 
+/** Whether any step uses a value under this path ("event.invite"), also one that never runs. Takes a definition as it is saved. */
+export function usesValue(definition: unknown, path: string): boolean {
+  const paths = new Set<string>();
+  pathsIn(definition, paths);
+  return [...paths].some((used) => used === path || used.startsWith(`${path}.`));
+}
+
 /**
  * The first value a step needs from one of the `failed` steps: used in a
  * setting that counts now, without a fallback. Null when it can do without them.

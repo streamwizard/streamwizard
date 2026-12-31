@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Card } from "@repo/ui/components/ui/card";
+import { Notice } from "@/components/discord/notice";
 import { followedText, hasCrowd, inviteTitle, type InviteRow as Invite, mostJoined, stayedPercent } from "@/lib/discord/invites/overview";
 import type { InviteRange } from "@/lib/discord/invites/ranges";
 import type { LoadedInvites } from "@/server/discord/invites/load";
@@ -71,14 +72,22 @@ function Rows({ children }: { children: ReactNode }) {
 
 /** Which links bring people in, the best one first, and under it what can't be ranked. */
 export function InviteResults({ guildId, invites, range, isOn }: InviteResultsProps) {
-  const { ranked, waiting, quiet, unknown, inviters } = invites;
+  const { ranked, waiting, quiet, unknown, inviters, setup } = invites;
   const { best, isSure } = mostJoined(invites);
   const [first, ...others] = best;
   const winner = others.length === 0 && ranked.length > 1 && isSure ? first : null;
-  const shared = { guildId, inviters, most: first?.joined ?? 0 };
+  const shared = { guildId, inviters, setup, isOn, most: first?.joined ?? 0 };
 
   return (
     <div className="space-y-4">
+      {!isOn && setup.usage.used > 0 && (
+        <Notice>
+          <p data-record="true">
+            Invite tracking is off, so the bot can&apos;t see who joins with which link. The roles and welcome texts of your links do
+            nothing now. They work again once you switch it on.
+          </p>
+        </Notice>
+      )}
       {first ? (
         <div className="space-y-1">
           <Answer best={[first, ...others]} isSure={isSure} range={range} />

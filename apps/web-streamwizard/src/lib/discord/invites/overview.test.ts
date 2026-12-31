@@ -13,7 +13,7 @@ describe("inviteOverview", () => {
   test("keeps the order of the counts and adds what we know of each link", () => {
     const { ranked } = inviteOverview([link("small"), link("big", { name: "Instagram", source: "dashboard" })], [stat("big", "dashboard", 9, 6), stat("small", "discord", 2, 2)]);
     expect(codes(ranked)).toEqual(["big", "small"]);
-    expect(ranked[0]).toEqual({ code: "big", kind: "ours", name: "Instagram", channelId: "5", inviterId: "7", gone: false, joined: 9, followed: 9, stillHere: 6 });
+    expect(ranked[0]).toEqual({ code: "big", kind: "ours", name: "Instagram", channelId: "5", inviterId: "7", gone: false, joined: 9, followed: 9, stillHere: 6, extras: null });
   });
 
   test("a link that is gone stays when it brought people in, and is left out when it didn't", () => {
@@ -56,6 +56,18 @@ describe("inviteOverview", () => {
     const overview = inviteOverview([link("made", { source: "dashboard" }), link("named", { name: "TikTok" }), link("plain")], []);
     expect(codes(overview.waiting)).toEqual(["made", "named"]);
     expect(codes(overview.quiet)).toEqual(["plain"]);
+  });
+
+  test("a link that gives something is in sight, also when it is gone and nobody used it", () => {
+    const links = [link("plain"), link("vip"), link("old", { gone_at: "2026-12-01T00:00:00Z" })];
+    const extras = ["vip", "old"].map((code) => ({ code, name: null, isGone: code === "old", roleId: "9", welcomeText: null }));
+    const { waiting, quiet } = inviteOverview(links, [], extras);
+    expect(waiting).toMatchObject([
+      { code: "vip", gone: false, extras: { roleId: "9", welcomeText: null } },
+      { code: "old", gone: true },
+    ]);
+    expect(codes(quiet)).toEqual(["plain"]);
+    expect(inviteOverview(links, [stat("vip", "discord", 2, 1)], extras).ranked).toMatchObject([{ code: "vip", extras: { roleId: "9" } }]);
   });
 
   test("knows when there is nothing to show at all", () => {

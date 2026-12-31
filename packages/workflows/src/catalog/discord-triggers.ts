@@ -63,6 +63,11 @@ const VOICE_OUTPUTS: readonly OutputDef[] = [
   { key: "voice.id", label: "Discord voice channel id", type: "string", ownAccount: true, hidden: true },
 ];
 
+const INVITE_OUTPUTS: readonly OutputDef[] = [
+  { key: "invite.name", label: "Invite link", type: "string", ownAccount: true },
+  { key: "invite.code", label: "Invite link's code", type: "string", ownAccount: true, hidden: true },
+];
+
 const SERVER_FIELD: FieldDef = { key: "serverId", label: "Server", input: "discord_server", help: "Leave empty for all your servers." };
 const COOLDOWN_FIELD: FieldDef = { key: "cooldown", label: "Cooldown", input: "cooldown", advanced: true };
 const cooldown = CooldownSchema.default(CooldownSchema.parse({}));
@@ -129,11 +134,11 @@ export const discordMemberJoined = defineTrigger({
   event: "discord.member_joined",
   label: "Someone joins my Discord",
   icon: "user-plus",
-  help: "Runs when someone joins your Discord server. Bots don't count.",
+  help: "Runs when someone joins your Discord server. Bots don't count. It can also tell which invite link they used, when Invite tracking is on. We don't always know the link, and then it is empty.",
   config: z.object({ serverId: DiscordServerSchema, filter }),
   fields: [SERVER_FIELD],
-  outputs: [...MEMBER_OUTPUTS, ...SERVER_OUTPUTS],
-  sample: { ...HEAD, type: "discord.member_joined", data: { server: SERVER, member: MEMBER } },
+  outputs: [...MEMBER_OUTPUTS, ...INVITE_OUTPUTS, ...SERVER_OUTPUTS],
+  sample: { ...HEAD, type: "discord.member_joined", data: { server: SERVER, member: MEMBER, invite: { code: "abc123", name: "Instagram bio" } } },
   summary: () => "When someone joins my Discord",
 });
 

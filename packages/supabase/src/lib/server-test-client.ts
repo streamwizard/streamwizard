@@ -28,6 +28,7 @@ const UNIQUE: Partial<Record<TableName, UniqueKey[]>> = {
     { columns: ["guild_id", "kind", "sub_tier"], counts: (row) => row.kind !== "reward" },
     { columns: ["guild_id", "reward_id"], counts: (row) => row.kind === "reward" },
   ],
+  discord_invite_extras: [{ columns: ["guild_id", "code"] }],
   discord_invite_joins: [{ columns: ["guild_id", "discord_user_id"], counts: (row) => row.left_at === null && row.discord_user_id !== null }],
 };
 
@@ -62,7 +63,8 @@ const DEFAULTS: Partial<Record<TableName, TestRow>> = {
 /** The tables whose queries count on updated_at: another one for each change. */
 const STAMPED: TableName[] = ["discord_role_grants", "discord_invite_links"];
 
-const ONE_PER_SERVER = ["discord_servers", "discord_server_settings"];
+/** Tables with one row for the row they are embedded in. */
+const ONE_ROW = ["discord_servers", "discord_server_settings", "discord_invite_links"];
 
 function compare(a: unknown, b: unknown): number {
   if (typeof a === "number" && typeof b === "number") return a - b;
@@ -79,7 +81,7 @@ function compare(a: unknown, b: unknown): number {
  * the filters, order, pages, writes and unique keys a query asks for, so a
  * test checks which rows a query reaches and what it leaves behind in
  * `tables`. An embedded table (`discord_servers!inner(...)`) is found by
- * guild_id, unless the row holds it already.
+ * guild_id (an invite link also by its code), unless the row holds it already.
  *
  * `active_discord_servers` answers the servers in `tables` that have their
  * switch on and no removed_at or access_lost_at, and `linked_discord_users`
@@ -95,8 +97,10 @@ export function createServerTestClient(tables: Partial<Record<TableName, TestRow
 
   const embed = (row: TestRow, relation: string): unknown => {
     if (row[relation] !== undefined) return row[relation];
-    const related = (tables[relation as TableName] ?? []).filter((other) => other.guild_id === row.guild_id);
-    return ONE_PER_SERVER.includes(relation) ? (related[0] ?? null) : related;
+    const related = (tables[relation as TableName] ?? []).filter(
+      (other) => other.guild_id === row.guild_id && (relation !== "discord_invite_links" || other.code === row.code),
+    );
+    return ONE_ROW.includes(relation) ? (related[0] ?? null) : related;
   };
 
   const query = (source: () => TestRow[], table: TableName | null) => {

@@ -33,6 +33,9 @@ export function memberValues(member: DiscordMember, now: Date = new Date()) {
 }
 
 /** The values of an event, as `event.` in a text or a check. */
-export function eventValues({ data }: Pick<NeutralEvent, "data">, now?: Date): Record<string, unknown> {
-  return "member" in data && data.member ? { ...data, member: memberValues(data.member, now) } : data;
+export function eventValues({ type, data }: Pick<NeutralEvent, "type" | "data">, now?: Date): Record<string, unknown> {
+  if (!("member" in data) || !data.member) return data;
+  const values = { ...data, member: memberValues(data.member, now) };
+  // Which link it was isn't always known, and an event from before this has none.
+  return type === "discord.member_joined" ? { invite: null, ...values } : values;
 }

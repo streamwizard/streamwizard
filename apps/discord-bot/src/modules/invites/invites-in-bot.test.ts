@@ -9,6 +9,7 @@ import {
   inServer,
   MEMBER_ID,
   memberPayload,
+  membersWith,
   NEWCOMER_ID,
   OTHER_ID,
   OWN_SERVER,
@@ -157,6 +158,22 @@ describe("the invite tracker in the bot", () => {
     leaves();
     await done();
     expect(joinRows()).toEqual([{ code: "bio", who: null, left: true }]);
+    expect(reported).toEqual([]);
+  });
+
+  it("gives who came in the role of their link as soon as it is known", async () => {
+    begin();
+    const mayGiveRoles = PermissionFlagsBits.ManageGuild | PermissionFlagsBits.ManageChannels | PermissionFlagsBits.ManageRoles;
+    gateway("GUILD_ROLE_UPDATE", { guild_id: guildId, role: rolePayload(idsIn(guildId).botRole, mayGiveRoles) });
+    listed = [invite("bio", 4)];
+    await check();
+    // The column's default.
+    rowsOf("discord_invite_links")[0]!.source = "discord";
+    rowsOf("discord_invite_extras").push({ guild_id: guildId, code: "bio", role_id: idsIn(guildId).memberRole, welcome_text: null });
+    joins();
+    listed = [invite("bio", 5)];
+    await done();
+    expect(membersWith(guildId, idsIn(guildId).memberRole)).toEqual([NEWCOMER_ID]);
     expect(reported).toEqual([]);
   });
 

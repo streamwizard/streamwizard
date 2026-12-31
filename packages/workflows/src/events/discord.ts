@@ -1,6 +1,6 @@
 import { cutText } from "../lib/text";
 import { memberRef, named } from "./discord-refs";
-import { POLL_TEXT_MAX, type DiscordMember, type DiscordRef } from "./discord-types";
+import { POLL_TEXT_MAX, type DiscordInvite, type DiscordMember, type DiscordRef } from "./discord-types";
 import { COMMAND_TEXT_MAX, type UserRef } from "./envelope";
 import type { NeutralEventOf } from "./types";
 
@@ -44,11 +44,11 @@ export function buttonClicked(e: Happened & { interactionId: string; channel: Di
 }
 
 /** `at` is Discord's own moment of joining, so somebody who leaves and comes back counts again. */
-export function memberJoined(e: Happened): NeutralEventOf<"discord.member_joined"> {
+export function memberJoined(e: Happened & { invite?: DiscordInvite | null }): NeutralEventOf<"discord.member_joined"> {
   return {
     ...head(e, "joined", e.server.id, e.member.id, String(e.at.getTime())),
     type: "discord.member_joined",
-    data: { server: named(e.server), member: memberRef(e.member) },
+    data: { server: named(e.server), member: memberRef(e.member), ...(e.invite && { invite: e.invite }) },
   };
 }
 

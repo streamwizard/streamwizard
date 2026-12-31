@@ -1,6 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import { definitionWithTrigger, insertStep, renameStep } from "./edit";
-import { neededFromFailed, usesOfStep } from "./usage";
+import { neededFromFailed, usesOfStep, usesValue } from "./usage";
+
+describe("usesValue", () => {
+  const joined = (type: string, config: Record<string, unknown>) =>
+    insertStep(definitionWithTrigger("discord.member_joined"), { from: "trigger", kind: "next" }, type, config).definition;
+
+  test("sees a value in a text and in a check", () => {
+    expect(usesValue(joined("twitch.send_chat", { message: "{{ event.member.name }} came from {{ event.invite.name | \"somewhere\" }}", sendAs: "bot" }), "event.invite")).toBe(true);
+    expect(usesValue(joined("flow.condition", { when: { all: [{ field: "event.invite.name", op: "eq", value: "Instagram" }] } }), "event.invite")).toBe(true);
+  });
+
+  test("not another value, or a text that only looks like it", () => {
+    expect(usesValue(joined("twitch.send_chat", { message: "event.invite.name {{ event.member.name }}", sendAs: "bot" }), "event.invite")).toBe(false);
+    expect(usesValue(null, "event.invite")).toBe(false);
+  });
+});
 
 describe("usesOfStep", () => {
   test("finds the trigger's values in later text and conditions, by setting", () => {

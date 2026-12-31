@@ -76,6 +76,13 @@ const COUNTED: Record<
   max_messages: allRows("discord_built_messages"),
   max_message_schedules: allRows("discord_message_schedules"),
   max_stat_channels: allRows("discord_stat_channels"),
+  // A link that is gone from Discord does nothing any more.
+  max_invite_extras: (client, { guildId }) =>
+    client
+      .from("discord_invite_extras")
+      .select("id, discord_invite_links!inner(gone_at)", ONLY_COUNT)
+      .eq("guild_id", guildId)
+      .is("discord_invite_links.gone_at", null),
   // Workflows that start with a slash command. One that is off has no command in Discord.
   max_commands: (client, { userId }) =>
     client

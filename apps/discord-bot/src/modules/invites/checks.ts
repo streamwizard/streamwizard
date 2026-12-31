@@ -3,6 +3,7 @@ import { supabase } from "@repo/supabase";
 import { listActiveServerIds } from "@repo/supabase/queries/discord/servers/servers";
 import { startWorkLoop, type WorkLoop } from "@repo/work-loop";
 import type { Client } from "discord.js";
+import { lastArrivalsDone } from "./link-extras";
 import { inviteTracker } from "./live-tracker";
 
 // A new list of the links of every server that has the tracker on: when the
@@ -37,10 +38,12 @@ export function startInviteChecks(client: Client<true>): void {
   });
 }
 
-/** Resolves when everybody who just joined is saved, within a few seconds. */
+/** Resolves when everybody who just joined is saved and has what comes with their link, within a few seconds. */
 export async function stopInvites(): Promise<void> {
   const checked = loop?.stop();
   loop = null;
   await inviteTracker.stop();
+  // Its last look can have told which link somebody used.
+  await lastArrivalsDone();
   await checked;
 }

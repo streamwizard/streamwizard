@@ -5,7 +5,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(47);
+SELECT plan(52);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('5d000000-0000-4000-8000-0000000000a1', 'discord-limits-a@test.local', '{"provider":"email"}', '{}'),
@@ -20,15 +20,15 @@ SELECT is(
   to_jsonb(l) - ARRAY['updated_at'],
   '{"id": "free", "plan_id": null, "max_servers": 3, "max_alert_targets": 5, "max_clip_rules": 1, "max_reward_roles": 2,
     "max_ticket_panels": 3, "max_voice_hubs": 2, "max_messages": 10, "max_message_schedules": 5, "max_stat_channels": 3,
-    "max_commands": 10}'::jsonb, 'without limits of their own, somebody gets the free row')
+    "max_commands": 10, "max_invite_extras": 10}'::jsonb, 'without limits of their own, somebody gets the free row')
 FROM public.discord_limits_for_user('5d000000-0000-4000-8000-0000000000a1') l;
 
 -- A plan with limits of its own for the other user.
 INSERT INTO public.products (id, name) VALUES ('discord_limits_test', 'Discord limits test');
 INSERT INTO public.plans (id, product_id, name) VALUES ('discord_limits_test_small', 'discord_limits_test', 'Small');
 INSERT INTO public.discord_plan_limits (id, plan_id, max_servers, max_alert_targets, max_clip_rules, max_reward_roles,
-    max_ticket_panels, max_voice_hubs, max_messages, max_message_schedules, max_stat_channels, max_commands)
-  VALUES ('discord_limits_test_small', 'discord_limits_test_small', 1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    max_ticket_panels, max_voice_hubs, max_messages, max_message_schedules, max_stat_channels, max_commands, max_invite_extras)
+  VALUES ('discord_limits_test_small', 'discord_limits_test_small', 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 INSERT INTO public.user_subscriptions (user_id, plan_id, status)
   VALUES ('5d000000-0000-4000-8000-0000000000b1', 'discord_limits_test_small', 'active');
 SELECT is((public.discord_limits_for_user('5d000000-0000-4000-8000-0000000000b1')).id, 'discord_limits_test_small',
@@ -88,6 +88,9 @@ BEGIN
         'INSERT INTO public.discord_stat_channels (guild_id, channel_id, kind, template)
          VALUES ($1, (random() * 1e15)::bigint::text, ''members'', ''{value}'')'
       WHEN 'discord_built_messages' THEN 'INSERT INTO public.discord_built_messages (guild_id, name, draft) VALUES ($1, ''Message'', ''[]'')'
+      WHEN 'discord_invite_extras' THEN
+        'WITH made AS (INSERT INTO public.discord_invite_links (guild_id, code) VALUES ($1, gen_random_uuid()::text) RETURNING guild_id, code)
+         INSERT INTO public.discord_invite_extras (guild_id, code, role_id) SELECT guild_id, code, ''1'' FROM made'
       WHEN 'discord_voice_hubs' THEN
         'INSERT INTO public.discord_voice_hubs (guild_id, lobby_channel_id, category_id)
          VALUES ($1, (random() * 1e15)::bigint::text, ''1'')'
@@ -106,7 +109,8 @@ INSERT INTO kinds VALUES
   (6, 'discord_message_schedules', 'max_message_schedules', 5),
   (7, 'discord_stat_channels', 'max_stat_channels', 3),
   (8, 'discord_voice_hubs', 'max_voice_hubs', 2),
-  (9, 'discord_ticket_categories', 'ticket_subjects', 25);
+  (9, 'discord_ticket_categories', 'ticket_subjects', 25),
+  (10, 'discord_invite_extras', 'max_invite_extras', 10);
 GRANT SELECT ON kinds TO service_role;
 SET LOCAL ROLE service_role;
 
@@ -123,7 +127,7 @@ SELECT is(
     SELECT 1 FROM pg_locks l
     WHERE l.locktype = 'advisory' AND l.pid = pg_backend_pid() AND l.objsubid = 1
       AND (l.classid::bigint << 32 | l.objid::bigint) = hashtextextended(k.limit_name || ':950000000000000001', 0))),
-  9, 'every kind takes a lock for its server');
+  10, 'every kind takes a lock for its server');
 SELECT ok(EXISTS (
     SELECT 1 FROM pg_locks l
     WHERE l.locktype = 'advisory' AND l.pid = pg_backend_pid() AND l.objsubid = 1
@@ -150,6 +154,15 @@ SELECT lives_ok($$INSERT INTO public.discord_ticket_categories (guild_id, slug, 
   VALUES ('950000000000000001', 'old', 'Old', now())$$, 'a subject that was taken away does not count');
 SELECT throws_ok($$UPDATE public.discord_ticket_categories SET archived_at = NULL WHERE slug = 'old'$$,
   '23514', 'discord limit reached: ticket_subjects', 'and cannot come back when the list is full');
+
+-- What a link does for who joins through it, for as long as the link works.
+SELECT lives_ok($$UPDATE public.discord_invite_extras SET welcome_text = 'Hi' WHERE guild_id = '950000000000000001'$$,
+  'what a link does can change at the limit');
+SELECT lives_ok($$UPDATE public.discord_invite_links l SET gone_at = now() WHERE l.guild_id = '950000000000000001'
+    AND l.code = (SELECT min(e.code) FROM public.discord_invite_extras e WHERE e.guild_id = l.guild_id);
+  SELECT pg_temp.add_rows('discord_invite_extras', '950000000000000001')$$, 'a link that is gone makes room for another one');
+SELECT lives_ok($$UPDATE public.discord_invite_links SET gone_at = NULL WHERE guild_id = '950000000000000001'$$,
+  'and is never refused when it turns out to be there');
 
 -- A server has one panel of each name.
 SELECT lives_ok($$INSERT INTO public.discord_ticket_panels (guild_id, name, panel)

@@ -1,6 +1,6 @@
 ---
 title: "Show stats and track invite links"
-description: "Show members or Twitch followers in a Discord channel name, and see which invite link brings people in."
+description: "Show members or Twitch followers in a Discord channel name, see which invite link brings people in, and give a link its own role and welcome text."
 ---
 
 The bot can show a number in a channel's name, such as your Twitch followers, and
@@ -53,6 +53,36 @@ or all time.
 People who joined before you switched it on, or while the bot was offline, aren't
 counted. Somebody who leaves and comes back counts again. A link made here never
 expires, and you can delete it in Discord.
+
+### A role or welcome text for one link
+
+People from your TikTok can get their own role, or read their own welcome.
+
+<Steps>
+  <Step title="Open the link">
+    In the list on **Invites**, select the pencil next to the link.
+  </Step>
+  <Step title="Pick what it gives">
+    Choose a **Role**, write a **Welcome text**, or both. Then select **Save**.
+  </Step>
+</Steps>
+
+- **Role:** anyone with this link gets it, on top of the role for new members.
+- **Welcome text:** replaces the text in your
+  [join message](/discord-bot/roles-and-welcome#welcome-message). The channel,
+  banner and buttons stay the same. Your join message has to be on.
+
+This works for up to 10 links per server. If Discord asks new members to accept
+rules first, they get both after that.
+
+<Note>
+Discord doesn't say which link somebody used, so the bot works it out. The role
+can take up to a minute. When many people join at the same moment, the bot can't
+always tell. They then get your normal text and no extra role.
+</Note>
+
+If you delete a link in Discord, people keep the role they got. If you switch
+invite tracking off, your roles and texts are saved but do nothing.
 
 ## Next steps
 

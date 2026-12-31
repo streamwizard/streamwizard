@@ -6,9 +6,11 @@ import { TtlCache } from "@repo/ttl-cache";
 /** What a problem is about. */
 export interface ProblemPlace {
   guildId: string;
-  feature: "welcome" | "leave" | "boost" | "join_role" | "messages";
-  /** The role of a button. Left out: the whole feature. */
+  feature: "welcome" | "leave" | "boost" | "join_role" | "messages" | "invites";
+  /** The role of a button, or the code of an invite link. Left out: the whole feature. */
   subjectId?: string;
+  /** What the streamer calls that, when they can't tell from the problem which one it is. */
+  about?: string;
 }
 
 // What a streamer has to put right, by its code in discord_server_problems.
@@ -92,7 +94,7 @@ const inWords = new Intl.ListFormat("en");
 
 /** Shows a problem on the dashboard, or says that it is still there. `missing`: the permissions, in the words of Discord's settings. */
 export const showProblem = (
-  { guildId, feature, subjectId = "" }: ProblemPlace,
+  { guildId, feature, subjectId = "", about }: ProblemPlace,
   code: Problem,
   missing: readonly string[] = [],
 ): Promise<void> =>
@@ -101,8 +103,8 @@ export const showProblem = (
     const key = problemKey(feature, subjectId, code);
     if (Date.now() - (problems.get(key) ?? 0) < SAY_AGAIN_MS) return;
     problems.set(key, Date.now());
-    const detail = missing.length > 0 ? `${DETAILS[code]} Give it ${inWords.format(missing)} there.` : DETAILS[code];
-    await reportProblem(supabase, { guildId, feature, subjectId, code, detail });
+    const problem = missing.length > 0 ? `${DETAILS[code]} Give it ${inWords.format(missing)} there.` : DETAILS[code];
+    await reportProblem(supabase, { guildId, feature, subjectId, code, detail: about ? `${about}: ${problem}` : problem });
   });
 
 /** What the open problems of a feature are about, for these codes. */

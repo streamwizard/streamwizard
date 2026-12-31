@@ -4,6 +4,7 @@ import { Suspense, use, useState } from "react";
 import { Copy, Pencil } from "lucide-react";
 import { Badge, IconButton } from "@repo/ui";
 import { useServerOptions } from "@/components/discord/parts/server-options";
+import type { LinkSetup } from "@/lib/discord/invites/extras";
 import {
   followedText,
   hasCrowd,
@@ -14,7 +15,7 @@ import {
   stayedPercent,
 } from "@/lib/discord/invites/overview";
 import { copyInvite } from "./copy-invite";
-import { NameInviteDialog } from "./name-invite-dialog";
+import { EditInviteDialog } from "./edit-invite-dialog";
 
 /** What people are called by their Discord id. Comes in after the page. */
 export type InviterNames = Promise<Map<string, string>>;
@@ -48,6 +49,31 @@ function Origin({ invite, inviters }: { invite: Invite; inviters: InviterNames }
   );
 }
 
+function RoleName({ id }: { id: string }) {
+  const answer = useServerOptions();
+  if (answer.status === "unread") return "a role";
+  const name = answer.roles.find(({ value }) => value === id)?.label;
+  return name ? `@${name}` : "a role that was deleted in Discord";
+}
+
+/** What whoever joins with it gets, on one line. */
+function Extras({ extras: { roleId, welcomeText }, gone }: { extras: NonNullable<Invite["extras"]>; gone: boolean }) {
+  return (
+    <p className="text-sm break-words">
+      {roleId && (
+        <>
+          {gone ? "Gave" : "Gives"}{" "}
+          <Suspense fallback="a role">
+            <RoleName id={roleId} />
+          </Suspense>
+        </>
+      )}
+      {roleId && welcomeText && " · "}
+      {welcomeText && (gone ? "Had its own welcome text" : "Has its own welcome text")}
+    </p>
+  );
+}
+
 /**
  * How many joined next to the best link: in full colour who is still here, then
  * who left, and striped who we couldn't follow. The numbers beside it say the same.
@@ -75,12 +101,14 @@ interface InviteRowProps {
   /** How many people the best link brought in. */
   most: number;
   best?: boolean;
+  setup: LinkSetup;
+  isOn: boolean;
 }
 
 /** One invite link: what it is, what it brought in, and its two buttons. */
-export function InviteRow({ guildId, invite, inviters, most, best = false }: InviteRowProps) {
-  const [naming, setNaming] = useState(false);
-  const { code, kind, joined, stillHere, gone } = invite;
+export function InviteRow({ guildId, invite, inviters, most, best = false, setup, isOn }: InviteRowProps) {
+  const [editing, setEditing] = useState(false);
+  const { code, kind, joined, stillHere, gone, extras } = invite;
   const title = inviteTitle(invite);
   const hasRow = code !== null && kind !== "forgotten";
 
@@ -100,6 +128,7 @@ export function InviteRow({ guildId, invite, inviters, most, best = false }: Inv
           <p className="text-muted-foreground text-sm break-words">
             <Origin invite={invite} inviters={inviters} />
           </p>
+          {extras && <Extras extras={extras} gone={gone} />}
         </div>
         {hasRow && (
           <div className="-my-1.5 flex shrink-0">
@@ -108,10 +137,10 @@ export function InviteRow({ guildId, invite, inviters, most, best = false }: Inv
                 <Copy className="h-4 w-4" />
               </IconButton>
             )}
-            <IconButton variant="ghost" label={`Name ${title}`} onClick={() => setNaming(true)}>
+            <IconButton variant="ghost" label={`Set up ${title}`} onClick={() => setEditing(true)}>
               <Pencil className="h-4 w-4" />
             </IconButton>
-            <NameInviteDialog guildId={guildId} code={code} name={invite.name} open={naming} onOpenChange={setNaming} />
+            {editing && <EditInviteDialog guildId={guildId} code={code} invite={invite} setup={setup} isOn={isOn} onClose={() => setEditing(false)} />}
           </div>
         )}
       </div>

@@ -3,6 +3,7 @@ import * as sentry from "@repo/sentry";
 import { createMessage } from "@repo/discord-message";
 import * as builtMessages from "@repo/supabase/queries/discord/built-messages";
 import * as schedules from "@repo/supabase/queries/discord/servers/message-schedules";
+import * as inviteExtras from "@repo/supabase/queries/discord/servers/invite-extras";
 import * as roleRules from "@repo/supabase/queries/discord/servers/role-rules";
 import * as serverSettings from "@repo/supabase/queries/discord/servers/settings";
 import { ActionError } from "@/lib/action-error";
@@ -32,6 +33,7 @@ const check = spyOn(access, "checkDiscordServer");
 const channel = spyOn(ids, "checkPostChannel");
 const role = spyOn(ids, "checkRoleToGive");
 const rules = spyOn(roleRules, "listRoleRules");
+const listExtras = spyOn(inviteExtras, "listInviteExtras");
 const save = spyOn(serverSettings, "updateServerSettings");
 const refresh = spyOn(discordBot, "refreshServer");
 const post = spyOn(discordBot, "testWelcome");
@@ -44,7 +46,7 @@ const saveDraft = spyOn(builtMessages, "saveBuiltMessageDraft");
 const listTimes = spyOn(schedules, "listMessageSchedules");
 const track = spyOn(tracking, "track");
 const report = spyOn(sentry, "reportError");
-const spies = [signedIn, check, channel, role, rules, save, refresh, post, postLeave, postBoost, publish, getMessage, create, saveDraft, listTimes, track, report];
+const spies = [signedIn, check, channel, role, rules, listExtras, save, refresh, post, postLeave, postBoost, publish, getMessage, create, saveDraft, listTimes, track, report];
 afterAll(() => {
   for (const spy of spies) spy.mockRestore();
   mock.module("next/cache", () => realCache);
@@ -88,6 +90,7 @@ beforeEach(() => {
   signedIn.mockResolvedValue({ user: { id: USER }, supabase: {}, broadcasterId: "1" } as never);
   check.mockResolvedValue(active());
   rules.mockResolvedValue([]);
+  listExtras.mockResolvedValue([]);
   save.mockImplementation(async (_, guildId, patch) => ({ ...SETTINGS, guild_id: guildId, ...patch }) as never);
   refresh.mockResolvedValue({ ok: true, data: { ok: true } });
   publish.mockResolvedValue({ ok: true, data: {} } as never);
@@ -100,6 +103,16 @@ beforeEach(() => {
 });
 
 describe("saveDiscordWelcome", () => {
+  test("refuses a message that an invite link's own text doesn't fit in, except of a link that is gone", async () => {
+    const link = { code: "abc", name: "Instagram", roleId: null, welcomeText: `{server}${"x".repeat(4090)}`, isGone: false };
+    check.mockResolvedValue(active({}, "A server with a long name"));
+    listExtras.mockResolvedValue([link]);
+    expect(await saveDiscordWelcome(wanted)).toMatchObject({ success: false, error: expect.stringContaining('invite link "Instagram" doesn\'t fit') });
+    expect(save).not.toHaveBeenCalled();
+    listExtras.mockResolvedValue([{ ...link, isGone: true }, { ...link, welcomeText: null }]);
+    expect(await saveDiscordWelcome(wanted)).toMatchObject({ success: true });
+  });
+
   test("saves the message and its channel, leaves the role alone, and tells the bot", async () => {
     expect(await saveDiscordWelcome(wanted)).toEqual({ success: true, botKnows: true, switchedOn: true });
     // The first channel also switches it on.

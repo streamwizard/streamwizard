@@ -5,22 +5,21 @@ import type { z } from "zod";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { createBuiltMessage, saveBuiltMessageDraft } from "@repo/supabase/queries/discord/built-messages";
 import { listMessageSchedules } from "@repo/supabase/queries/discord/servers/message-schedules";
-import { listRoleRules } from "@repo/supabase/queries/discord/servers/role-rules";
 import { ActionError } from "@/lib/action-error";
 import { messageStatus } from "@/lib/discord/messages/design";
 import type { Refusal } from "@/lib/discord/messages/refusal";
 import { discordServerPath } from "@/lib/discord/pages";
-import { ROLE_FROM_TWITCH, waitsForRules } from "@/lib/discord/welcome/join-role";
+import { waitsForRules } from "@/lib/discord/welcome/join-role";
 import { discordServerSchema } from "@/schemas/discord";
 import { discordBoostSchema, discordJoinRoleSchema, discordLeaveSchema, discordWelcomeSchema, pickRulesSchema, startRulesSchema } from "@/schemas/discord/welcome";
 import { refuseChannel, refuseDraft } from "@/server/discord/messages/checks";
 import { getMessage, revalidateMessages, tellAboutRoles } from "@/server/discord/messages/rows";
 import { type DiscordActionResult, discordServerAction } from "@/server/discord/servers/action";
 import { discordBot } from "@/server/discord/servers/bot";
-import { checkRoleToGive } from "@/server/discord/servers/checked-ids";
 import { saveDiscordSettings } from "@/server/discord/servers/save-settings";
 import { countSend } from "@/server/discord/servers/send-limit";
 import { saveMemberMessage, type SavedMemberMessage, testMemberMessage } from "@/server/discord/welcome/member-message";
+import { checkNewcomerRole } from "@/server/discord/welcome/newcomer-role";
 import { getRules, giveRoleIfButtonIsGone } from "@/server/discord/welcome/rules";
 
 /** Saves the join message and its channel. The first channel also switches it on. */
@@ -63,13 +62,10 @@ export async function saveDiscordJoinRole(
   return discordServerAction(
     input,
     { schema: discordJoinRoleSchema, tag: "discord.join-role", failed: "Couldn't save the role for new members. Try again in a minute." },
-    async ({ server, settings }, { guildId, roleId, afterRules, buttonText }) => {
+    async (active, { guildId, roleId, afterRules, buttonText }) => {
+      const { settings } = active;
       if (settings.join_role_enabled && !roleId) throw new ActionError("Pick a role, or switch the role for new members off first.");
-      if (roleId && roleId !== settings.join_role_id) {
-        await checkRoleToGive(server, roleId);
-        const rules = await listRoleRules(supabaseAdmin, guildId);
-        if (roleId === settings.live_role_id || rules.some((rule) => rule.role_id === roleId)) throw new ActionError(ROLE_FROM_TWITCH);
-      }
+      if (roleId && roleId !== settings.join_role_id) await checkNewcomerRole(active, roleId);
 
       const text = buttonText || null;
       const buttonChanges = afterRules !== waitsForRules(settings) || (afterRules && text !== settings.rules_button_text);

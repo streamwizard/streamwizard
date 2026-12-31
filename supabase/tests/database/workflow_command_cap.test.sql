@@ -13,8 +13,8 @@ INSERT INTO public.plans (id, product_id, name) VALUES ('command_cap_test', 'com
 INSERT INTO public.workflow_plan_limits (id, plan_id, max_workflows, max_steps_per_workflow, max_runs_per_minute, history_retention_days)
   VALUES ('command_cap_test', 'command_cap_test', 20, 50, 120, 30);
 INSERT INTO public.discord_plan_limits (id, plan_id, max_servers, max_alert_targets, max_clip_rules, max_reward_roles,
-    max_ticket_panels, max_voice_hubs, max_messages, max_message_schedules, max_stat_channels, max_commands)
-  VALUES ('command_cap_test', 'command_cap_test', 3, 0, 0, 0, 0, 0, 0, 0, 0, 2);
+    max_ticket_panels, max_voice_hubs, max_messages, max_message_schedules, max_stat_channels, max_commands, max_invite_extras)
+  VALUES ('command_cap_test', 'command_cap_test', 3, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0);
 INSERT INTO public.user_subscriptions (user_id, plan_id, status) VALUES
   ('5e000000-0000-4000-8000-0000000000a1', 'command_cap_test', 'active'),
   ('5e000000-0000-4000-8000-0000000000b1', 'command_cap_test', 'active');

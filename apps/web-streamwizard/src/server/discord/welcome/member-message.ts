@@ -1,7 +1,10 @@
 import "server-only";
 
 import { revalidatePath } from "next/cache";
-import { validateBoost, validateLeave, validateWelcome, withEachText } from "@repo/discord-message/welcome";
+import type { BuiltMessage } from "@repo/discord-message";
+import { findTextBlock, validateBoost, validateLeave, validateWelcome, withEachText, withText } from "@repo/discord-message/welcome";
+import { supabaseAdmin } from "@repo/supabase/next/admin";
+import { listInviteExtras } from "@repo/supabase/queries/discord/servers/invite-extras";
 import { ActionError } from "@/lib/action-error";
 import { discordServerPath } from "@/lib/discord/pages";
 import type { DiscordMemberMessageForm } from "@/schemas/discord/welcome";
@@ -25,6 +28,15 @@ export interface SavedMemberMessage {
   switchedOn: boolean;
 }
 
+/** An invite link can have a text of its own. It has to fit in the new message too, or whoever joins with that link gets none. */
+async function checkLinkTexts(message: BuiltMessage, server: ActiveServer["server"]): Promise<void> {
+  if (!findTextBlock(message)) return;
+  for (const { welcomeText, isGone, name, code } of await listInviteExtras(supabaseAdmin, server.guild_id)) {
+    const [issue] = welcomeText === null || isGone ? [] : validateWelcome(withText(message, welcomeText), server.name);
+    if (issue) throw new ActionError(`The welcome text of your invite link "${name ?? code}" doesn't fit in this message. ${issue.message}`);
+  }
+}
+
 /**
  * Saves a message about one member and its channel. Only a channel that changed
  * is looked up at Discord: one that was deleted since shows on the page by
@@ -43,6 +55,7 @@ export async function saveMemberMessage(
     const [issue] = validate(one, server.name);
     if (issue) throw new ActionError(index === 0 ? issue.message : `Text ${index + 1}: ${issue.message}`);
   }
+  if (feature === "welcome") await checkLinkTexts(message, server);
   if (!hasOnlyOwnPictures(message, server)) throw new ActionError(NOT_THEIR_PICTURE);
   if (isOn && !channelId) throw new ActionError(`Pick a channel, or switch the ${name} off first.`);
   if (channelId && channelId !== savedChannelId) await checkPlaceFor(server, channelId, message);

@@ -1,6 +1,7 @@
 import { ButtonStyle, ComponentType, type ButtonInteraction } from "discord.js";
 import type { DiscordServerSettings } from "@repo/supabase/queries/discord/servers/settings";
 import type { ExtraActionRow } from "@/lib/built-message";
+import { giveLinkRole } from "@/modules/invites/link-role";
 import { answerPress, PRESS_FAILED } from "@/modules/role-buttons/answer-press";
 import { changeRole } from "@/modules/roles/change-role";
 import { agreedToRules } from "@/modules/workflows/members";
@@ -48,6 +49,8 @@ export function agreeRows(messageId: string, settings: RulesSettings | null): Ex
 export async function handleAgree(interaction: ButtonInteraction, settings: JoinRoleSettings): Promise<void> {
   const { join_role_enabled: isOn, join_role_id: roleId, live_role_id: liveRoleId } = settings;
   await answerPress(interaction, roleId ?? AGREE_BUTTON_ID, async ({ guild, member }) => {
+    // Also for somebody who had the join role already: the link they came in with can have one too.
+    if (!member.pending) giveLinkRole(member, liveRoleId);
     // Discord sends the member along with the press, so these are their roles at that moment.
     if (isOn && roleId && member.roles.cache.has(roleId)) return ANSWERS.has_role;
     agreedToRules(member);
