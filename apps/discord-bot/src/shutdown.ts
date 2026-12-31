@@ -23,9 +23,8 @@ const STOP_MS = 3_000;
  */
 export async function stopJobs(requests: Promise<void>): Promise<void> {
   const everyServer = Promise.allSettled([requests, stopServerChecks(), stopTicketSweeper(), stopMessageSchedules(), stopQueueRounds(), stopInvites(), stopAnalytics(), stopHistory(), stopLeaverChecks()]);
-  await stopLogWorker();
-  await stopAnnouncementScheduler();
-  // Closes open voice sessions, so nobody loses the time they spent there.
-  await shutdownTracker();
+  // Closes open voice sessions, so nobody loses the time they spent there. Next
+  // to the others: a post that Discord doesn't answer can take a while.
+  await Promise.all([shutdownTracker(), stopLogWorker(), stopAnnouncementScheduler()]);
   await Promise.race([everyServer, Bun.sleep(STOP_MS)]);
 }
