@@ -1,0 +1,33 @@
+name: Cross-folder Check
+
+# Runs the TypeScript tests that read a file outside their own app or package:
+# a migration, a page of the docs, a screen of the phone app. pr-check.yml only
+# runs the tests of packages that changed, and doesn't see those files.
+# cross-folder-tests.sh finds them.
+#
+# Called by ci.yml for every pull request, and by staging-check.yml for every
+# merge. It takes seconds, so it doesn't look at what changed.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.4.2"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Tests that read other folders
+        run: .github/scripts/cross-folder-tests.sh --run

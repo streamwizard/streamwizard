@@ -119,6 +119,11 @@ jobs:
     if: needs.changes.outputs.scripts == 'true'
     uses: ./.github/workflows/scripts-check.yml
 
+  # Always, whatever the PR touches: these tests read files in many folders.
+  cross-folder:
+    name: Cross-folder
+    uses: ./.github/workflows/cross-folder-check.yml
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest
@@ -147,7 +152,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, code, packages, db, docs, rust, android, obs-plugin, obs-container, backup, app-images, scripts, secrets]
+    needs: [changes, code, packages, db, docs, rust, android, obs-plugin, obs-container, backup, app-images, scripts, cross-folder, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any check failed or was cancelled
