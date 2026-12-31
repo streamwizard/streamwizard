@@ -299,7 +299,8 @@ Done once, signed in as the Google account that owns (or manages) the StreamWiza
 |----------|------|
 | `PBS_URL`, `PBS_NAMESPACE`, `PBS_TOKEN_ID`, `PBS_TOKEN_SECRET` | The backup server (production only). Without all four the backup poller doesn't start and `/internal/backups` answers 404. The token is read-only |
 | `PBS_DATASTORE` | Optional, default `nas-backups` |
-| `PVE_HOSTS` | The Proxmox hosts as a JSON array, read by `modules/backups/config.ts` |
+| `PBS_FINGERPRINT` | Optional: the SHA-256 fingerprint of the backup server's own certificate. Only that certificate is accepted then (see `packages/proxmox/README.md`) |
+| `PVE_HOSTS` | The Proxmox hosts as a JSON array, read by `modules/backups/config.ts`. The fields are in `packages/proxmox/README.md` |
 | `BACKUP_POLL_SECONDS` | How often the poller runs on its own, default 6 hours. A webhook also starts a poll |
 | `BACKUP_WEBHOOK_SECRET` | What the Proxmox webhooks send in `X-Proxmox-Webhook-Token` (secret). Unset: the receiver is off |
 | `POSTHOG_WEBHOOK_SECRET` | What PostHog sends with an email unsubscribe (secret). Unset: the receiver is off |

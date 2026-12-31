@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { certificateFingerprintSchema } from "@repo/proxmox";
 import { serviceJwksJson } from "@repo/service-token/jwks";
 import { servicePublicKeys } from "@repo/service-token/public-keys";
 import { kmsEnv } from "@repo/service-token/kms-env";
@@ -233,7 +234,10 @@ export const envSchema = z.object({
   PBS_NAMESPACE: z.string().min(1).optional(),
   PBS_TOKEN_ID: z.string().min(1).optional(),
   PBS_TOKEN_SECRET: z.string().min(1).optional(),
-  // JSON array of {name, url, tokenId, tokenSecret}, one per PVE host
+  // SHA-256 fingerprint of the backup server's own certificate. Only that
+  // certificate is accepted then. Unset: the normal certificate checks.
+  PBS_FINGERPRINT: certificateFingerprintSchema.optional(),
+  // JSON array of {name, url, tokenId, tokenSecret, node?, fingerprint?}, one per PVE host
   // (PVEAuditor tokens). Parsed in modules/backups/config.ts.
   PVE_HOSTS: z.string().optional(),
   // Backups run once a day and webhooks report each run (plus a poll a

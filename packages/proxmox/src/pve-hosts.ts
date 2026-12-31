@@ -1,14 +1,17 @@
 import { z } from "zod";
+import { certificateFingerprintSchema } from "./fingerprint";
 
 export const pveHostSchema = z.object({
   /** Our label for the host, also the webhook `source` (e.g. "pve1"). */
   name: z.string().min(1),
-  /** https://pve1.<tailnet>.ts.net:8006 — no /api2/json suffix. */
+  /** https://host:8006, without /api2/json. */
   url: z.string().url(),
   tokenId: z.string().min(1),
   tokenSecret: z.string().min(1),
   /** PVE node name, when it isn't `name`. Influx rows carry the node name. */
   node: z.string().min(1).optional(),
+  /** Fingerprint of the host's own certificate. Without it the normal certificate checks apply. */
+  fingerprint: certificateFingerprintSchema.optional(),
 });
 
 export type PveHostConfig = z.infer<typeof pveHostSchema>;

@@ -257,3 +257,16 @@ describe("LIVE_MIN_APP_VERSION and LIVE_PLUGIN_MIN_VERSION", () => {
     }
   });
 });
+
+describe("PBS_FINGERPRINT", () => {
+  const parse = (value?: string) => envSchema.safeParse({ ...base, PBS_FINGERPRINT: value });
+
+  test("is optional, and takes a SHA-256 fingerprint with or without colons", () => {
+    expect(parse(undefined).success).toBe(true);
+    expect(parse(Array(32).fill("AB").join(":")).data?.PBS_FINGERPRINT).toBe("ab".repeat(32));
+  });
+
+  test("a value that isn't one stops the start", () => {
+    for (const value of ["", "ab".repeat(20), "not a fingerprint"]) expect(parse(value).success).toBe(false);
+  });
+});
