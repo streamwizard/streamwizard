@@ -91,6 +91,7 @@ import {
   type EditorSnapshot,
   type EditStep,
 } from "./overlay-editor-history";
+import { fillConfig, isUnsaved } from "./overlay-editor-unsaved";
 
 /**
  * Whatever the database holds, the editor works on a clean tree: no empty
@@ -243,6 +244,11 @@ interface OverlayEditorState {
     updates: Partial<OverlayItem>,
     options?: { history?: boolean; step?: string }
   ) => void;
+  /**
+   * Fills in what an item's config is missing and the editor looked up itself.
+   * Not an edit: undo never takes it back, and it is stored with the next save.
+   */
+  fillConfig: (id: string, values: Record<string, unknown>) => void;
   /** Both ask first (`removing`) when a workflow uses something that would go. */
   removeItem: (id: string) => void;
   removeSelectedItems: () => void;
@@ -328,18 +334,6 @@ interface OverlayEditorState {
 
 /** What an edit makes of the overlay. A part it leaves out stays as it is. */
 type SceneChange = Partial<EditorSnapshot>;
-
-/**
- * Whether the overlay in the editor differs from the one that is stored. While
- * a save has no answer yet either of the two can be the stored one, so then it
- * has to be the same as both.
- */
-function isUnsaved({ scene, saved, pendingSave, unconfirmedSave }: OverlayEditorState): boolean {
-  if (!scene) return false;
-  const current = snapshotOf(scene);
-  const sent = pendingSave ?? unconfirmedSave;
-  return !saved || !sameSnapshot(current, saved) || (sent !== null && !sameSnapshot(current, snapshotOf(sent)));
-}
 
 /** Every write to the scene or to a save goes through here, so `isDirty` is worked out and never set. */
 function commit(partial: Partial<Omit<OverlayEditorState, "isDirty">>): void {
@@ -800,6 +794,11 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
       history,
       step: step === undefined ? ownStep : { name: step },
     });
+  },
+
+  fillConfig: (id, values) => {
+    const filled = fillConfig(get(), id, values);
+    if (filled) commit(filled);
   },
 
   removeItem: (id) => {

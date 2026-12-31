@@ -197,7 +197,7 @@ describe("edits that belong together", () => {
     editor().toggleItemLock("a");
     editor().undo();
     const { history } = editor();
-    editor().updateItem("a", { config: config({ text: "one", color: "#fff", instance_id: "i" }) }, { history: false });
+    editor().updateItem("a", { h: 150 }, { history: false });
     expect(editor().isDirty).toBe(true);
     expect(editor().history).toBe(history);
   });
@@ -293,6 +293,68 @@ describe("with a save under way", () => {
     // Sending it again and being refused doesn't say what is stored either.
     expect(editor().startSave()).toBe(sent);
     editor().failSave(sent);
+    expect(editor().isDirty).toBe(true);
+  });
+});
+
+describe("what the editor fills in by itself", () => {
+  const FOUND = { instance_id: "i", field_values: { goal: 5 } };
+  const placed = { widget_id: "w", instance_id: "" };
+  const filled = config({ ...placed, ...FOUND });
+
+  beforeEach(() => {
+    editor().setScene(makeScene([makeItem("a", 1, { config: config(placed) }), makeItem("b", 2)]));
+  });
+
+  test("leaves a saved overlay saved, and goes along with the next save", () => {
+    editor().fillConfig("a", FOUND);
+    expect(item("a").config).toEqual(filled);
+    expect(editor()).toMatchObject({ isDirty: false, history: { past: [], future: [] } });
+    expect(editor().startSave()).toBeNull();
+
+    editor().renameItem("b", "Title");
+    expect(editor().isDirty).toBe(true);
+    expect(editor().startSave()!.items.find((i) => i.id === "a")!.config).toEqual(filled);
+  });
+
+  test("leaves unsaved work unsaved, and undoing that work is saved with the value still there", () => {
+    editor().renameItem("a", "Title");
+    editor().fillConfig("a", FOUND);
+    expect(editor().isDirty).toBe(true);
+
+    editor().undo();
+    expect(editor().isDirty).toBe(false);
+    expect(item("a")).toMatchObject({ label: "a", config: filled });
+    editor().redo();
+    expect(editor().isDirty).toBe(true);
+    expect(item("a")).toMatchObject({ label: "Title", config: filled });
+  });
+
+  test("never replaces a value that is there, like one typed while it was looked up", () => {
+    editor().updateItem("a", { config: config({ ...placed, field_values: { goal: 9 } }) });
+    editor().fillConfig("a", FOUND);
+    expect(item("a").config).toEqual(config({ widget_id: "w", instance_id: "i", field_values: { goal: 9 } }));
+    expect(editor().isDirty).toBe(true);
+  });
+
+  test("changes nothing when nothing is missing, or the item is gone", () => {
+    editor().fillConfig("a", FOUND);
+    const { scene, history } = editor();
+    editor().fillConfig("a", { instance_id: "other", field_values: {} });
+    editor().fillConfig("gone", FOUND);
+    expect(editor().scene).toBe(scene);
+    expect(editor().history).toBe(history);
+  });
+
+  test("while a save is under way: the answer keeps it, and the overlay is saved", () => {
+    editor().renameItem("a", "Sent");
+    const sent = editor().startSave()!;
+    editor().fillConfig("a", FOUND);
+    editor().finishSave(sent, { ...structuredClone(sent), version: "v2" });
+    expect(editor()).toMatchObject({ isDirty: false, pendingSave: null, scene: { version: "v2" } });
+    expect(item("a").config).toEqual(filled);
+
+    editor().renameItem("a", "Later");
     expect(editor().isDirty).toBe(true);
   });
 });

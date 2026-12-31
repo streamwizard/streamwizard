@@ -39,7 +39,7 @@ export async function LegacyOverlayUrlBanner({ userId }: LegacyOverlayUrlBannerP
     <Alert className="mb-4 border-amber-500/40">
       <ShieldAlert className="h-4 w-4 text-amber-500" aria-hidden />
       <AlertTitle>
-        {retired ? `${overlays} stopped loading in OBS` : `${overlays} still use an old URL`}
+        {retired ? `${overlays} stopped loading in OBS` : `${overlays} still ${count === 1 ? "uses" : "use"} an old URL`}
       </AlertTitle>
       <AlertDescription>
         <p>
