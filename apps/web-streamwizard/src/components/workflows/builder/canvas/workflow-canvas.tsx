@@ -10,7 +10,7 @@ import { InsertEdge, PlainEdge } from "./insert-edge";
 import { type FlowEdge, type FlowNode, layoutWorkflow } from "./layout";
 import { useBuilderStatus } from "../builder-status";
 import { StepNode } from "./step-node";
-import { showsOutcomeBubble } from "./step-outcome";
+import { hasNoteBeside } from "./step-outcome";
 import { MOVE_DRAG_TYPE, STEP_DRAG_TYPE } from "./use-step-drop";
 
 const NODE_TYPES = { step: StepNode, add: AddNode };
@@ -57,7 +57,7 @@ function Canvas() {
   const { outcomes } = useBuilderStatus();
   // A card with a note beside it sits above the cards next to it, so the note isn't hidden under them.
   const shown = useMemo(
-    () => nodes.map((n) => (n.type === "step" && showsOutcomeBubble(outcomes.get(n.data.nodeId)) ? { ...n, zIndex: 10 } : n)),
+    () => nodes.map((n) => (n.type === "step" && hasNoteBeside(outcomes.get(n.data.nodeId)) ? { ...n, zIndex: 10 } : n)),
     [nodes, outcomes],
   );
   const { screenToFlowPosition, getViewport, setCenter } = useReactFlow();

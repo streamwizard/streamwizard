@@ -24,7 +24,7 @@ const noPings = { parse: [] };
 /** What stands under "used /name" now. The other copy of the bot may have put it there, so not editReply(): that wants its own reply. */
 const replaceReply = (interaction: ChatInputCommandInteraction, said: Said) => interaction.webhook.editMessage("@original", { ...said, allowedMentions: noPings });
 
-type Started = { event: NeutralEventOf<"command.used">; answers: boolean };
+type Started = { event: NeutralEventOf<"command.used">; answers: boolean; giveBack(): void };
 type Outcome = { said: Said; isAnswer: boolean; starts?: Started };
 
 /**
@@ -36,12 +36,14 @@ type Outcome = { said: Said; isAnswer: boolean; starts?: Started };
 async function start(interaction: ChatInputCommandInteraction, server: CommandServer, { said, starts }: Outcome): Promise<void> {
   if (!starts) return;
   const { applicationId, token } = interaction;
-  const { event, answers } = starts;
+  const { event, answers, giveBack } = starts;
   let isTaken = false;
   await keepOpenFor(
     handIn(server, event, { applicationId, token }).then(async (taken) => {
       isTaken = taken;
-      if (!taken) await replaceReply(interaction, { content: TRY_LATER });
+      if (taken) return;
+      giveBack();
+      await replaceReply(interaction, { content: TRY_LATER });
     }),
   );
   if (!isTaken || !answers) return;

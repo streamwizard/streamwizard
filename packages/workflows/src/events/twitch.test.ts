@@ -129,6 +129,26 @@ describe("mapTwitchEvent", () => {
     });
   });
 
+  test("a chat message is what the person typed, without what Twitch puts around a reply or /me", () => {
+    const said = (text: string, isReply = false) => {
+      const parent = { parent_message_id: "p", parent_message_body: "Hi", parent_user_id: "1", parent_user_name: "StreamWizard", parent_user_login: "streamwizard" };
+      const thread = { thread_message_id: "p", thread_user_id: "1", thread_user_name: "StreamWizard", thread_user_login: "streamwizard" };
+      const reply = isReply ? { ...parent, ...thread } : null;
+      const e = map("channel.chat.message", { ...bc, chatter_user_id: "200", chatter_user_login: "viewer", chatter_user_name: "Viewer", message_id: "c", message: { text, fragments: [] }, color: "", badges: [], message_type: "text", reply });
+      const { text: typed, command, args } = e?.data as { text: string; command: string; args: string };
+      return [typed, command, args];
+    };
+    expect(said("@StreamWizard !so alex", true)).toEqual(["!so alex", "!so", "alex"]);
+    expect(said("@StreamWizard  !so alex", true)[1]).toBe("!so");
+    expect(said("\u0001ACTION !so alex\u0001")).toEqual(["!so alex", "!so", "alex"]);
+    expect(said("\u0001ACTION @StreamWizard !so alex\u0001", true)).toEqual(["!so alex", "!so", "alex"]);
+    // Only the name Twitch put there goes.
+    expect(said("@StreamWizard @alex hi", true)[0]).toBe("@alex hi");
+    expect(said("@StreamWizardFan !so", true)[0]).toBe("@StreamWizardFan !so");
+    // Typed by hand, so not a reply.
+    expect(said("@StreamWizard !so alex")).toEqual(["@StreamWizard !so alex", "", ""]);
+  });
+
   test("an unused type maps to null; a malformed payload throws", () => {
     expect(mapTwitchEvent({ subscriptionType: "channel.ban", event: {}, ...meta })).toBeNull();
     expect(() => mapTwitchEvent({ subscriptionType: "channel.raid", event: { viewers: "x" }, ...meta })).toThrow();

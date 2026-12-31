@@ -47,12 +47,14 @@ export function createWorkflowIntake(deps: WorkflowIntakeDeps) {
   }
 
   /** What the bot or the streamer says in this channel, so the engine can see that a message it sent did arrive. */
-  function rememberOwnChat(event: NeutralEvent): void {
+  function rememberOwnChat(event: NeutralEvent, raw: unknown): void {
     if (event.type !== "stream.chat_message" || !deps.rememberSentChat) return;
-    const { user, text, messageId, sourceBroadcasterId } = event.data;
+    const { user, messageId, sourceBroadcasterId } = event.data;
     if (user.id !== deps.botUserId && user.id !== event.broadcasterId) return;
     // Shared chat: said in the other channel.
     if (sourceBroadcasterId && sourceBroadcasterId !== event.broadcasterId) return;
+    // As it was sent: a reply or /me typed by hand isn't one of our messages. The mapper checked its shape.
+    const { text } = (raw as { message: { text: string } }).message;
     deps.rememberSentChat(sentChatKey(event.broadcasterId, user.id, text), messageId);
   }
 
@@ -67,7 +69,7 @@ export function createWorkflowIntake(deps: WorkflowIntakeDeps) {
     if (!userId) return false;
     const event = mapTwitchEvent(n);
     if (!event) return false;
-    rememberOwnChat(event);
+    rememberOwnChat(event, n.event);
     return queueFor(userId, event);
   }
 

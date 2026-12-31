@@ -135,7 +135,8 @@ describe("the welcome message", () => {
   test("with more texts everybody gets one of them, never the one before again", async () => {
     const texts = ["Hey {user}", "{user} is here"];
     const message = design(embed({ description: "Welcome {user}" }), embed({ description: "Read the rules" }));
-    for (let i = 0; i < 12; i++) await memberJoined(join(), settings({ welcome_message: message, welcome_texts: texts }));
+    // They are picked at random. With 12 joins one of them never came up in 1 of 1,000 runs.
+    for (let i = 0; i < 40; i++) await memberJoined(join(), settings({ welcome_message: message, welcome_texts: texts }));
     const said = posted.map(({ body }) => (body.embeds as { description: string }[])[0]!.description.replace(/<@\d+>/, "{user}"));
     expect([...new Set(said)].sort()).toEqual(["Hey {user}", "Welcome {user}", "{user} is here"]);
     expect(said.filter((text, i) => text === said[i - 1])).toEqual([]);

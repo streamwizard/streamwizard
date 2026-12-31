@@ -1,4 +1,5 @@
 import { outputValue, NOT_A_NUMBER, NOT_YES_NO, ValueProblem } from "@repo/workflows/definition/value-update";
+import { cutText } from "@repo/workflows/lib/text";
 import { UnknownVariableError } from "@repo/workflows/variables/resolve";
 import { StateRefusedError, StepError, type StepOutputValues } from "../types";
 
@@ -20,7 +21,7 @@ export function shown(value: unknown): string {
   const output = outputValue(value);
   if (output === null || output === "") return "empty";
   if (typeof output === "boolean") return output ? "Yes" : "No";
-  return String(output).slice(0, 60);
+  return cutText(String(output), 60);
 }
 
 /**

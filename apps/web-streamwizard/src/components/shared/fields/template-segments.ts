@@ -1,25 +1,13 @@
+import { type TemplateSegment, templateSegments } from "@repo/workflows/variables/resolve";
+
 /**
  * A template string as text and value pieces: "Thanks {{ event.from.name }}!"
  * is text, a value, text. The editor draws each value as a chip; joining the
  * pieces gives back the exact stored string, filters and spacing included.
+ * The engine's own reading, so a chip is always something it fills in.
  */
-
-export type TemplateSegment = { type: "text"; text: string } | { type: "value"; raw: string; path: string; fallback: string };
-
-const TOKEN = /\{\{\s*([A-Za-z0-9_.-]{1,200})\s*(?:\|(?:\s*"([^"{}]*)"\s*|[^}]*))?\}\}/g;
-
-export function parseTemplate(value: string): TemplateSegment[] {
-  const segments: TemplateSegment[] = [];
-  let last = 0;
-  for (const match of value.matchAll(TOKEN)) {
-    const index = match.index ?? 0;
-    if (index > last) segments.push({ type: "text", text: value.slice(last, index) });
-    segments.push({ type: "value", raw: match[0], path: match[1] ?? "", fallback: match[2] ?? "" });
-    last = index + match[0].length;
-  }
-  if (last < value.length) segments.push({ type: "text", text: value.slice(last) });
-  return segments;
-}
+export type { TemplateSegment };
+export const parseTemplate = templateSegments;
 
 export function joinTemplate(segments: readonly TemplateSegment[]): string {
   return segments.map((segment) => (segment.type === "text" ? segment.text : segment.raw)).join("");

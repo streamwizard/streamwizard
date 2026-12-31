@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { ChatCommandRow } from "@repo/supabase/queries/commands/chat-commands";
 import { BUILTIN_IDS, builtinOf } from "./builtins";
 import { findCommand, readCommand, workflowCommandName } from "./match";
-import { answerOf, commandFromRow, CommandSchema, commandToRow, defaultCommand, needsLink } from "./schema";
+import { answerOf, commandFromRow, CommandSchema, commandToRow, defaultCommand, needsLink, TypedCommandSchema } from "./schema";
 import { command } from "./test-support";
 
 const problem = (settings: object) => CommandSchema.safeParse({ names: ["hi"], answer: "Hi", ...settings }).error?.issues[0]?.message;
@@ -21,6 +21,14 @@ test("an answer never becomes a Twitch command, and has only values the bot know
   expect(problem({ answer: "{{ event.commands }}" })).toContain("event.commands");
   expect(problem({ answer: "{{ event.commands }}", builtin: "commands" })).toBeUndefined();
   expect(problem({ answer: "{{ state.deaths }} {{ viewer.points }} {{ global.random_number }}" })).toBeUndefined();
+});
+
+test("a value the bot can't read is refused when it's typed, and a saved command keeps working", () => {
+  const settings = { names: ["hi"], answer: "Hi {{ event.name | friend }}" };
+  const [issue] = TypedCommandSchema.safeParse(settings).error?.issues ?? [];
+  expect(issue).toMatchObject({ path: ["answer"], message: expect.stringContaining('"{{ event.name | friend }}" as it\'s typed') });
+  expect(TypedCommandSchema.safeParse({ ...settings, answer: 'Hi {{ event.name | "friend" }}' }).success).toBe(true);
+  expect(CommandSchema.safeParse(settings).success).toBe(true);
 });
 
 test("it needs a platform and something to say", () => {

@@ -12,15 +12,20 @@ function scheduleTimeZone(node: WorkflowDefinition["nodes"][number]): string | u
 }
 
 /**
- * The timezone a workflow's date, time and weekday go by: the one its schedule
- * runs in, so there is one setting and not two, else its own.
+ * The timezone a workflow's date, time and weekday go by: the one of the
+ * schedule that starts it, so there is one setting and not two, else its own.
+ * The schedule of another step only counts in a workflow saved before it had
+ * its own.
  */
 export function workflowTimeZone(def: WorkflowDefinition): string {
+  const trigger = def.nodes.find((node) => getStep(node.type)?.kind === "trigger");
+  const own = (trigger && scheduleTimeZone(trigger)) ?? def.timeZone;
+  if (own) return own;
   for (const node of def.nodes) {
     const zone = scheduleTimeZone(node);
     if (zone) return zone;
   }
-  return def.timeZone ?? "UTC";
+  return "UTC";
 }
 
 /**

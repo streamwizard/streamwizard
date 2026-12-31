@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { BuiltinId } from "./builtins";
 import { workflowCommandName } from "./match";
 import { COMMAND_LIMITS, commandToRow, defaultCommand } from "./schema";
-import type { CommandValue } from "./values";
+import { type CommandValue, refuseUnreadValue } from "./values";
 
 /** The viewer queue: how one can be set, and opening it. The Twitch bot fills it; the dashboard and the workflow engine take from it. */
 
@@ -36,7 +36,8 @@ export const QueueSettingsSchema = z.object({
     .max(QUEUE_LIMITS.turnText, `Keep it under ${QUEUE_LIMITS.turnText} characters.`)
     // Twitch reads those as a chat command, like /ban.
     .refine((text) => !/^[/.]/.test(text), "The text can't start with / or a dot.")
-    .refine((text) => templatePaths(text).every((path) => known.has(path)), "There's a value in it that the queue doesn't know. Remove the red one."),
+    .refine((text) => templatePaths(text).every((path) => known.has(path)), "There's a value in it that the queue doesn't know. Remove the red one.")
+    .superRefine((text, ctx) => refuseUnreadValue(text, ctx)),
 }) satisfies z.ZodType<QueueSettings>;
 
 /** What chat types for the queue. */

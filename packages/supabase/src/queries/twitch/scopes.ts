@@ -51,10 +51,12 @@ export async function listConnectedTwitchChannels(
 
 /** Every integration holding a token, for the hourly validation sweep. */
 export async function listTwitchIntegrationsWithToken(client: DBClient): Promise<{ twitch_user_id: string }[]> {
-  const { data, error } = await client
-    .from("integrations_twitch")
-    .select("twitch_user_id")
-    .not("access_token_ciphertext", "is", null);
-  if (error) throw error;
-  return data ?? [];
+  return fetchAllPages((from, to) =>
+    client
+      .from("integrations_twitch")
+      .select("twitch_user_id")
+      .not("access_token_ciphertext", "is", null)
+      .order("user_id")
+      .range(from, to),
+  );
 }

@@ -31,6 +31,7 @@ let settings: Settings;
 let identity: { userId: string; discord: { userId: string; username: string | null } | null } | null;
 let preferences: { discord_live_notifications: boolean } | null;
 let latest: Post | null;
+let liveStreamId: string | null;
 let sends: [string, unknown][];
 let edits: [string, string, unknown][];
 let inserts: Record<string, unknown>[];
@@ -70,6 +71,11 @@ mock.module("@repo/supabase/queries/users/user", () => ({
   ...realUserQueries,
   getTwitchIntegrationByBroadcasterId: async () => null,
   getUserPreferencesByUserId: async () => preferences,
+}));
+const realLiveStatus = await import("@repo/supabase/queries/stream/live-status");
+mock.module("@repo/supabase/queries/stream/live-status", () => ({
+  ...realLiveStatus,
+  getLiveStream: async () => liveStreamId && { streamId: liveStreamId, startedAt: null },
 }));
 mock.module("@repo/supabase/queries/discord/live", () => ({
   getLatestLivePost: async () => latest,
@@ -160,6 +166,7 @@ beforeEach(() => {
   identity = { userId: "u1", discord: { userId: "d1", username: "disc" } };
   preferences = { discord_live_notifications: true };
   latest = null;
+  liveStreamId = "s0";
   sends = [];
   edits = [];
   inserts = [];
@@ -317,6 +324,16 @@ describe("refreshGoLive", () => {
     expect(await mod.refreshGoLive("b1", { title: "New", categoryName: "New" })).toBe("skipped");
     latest = null;
     expect(await mod.refreshGoLive("b1", { title: "New", categoryName: "New" })).toBe("skipped");
+    expect(edits).toHaveLength(0);
+    expect(detailUpdates).toHaveLength(0);
+  });
+
+  it("leaves the post of a stream that is over alone, also when the channel is live again", async () => {
+    latest = post();
+    for (const id of [null, "s1"]) {
+      liveStreamId = id;
+      expect(await mod.refreshGoLive("b1", { title: "New title", categoryName: "New game" })).toBe("skipped");
+    }
     expect(edits).toHaveLength(0);
     expect(detailUpdates).toHaveLength(0);
   });

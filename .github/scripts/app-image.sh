@@ -6,9 +6,10 @@
 #       "build=false" when the registry has it, so an app that didn't change isn't
 #       built, and an undone change takes the image from before.
 #   app-image.sh release <app> <tag>
-#       Moves the tag `edge` to that image and tells Dokploy to deploy it. Does
-#       nothing when `edge` is that image already, except in a run that was
-#       started again or by hand: then the deploy may be what went wrong.
+#       Moves the tag `edge` to that image and tells Dokploy to deploy it. Once
+#       Dokploy says yes, the tag `deployed` moves too. Does nothing when both are
+#       that image already, except in a run that was started again or by hand.
+#       So a deploy that Dokploy refused is done by the next run.
 #
 # The log is public: it never prints the address that starts a deploy.
 #
@@ -61,7 +62,7 @@ find_image() {
 }
 
 release() {
-  local tip new hook line address answer
+  local tip new hook line address answer deployed
   tip="$(gh api "repos/$REPO/commits/$BRANCH" --jq .sha)"
   if [ "$tip" != "$SHA" ]; then
     echo "$BRANCH has a newer commit. Its own run releases $app."
@@ -72,16 +73,20 @@ release() {
     echo "::error::$image:$tag is not in the registry."
     exit 1
   fi
-  if [ "$new" = "$(digest edge)" ] && [ "${FORCE:-}" != true ]; then
-    echo "$app didn't change. Nothing to deploy."
-    return
-  fi
-  docker buildx imagetools create --tag "$image:edge" "$image@$new"
 
   hook=""
   while read -r line address; do
     if [ "$line" = "$app" ]; then hook="$address"; fi
   done <<<"${DEPLOY_HOOKS:-}"
+  # Without an address nothing is deployed from here, so only the image counts.
+  deployed="$new"
+  if [ -n "$hook" ]; then deployed="$(digest deployed)"; fi
+  if [ "$new" = "$(digest edge)" ] && [ "$new" = "$deployed" ] && [ "${FORCE:-}" != true ]; then
+    echo "$app didn't change. Nothing to deploy."
+    return
+  fi
+  docker buildx imagetools create --tag "$image:edge" "$image@$new"
+
   if [ -z "$hook" ]; then
     echo "::notice::$app has a new image. Dokploy doesn't deploy it from here: DEPLOY_HOOKS has no address for it."
     return
@@ -90,9 +95,10 @@ release() {
   answer="$(jq -nc --arg id "$SHA" --arg text "$app: image of ${SHA:0:8}" '{head_commit: {id: $id, message: $text}}' |
     curl -s -o /dev/null -w '%{http_code}' --max-time 30 -H 'content-type: application/json' -H 'x-github-event: push' --data @- "$hook" 2>/dev/null)" || true
   if [ "$answer" != 200 ]; then
-    echo "::error::Dokploy didn't start the deploy of $app (answer ${answer:-none}). Run this job again."
+    echo "::error::Dokploy didn't start the deploy of $app (answer ${answer:-none}). The next run on $BRANCH tries again. To do it now, start this job again in the newest run."
     exit 1
   fi
+  docker buildx imagetools create --tag "$image:deployed" "$image@$new"
   echo "Dokploy deploys $app."
 }
 

@@ -48,6 +48,22 @@ export async function runRetention(deps: Pick<MaintenanceDeps, "purgeExpiredRuns
   return total;
 }
 
+/** The daily clean-ups. One that fails doesn't stop the ones after it, but it does fail the job, so all of them are tried again. */
+export async function runCleanUps(deps: Pick<MaintenanceDeps, "purgeExpiredRuns" | "pruneRevisions" | "purgeState">): Promise<void> {
+  const failures: unknown[] = [];
+  const attempt = (cleanUp: () => Promise<number>) => cleanUp().catch((error: unknown) => void failures.push(error));
+  const deleted = await attempt(() => runRetention(deps));
+  const versions = await attempt(() => deps.pruneRevisions());
+  const state = await attempt(() => deps.purgeState());
+
+  if (failures.length > 0) {
+    // The worker reports the one thrown here.
+    for (const error of failures.slice(1)) reportError(error, "maintenance.run", { job: "retention" });
+    throw failures[0];
+  }
+  console.log(`[maintenance] retention deleted ${deleted} run(s), ${versions} old version(s) and ${state} saved value row(s)`);
+}
+
 /**
  * Registers the schedules. Idempotent: upsert replaces an existing schedule
  * with the same id. It also drops the job that schedule had waiting, so the
@@ -79,10 +95,7 @@ export function createMaintenanceWorker(deps: MaintenanceDeps, connection: Conne
       const started = performance.now();
       try {
         if (job.name === "retention") {
-          const deleted = await runRetention(deps);
-          const versions = await deps.pruneRevisions();
-          const state = await deps.purgeState();
-          console.log(`[maintenance] retention deleted ${deleted} run(s), ${versions} old version(s) and ${state} saved value row(s)`);
+          await runCleanUps(deps);
         } else if (job.name === "plan-limits") {
           const off = await deps.switchOffOverLimit();
           if (off > 0) console.log(`[maintenance] switched off ${off} workflow(s) over their plan limit`);

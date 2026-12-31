@@ -101,6 +101,8 @@ async function drain(client: Client, signal: AbortSignal): Promise<void> {
     const events = await claimPlatformEvents(supabase, BATCH_SIZE, LEASE_SECONDS);
 
     for (const event of events) {
+      // The rest is claimed again when its lease runs out.
+      if (signal.aborted) return;
       let outcome: PlatformEventOutcome;
       try {
         outcome = await deliverPlatformEvent(client, event);

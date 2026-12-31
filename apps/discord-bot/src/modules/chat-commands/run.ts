@@ -30,8 +30,8 @@ interface Use {
   id: string;
 }
 
-/** "starts": hand in the event to start its workflow. `answers`: that one has an answer of its own. */
-export type DiscordCommandResult = CommandResult | { kind: "starts"; event: NeutralEventOf<"command.used">; answers: boolean };
+/** "starts": hand in the event to start its workflow. `answers`: that one has an answer of its own. `giveBack`: ends the cooldown, for when it couldn't be handed in. */
+export type DiscordCommandResult = CommandResult | { kind: "starts"; event: NeutralEventOf<"command.used">; answers: boolean; giveBack(): void };
 
 /** Runs a command for somebody in a server. Throws when Twitch or the database doesn't answer. */
 export async function runFor(server: CommandServer, command: Command, member: GuildMember, use: Use): Promise<DiscordCommandResult> {
@@ -58,8 +58,9 @@ export async function runFor(server: CommandServer, command: Command, member: Gu
     text: use.text,
   });
   if (result.kind !== "answer" || !result.start) return result;
+  const { giveBack, ...start } = result.start;
   const event = commandUsed({
-    ...result.start,
+    ...start,
     platform: "discord",
     broadcasterId,
     useId: use.id,
@@ -70,5 +71,5 @@ export async function runFor(server: CommandServer, command: Command, member: Gu
     channel: use.channel,
     server: { id: member.guild.id, name: member.guild.name },
   });
-  return { kind: "starts", event, answers: command.workflow?.answers ?? false };
+  return { kind: "starts", event, answers: command.workflow?.answers ?? false, giveBack };
 }

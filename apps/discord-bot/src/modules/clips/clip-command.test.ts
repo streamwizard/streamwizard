@@ -110,6 +110,18 @@ describe("/clip", () => {
     outage.of = null;
     expect((await use("dance"))[0]!.content).toContain("Dance");
   });
+
+  // Discord's codes for an answer that came after three seconds, and for one that the other copy of the bot was first with.
+  test.each([
+    ["an answer that came too late is no reason to wait", 10062, "clips.twitch.tv/Dance"],
+    ["a clip that the other copy of the bot posted counts", 40060, "One clip at a time."],
+  ])("%s", async (_what, code, next) => {
+    bot.discordAnswers.with = (_method, path) => (path.startsWith("/interactions/") ? Response.json({ code, message: "" }, { status: 400 }) : null);
+    await use("dance");
+    expect(bot.reported).toEqual([]);
+    bot.discordAnswers.with = null;
+    expect((await use("dance"))[0]!.content).toContain(next);
+  });
 });
 
 test.each([

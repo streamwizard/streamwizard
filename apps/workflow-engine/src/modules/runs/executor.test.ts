@@ -13,7 +13,7 @@ import { claimTimeout } from "@/modules/waits/waits";
 import { randomChatterHandler } from "@/modules/steps/twitch/lookups";
 import { servicesWith } from "@/modules/steps/twitch/test-kit";
 import { fakeState } from "@/modules/steps/state/fake-state";
-import { definition, harness, IDS, job } from "./test-kit";
+import { definition, harness, IDS, job, keptResults } from "./test-kit";
 
 describe("executor", () => {
   test("a step of a product the plan doesn't have is skipped and the run goes on", async () => {
@@ -294,6 +294,35 @@ describe("executor", () => {
     expect(h.logs).toEqual([{ seq: 2, nodeId: "act", outcome: "ok", message: "Do nothing", detail: { outputs: { id: "x" } } }]);
   });
 
+  test("a retry after the step's log failed still goes the way the step picked", async () => {
+    const adds = readDefinition({
+      schemaVersion: 1,
+      nodes: [
+        { id: "t", type: "command.used", config: {} },
+        { id: "act", type: "command.add", config: { name: "!a", answer: "hi" } },
+        { id: "answer", type: "flow.wait", config: { seconds: 5 } },
+        ...["taken", "refused"].map((id) => ({ id, type: "flow.end", config: {} })),
+      ],
+      edges: [
+        { from: "t", to: "act", kind: "next" },
+        { from: "act", to: "answer", kind: "path:done" },
+        ...["taken", "refused"].map((id) => ({ from: "act", to: id, kind: `path:${id}` })),
+      ],
+    });
+    let calls = 0;
+    const h = harness({
+      definition: adds,
+      actType: "command.add",
+      stepResults: keptResults(),
+      failFirstLog: true,
+      result: async () => (calls++, { ok: true, outputs: { name: "!a" }, way: "path:done" }),
+    });
+    await expect(h.executor.run(job("act", 2), false)).rejects.toThrow("db blip");
+    expect(await h.executor.run(job("act", 2), false, 2)).toEqual({ kind: "next", nodeId: "answer", delayMs: 0 });
+    expect(calls).toBe(1);
+    expect(h.finished).toEqual([]);
+  });
+
   test("a line too long for the history is cut, not refused, and the run goes on", async () => {
     const long = `Blocked "${"x".repeat(495)}"`;
     const h = harness({ result: async () => ({ ok: true, message: long }) });
@@ -305,6 +334,12 @@ describe("executor", () => {
     await failing.executor.run(job("act", 2), false);
     expect(failing.logs[0]?.message).toBe("x".repeat(499));
     expect(failing.finished).toEqual([{ status: "failed", error: "x".repeat(499) }]);
+  });
+
+  test("a line with half an emoji in it is repaired, not refused", async () => {
+    const h = harness({ result: async () => ({ ok: true, message: "Said \ud83c" }) });
+    await h.executor.run(job("act", 2), false);
+    expect(h.logs[0]?.message).toBe("Said \ufffd");
   });
 
   test("a random split takes a path by weight, and the same one when the job runs again", async () => {

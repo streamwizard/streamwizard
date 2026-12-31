@@ -10,7 +10,7 @@ const [CONNECTED, LOST, BACK, LOW] = ["wf-connected", "wf-lost", "wf-back", "wf-
 type Trigger = { workflow_id: string; trigger_type: string; config: Json; version: number };
 const trigger = (workflow_id: string, trigger_type: string, config: Json = {}): Trigger => ({ workflow_id, trigger_type, config, version: 1 });
 
-function setup(options: { triggers?: Trigger[]; saved?: Map<string, StoredCamera>; startAt?: number; claims?: Set<string>; channel?: string | null; ended?: Map<string, number> } = {}) {
+function setup(options: { triggers?: Trigger[]; saved?: Map<string, StoredCamera>; startAt?: number; claims?: Set<string>; channel?: string | null; ended?: Map<string, number>; loads?: string[] } = {}) {
   let clock = options.startAt ?? 1_800_000_000_000;
   const triggers = options.triggers ?? [
     trigger(CONNECTED, "camera.connected"),
@@ -23,7 +23,7 @@ function setup(options: { triggers?: Trigger[]; saved?: Map<string, StoredCamera
   const watcher = createCameraWatcher({
     triggers: async (_user, type) => triggers.filter((t) => t.trigger_type === type),
     channelId: async () => (options.channel === undefined ? "100" : options.channel),
-    load: async (_user, id) => saved.get(id) ?? null,
+    load: async (_user, id) => (options.loads?.push(id), saved.get(id) ?? null),
     save: async (_user, id, camera) => void saved.set(id, camera),
     claim: async (moment) => {
       if (!options.claims) return true;
@@ -33,6 +33,7 @@ function setup(options: { triggers?: Trigger[]; saved?: Map<string, StoredCamera
     },
     queue: async (job) => void jobs.push(job),
     sessionEndedAt: async (id) => options.ended?.get(id) ?? null,
+    cameraOfSession: async (id) => (id.startsWith("s") ? { id: "cam-1", label: "Phone" } : null),
     now: () => clock,
   });
   type Second = { kbps?: number; session?: string; camera?: string; extra?: Record<string, unknown> } | null;
@@ -178,6 +179,98 @@ describe("camera watcher", () => {
     const gone = setup({ saved: on.saved, startAt: on.clock() + 20_000 });
     await gone.run(5, GOOD);
     expect(gone.told()).toEqual([BACK]);
+  });
+
+  /** The engine stops and a new one starts `gap` seconds later, with only the stored copies. */
+  const restarted = (before: ReturnType<typeof setup>, gap = 5, options: Parameters<typeof setup>[0] = {}) => setup({ saved: before.saved, startAt: before.clock() + gap * 1000, ...options });
+
+  test("an outage goes on after a restart: lost at its time, once, and then back", async () => {
+    const before = setup({ triggers: [trigger(LOST, "camera.lost", { seconds: 30 })] });
+    await before.run(5, GOOD);
+    await before.run(10, NOTHING);
+    const after = restarted(before, 5, { triggers: [trigger(LOST, "camera.lost", { seconds: 30 }), trigger(BACK, "camera.back")] });
+    await after.run(14, NOTHING);
+    expect(after.told()).toEqual([]);
+    await after.run(3, NOTHING);
+    expect(after.told()).toEqual([LOST]);
+    const again = restarted(after);
+    await again.run(60, NOTHING);
+    expect(again.told()).toEqual([]);
+    await again.run(3, GOOD);
+    expect(again.told()).toEqual([BACK]);
+  });
+
+  test("an outage that starts during a restart is told too", async () => {
+    const before = setup();
+    await before.run(5, GOOD);
+    const after = restarted(before);
+    await after.run(20, NOTHING);
+    await after.run(3, GOOD);
+    expect(after.told()).toEqual([LOST, BACK]);
+    expect(after.jobs[0]?.event.data).toEqual({ camera: "Phone" });
+  });
+
+  test("after a longer gap the outage counts from the first sample, not from the last video we stored", async () => {
+    const before = setup();
+    await before.run(5, GOOD);
+    const after = restarted(before, 60);
+    await after.run(8, NOTHING);
+    expect(after.told()).toEqual([]);
+    await after.run(5, NOTHING);
+    expect(after.told()).toEqual([LOST]);
+  });
+
+  test("a session that ends after a restart is an outage, also when it is the only sign", async () => {
+    const before = setup();
+    await before.run(5, GOOD);
+    await before.run(2, { ...GOOD, session: "s2" });
+    const old = restarted(before);
+    await old.watcher.onSessionEnded(USER, "s1");
+    await old.run(12, null);
+    expect(old.told()).toEqual([]);
+    const after = restarted(before);
+    await after.watcher.onSessionEnded(USER, "s2");
+    await after.watcher.onSessionEnded(USER, "unknown");
+    await after.run(12, null);
+    expect(after.told()).toEqual([LOST]);
+  });
+
+  test("the old session of a camera that reconnected before the restart is no outage", async () => {
+    const before = setup();
+    await before.run(5, GOOD);
+    await before.run(2, { ...GOOD, session: "s2" });
+    const after = restarted(before);
+    await after.run(3, NOTHING);
+    await after.run(3, { ...GOOD, session: "s2" });
+    expect(after.told()).toEqual([]);
+  });
+
+  test("a camera that never had video, or was gone too long, stays unknown and isn't looked up every second", async () => {
+    const loads: string[] = [];
+    const h = setup({ loads });
+    await h.run(120, NOTHING);
+    expect(h.told()).toEqual([]);
+    expect(loads.length).toBeLessThan(4);
+    const before = setup();
+    await before.run(5, GOOD);
+    await before.run(3, NOTHING);
+    const after = restarted(before, 700);
+    await after.run(30, NOTHING);
+    expect(after.told()).toEqual([]);
+  });
+
+  test("a low bitrate that was told isn't told again after a restart, until it recovered", async () => {
+    const triggers = [trigger(LOW, "camera.bitrate_low", { kbps: 1500, seconds: 10 })];
+    const before = setup({ triggers });
+    await before.run(20, { kbps: 400 });
+    expect(before.told()).toEqual([LOW]);
+    const after = restarted(before, 5, { triggers });
+    await after.run(30, { kbps: 400 });
+    expect(after.told()).toEqual([]);
+    await after.run(15, GOOD);
+    const again = restarted(after, 5, { triggers });
+    await again.run(15, { kbps: 400 });
+    expect(again.told()).toEqual([LOW]);
   });
 
   test("two engines that see the same thing tell it once", async () => {

@@ -47,4 +47,5 @@ test("the start values are fine, and what is wrong is said in words", () => {
   expect(problem({ max_waiting: Number.NaN })).toBe("Pick a number from 1 to 500.");
   expect(problem({ turn_text: "/ban {{ event.names }}" })).toContain("can't start with /");
   expect(problem({ turn_text: "{{ event.uptime }}" })).toContain("doesn't know");
+  expect(problem({ turn_text: "{{ event.names | nobody }}" })).toContain("as it's typed");
 });

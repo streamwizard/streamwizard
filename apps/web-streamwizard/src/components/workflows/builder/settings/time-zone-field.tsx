@@ -7,7 +7,7 @@ import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { OptionPicker } from "@/components/shared/fields/option-picker";
 import { timeZoneOptions } from "./schedule-value";
 
-/** The workflow's timezone, set on its trigger. A schedule brings its own, which then counts for the whole workflow. */
+/** The workflow's timezone, set on its trigger. A trigger with a schedule brings its own, which then counts for the whole workflow. */
 export function TimeZoneField({ id }: { id: string }) {
   const timeZone = useWorkflowBuilderStore((s) => workflowTimeZone(s.definition));
   const setTimeZone = useWorkflowBuilderStore((s) => s.setTimeZone);

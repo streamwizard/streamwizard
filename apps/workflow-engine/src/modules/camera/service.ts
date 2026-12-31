@@ -14,9 +14,16 @@ import { type CameraWatcherDeps, createCameraWatcher } from "./watcher";
 /** Every replica sees a moment within a second or two of the others; the next one of its kind is at least 5 s away. */
 const CLAIM_SECONDS = 4;
 
-const StoredCameraSchema = z.object({ seenAt: z.number(), awaySince: z.number().nullable() });
+const StoredCameraSchema = z.object({
+  seenAt: z.number(),
+  awaySince: z.number().nullable(),
+  // A copy from before these were stored doesn't have them.
+  sessionId: z.string().optional(),
+  toldLost: z.array(z.string()).optional(),
+  toldLow: z.array(z.string()).optional(),
+});
 
-export function createCameraService(store: Pick<CounterStore, "get" | "set">, deps: Pick<CameraWatcherDeps, "triggers" | "channelId" | "queue" | "sessionEndedAt">) {
+export function createCameraService(store: Pick<CounterStore, "get" | "set">, deps: Pick<CameraWatcherDeps, "triggers" | "channelId" | "queue" | "sessionEndedAt" | "cameraOfSession">) {
   const watcher = createCameraWatcher({
     ...deps,
     load: async (userId, cameraId) => {

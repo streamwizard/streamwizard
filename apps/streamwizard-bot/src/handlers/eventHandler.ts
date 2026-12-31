@@ -49,6 +49,8 @@ export class HandlerRegistry {
   private workflowSink: ((n: TwitchNotificationInput) => Promise<void>) | null = null;
   /** Per channel, done once every event so far knows whether it is new. */
   private readonly claims = new Map<string, Promise<void>>();
+  /** The events being handled, and what is saved next to them. */
+  private readonly running = new Set<Promise<unknown>>();
 
   setWorkflowSink(sink: (n: TwitchNotificationInput) => Promise<void>): void {
     this.workflowSink = sink;
@@ -123,10 +125,26 @@ export class HandlerRegistry {
     return isFirst;
   }
 
+  private track<T>(work: Promise<T>): Promise<T> {
+    this.running.add(work);
+    const done = () => void this.running.delete(work);
+    work.then(done, done);
+    return work;
+  }
+
+  /** Resolves once nothing is running, including what started meanwhile. */
+  async settled(): Promise<void> {
+    while (this.running.size > 0) await Promise.allSettled(this.running);
+  }
+
   /**
    * Process Twitch EventSub events
    */
-  async processTwitchEvent(
+  processTwitchEvent(eventType: EventSubSubscriptionType, data: WebSocketNotificationMessage): Promise<void> {
+    return this.track(this.handleTwitchEvent(eventType, data));
+  }
+
+  private async handleTwitchEvent(
     eventType: EventSubSubscriptionType,
     data: WebSocketNotificationMessage,
   ): Promise<void> {
@@ -150,7 +168,7 @@ export class HandlerRegistry {
       if (!(await this.isFirstDeliveryInTurn(data.metadata.message_id, eventType, broadcasterId))) return;
 
       // Fire-and-forget so the overlay broadcast isn't held up by the insert.
-      streamEventsLogger
+      const logged = streamEventsLogger
         .logTwitchEvent({
           broadcaster_id: broadcasterId,
           event_type: eventType,
@@ -162,10 +180,11 @@ export class HandlerRegistry {
             reportBroadcasterError(supabase, error, "eventsub: log event", broadcasterId, { type: eventType });
           }
         });
+      void this.track(logged);
 
       // Latest follower/sub/cheer/... for the overlay labels, live or not.
       // Not awaited either: it catches and reports its own errors.
-      void recordStreamLabels(broadcasterId, eventType, data.payload.event);
+      void this.track(recordStreamLabels(broadcasterId, eventType, data.payload.event));
     }
 
     // Caught here so a failed broadcast still lets the bot handler run.

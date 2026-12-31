@@ -62,7 +62,7 @@ type Opts = {
 
 function harness(opts: Opts = {}) {
   const skipLines = new Set<string>();
-  const runs: { id: string; finished?: { status: string; error: string | null } }[] = [];
+  const runs: { id: string; triggerEvent?: Json; finished?: { status: string; error: string | null } }[] = [];
   let startFailures = opts.failStart ?? 0;
   const queued: { job: StepJob; jobId: string }[] = [];
   const told: WorkflowRunMessage[] = [];
@@ -172,6 +172,29 @@ describe("intake", () => {
     expect(h.queued).toMatchObject([{ jobId: stepJobId(`${WF}|evt_twitch_sample`, 1), job: { nodeId: "n", seq: 1 } }]);
   });
 
+  test("a retry starts the run that was written, also when it wouldn't be allowed anymore", async () => {
+    const lost: EventJob = { event: cameraLost.sample, userId: USER, chainDepth: 0, test: false, workflowId: WF };
+    const chat: EventJob = { ...raidJob, event: twitchChatMessage.sample };
+    const changes: [EventJob, Opts][] = [
+      [lost, { live: false }],
+      [lost, { liveFails: true }],
+      [chat, { cooldownOpen: false }],
+    ];
+    for (const [job, change] of changes) {
+      const opts: Opts = { failEnqueue: 1 };
+      const h = harness(opts);
+      await expect(h.intake.handle(job)).rejects.toThrow("redis blip");
+      Object.assign(opts, { noSteps: true }, change);
+      expect((await h.intake.handle(job, true, true)).started).toHaveLength(1);
+      expect(h.queued).toMatchObject([{ job: { nodeId: "n", seq: 1 } }]);
+      expect(h.runs.filter((run) => run.finished)).toEqual([]);
+    }
+    // Without a run that waits for its first step, a retry is refused like any other try.
+    const refused = harness({ live: false });
+    expect((await refused.intake.handle(lost, false, true)).skipped).toEqual([{ workflowId: WF, reason: "not_allowed" }]);
+    expect(refused.runs).toEqual([]);
+  });
+
   test("over the per-minute cap the run is recorded as skipped", async () => {
     const h = harness({ allow: false });
     await h.intake.handle(raidJob);
@@ -216,6 +239,17 @@ describe("intake", () => {
     const use = async (id: string, memberId: string) =>
       (await h.intake.handle({ ...raidJob, event: { ...sample, id, data: { ...sample.data, member: { id: memberId, name: "Member" } } } })).started.length;
     expect([await use("c1", "200000000000000003"), await use("c2", "200000000000000003"), await use("c3", "200000000000000004")]).toEqual([1, 0, 1]);
+  });
+
+  test("a member with very many roles: the run's row goes without them, its steps still have them", async () => {
+    const h = harness();
+    const sample = discordCommandUsed.sample as NeutralEventOf<"discord.command_used">;
+    const roles = Array.from({ length: 250 }, (_, i) => ({ id: `14000000000000${String(i).padStart(5, "0")}`, name: `Роль участника ${i}` }));
+    const event = { ...sample, data: { ...sample.data, member: { ...sample.data.member, roles } } };
+    expect((await h.intake.handle({ ...raidJob, event })).started).toHaveLength(1);
+    expect(h.runs[0]?.triggerEvent).toMatchObject({ data: { member: { id: sample.data.member.id } } });
+    expect(h.runs[0]?.triggerEvent).not.toHaveProperty("data.member.roles");
+    expect(h.queued[0]?.job.event).toEqual(event);
   });
 
   test("a command's long cooldown holds after the bot forgot it, for that command and that person", async () => {

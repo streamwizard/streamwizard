@@ -307,6 +307,24 @@ describe("validateDefinition", () => {
     expect(codes(withText("{{ state.deaths.count }}"))).toContain("unknown_variable");
   });
 
+  test("a value that can't be read is refused on save, and doesn't stop a workflow that runs", () => {
+    const save: ValidationLimits = { ...limits, refuseUnreadValues: true };
+    const chat = raidClip({}, "Thanks {{ event.from.name | someone }}!");
+    expect(validateDefinition(chat, save).issues).toEqual([
+      {
+        code: "unknown_variable",
+        message: '"Send chat message": People would see "{{ event.from.name | someone }}" as it\'s typed. Remove it and pick the value from the list.',
+        nodeId: "chat",
+        field: "message",
+      },
+    ]);
+    expect(codes(chat)).toEqual([]);
+    expect(codes(raidClip({}, 'Thanks {{ event.from.name | "someone" }}!'), save)).toEqual([]);
+    const embed = { id: "chat", type: "discord.send_message", config: { serverId: "1", channelId: "1", embed: { title: "{{ event.from.name | x }}" } } };
+    const discord = { ...chat, nodes: chat.nodes.map((node) => (node.id === "chat" ? embed : node)) };
+    expect(validateDefinition(discord, save).issues.map((i) => i.field)).toContain("embed");
+  });
+
   test("known values are offered as variables", () => {
     const def = readDefinition(raidWelcome());
     const paths = listVariables(def, { channel: [{ key: "deaths", type: "number" }], viewer: [{ key: "points", label: "Points", type: "number" }] })

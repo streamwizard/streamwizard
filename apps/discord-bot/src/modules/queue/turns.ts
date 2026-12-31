@@ -26,10 +26,12 @@ async function tellPrivately(client: Client<true>, discordUserId: string, conten
 
 async function tellServer(client: Client<true>, guildId: string, people: string[], onError: OnError): Promise<void> {
   const guild = client.guilds.cache.get(guildId);
-  if (!guild?.available || (await getServerAccess(guildId)).kind !== "active") return;
+  const access = await getServerAccess(guildId);
+  // A turn is given out once, so also while Discord has a fault in this server: a private message doesn't go through it.
+  if (!guild || access.kind !== "active") return;
 
   const send = atMost(SENT_AT_ONCE);
-  const text = `It's your turn to play in **${escapeMarkdown(guild.name)}**. Get ready!`;
+  const text = `It's your turn to play in **${escapeMarkdown(access.server.server.name)}**. Get ready!`;
   const missed: string[] = [];
   await Promise.all(
     people.map((id) =>

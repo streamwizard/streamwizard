@@ -19,6 +19,7 @@ import { getTicketConfig, type TicketConfig } from "@/lib/tickets/config";
 import { recordTicketEvent } from "@/lib/tickets/events";
 import { CONTENT_MAX, cutFilledText } from "@/lib/tickets/fit-text";
 import { ticketVariableValues } from "@/lib/tickets/intro";
+import { isOpenerDeleted, openerMention } from "@/lib/tickets/opener";
 import { findTicketChannel } from "@/lib/tickets/unknown-channel";
 import { closeHours, selectDueTickets, type SweepSettings } from "@/lib/tickets/automation/sweep-rules";
 import { mayFinish, readServerAccess } from "@/modules/servers/access";
@@ -61,7 +62,7 @@ async function staleVariables(
   return {
     ...guildVariableValues(guild),
     ...ticketVariableValues(ticket, config),
-    "member.mention": `<@${ticket.opener_discord_user_id}>`,
+    "member.mention": openerMention(ticket),
     "member.name": member?.displayName ?? ticket.opener_name ?? "there",
     "stale.hours": String(staleAfterHours ?? ""),
     "close.hours": String(autoCloseAfterHours ?? ""),
@@ -82,7 +83,7 @@ async function warnTicket(guild: Guild, row: SweepTicketRow, config: TicketConfi
       const content = replaceVariables(template, await staleVariables(guild, ticket, config, settings));
       await channel.send({
         content: cutFilledText(content, CONTENT_MAX),
-        allowedMentions: { parse: [], users: [ticket.opener_discord_user_id] },
+        allowedMentions: { parse: [], users: isOpenerDeleted(ticket) ? [] : [ticket.opener_discord_user_id] },
       });
     } catch (error) {
       // Nobody saw it, so it doesn't count: the next pass tries again.

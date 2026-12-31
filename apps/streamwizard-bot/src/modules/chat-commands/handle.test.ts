@@ -80,6 +80,16 @@ test("answers a command by any of its names, as a reply", async () => {
   expect(used).toEqual([[CHANNEL, "custom", "!hello"]]);
 });
 
+test("answers a command in a reply and after /me", async () => {
+  const reply = { parent_user_name: "StreamWizard" } as ChannelChatMessageEvent["reply"];
+  rows = [row({ names: ["hi"] }), row({ names: ["say"], answer: "{{ event.text }}" })];
+  expect(await say("@StreamWizard !hi", { reply })).toEqual(["Hi Alex"]);
+  expect(await say("\u0001ACTION !hi\u0001")).toEqual(["Hi Alex"]);
+  expect(await say("@StreamWizard !say hello there", { reply })).toEqual(["hello there"]);
+  // Typed by hand: not a reply.
+  expect(await say("@StreamWizard !say hello")).toEqual([]);
+});
+
 test("says nothing to what isn't a command here, and reads the list once", async () => {
   expect(await say("!other")).toEqual([]);
   expect(await say("hello !hi")).toEqual([]);
@@ -147,6 +157,20 @@ test("one that starts a workflow hands it in once, and says nothing itself", asy
   started.length = 0;
   expect(await say("!hype")).toEqual([]);
   expect(started).toEqual([]);
+});
+
+test("when the engine can't take it, the next try doesn't wait for the cooldown", async () => {
+  const workflow_id = "00000000-0000-4000-8000-000000000001";
+  const workflow = { name: "Hype", enabled: true, triggerType: "command.used", readyMade: null, answers: false };
+  rows = [row({ names: ["hype"], answer: null, starts_workflow: true, workflow_id, workflow, cooldown: { globalSeconds: 60, userSeconds: 60 } })];
+  engineTakes = false;
+  await say("!hype");
+  engineTakes = true;
+  await say("!hype");
+  expect(started).toHaveLength(2);
+  // This one started it.
+  await say("!hype");
+  expect(started).toHaveLength(2);
 });
 
 test("a change is there at once, for that account only", async () => {

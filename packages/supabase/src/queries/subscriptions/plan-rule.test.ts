@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createServerTestClient } from "../../lib/server-test-client";
 import { createTestClient } from "../../lib/test-client";
-import { getAdminUser, getUserListStats, listUsers } from "../users/admin-users";
+import { getAdminUser, listUsers } from "../users/admin-users";
 import { planCounts } from "./plan-rule";
 import {
   getSubscriptionLimits,
@@ -34,8 +35,9 @@ const userIds = cases.map((c) => c.userId);
 const holders = cases.filter((c) => c.counts).map((c) => c.userId);
 const starters = cases.filter((c) => c.mayStart).map((c) => c.userId);
 
-const client = createTestClient({
-  users: cases.map((c) => ({ id: c.userId, name: c.name, email: null, avatar_url: null, created_at: "2026-01-01T00:00:00Z", user_roles: [] })),
+const users = cases.map((c) => ({ id: c.userId, name: c.name, email: null, avatar_url: null, created_at: "2026-01-01T00:00:00Z", user_roles: [] }));
+const tables = {
+  users,
   user_subscriptions: cases.map((c) => ({
     id: `sub-of-${c.userId}`,
     user_id: c.userId,
@@ -43,7 +45,8 @@ const client = createTestClient({
     current_period_end: c.periodEnd,
     plans: { id: "pro", name: "Pro", product_id: "cloud_obs", limits: { storage: { asset_quota_mb: 500 } } },
   })),
-});
+};
+const client = createTestClient(tables);
 
 /** The users for whom `ask` says yes. */
 async function usersWith(ask: (userId: string) => Promise<unknown>): Promise<string[]> {
@@ -77,12 +80,9 @@ describe("who has a plan", () => {
     expect(await usersWith((id) => getUserAssetQuotaMb(client, id))).toEqual(holders);
   });
 
-  test("the users page of the admin: the filter, the number and the badges", async () => {
-    const { users } = await listUsers(client, { filter: "paying" }, 1, 100);
-    expect(users.map((user) => user.id)).toEqual(holders);
-    expect((await getUserListStats(client)).paying).toBe(holders.length);
-
-    const everyone = await listUsers(client, {}, 1, 100);
+  // Its filter and number come from admin_find_users, which asks public.plan_counts() itself.
+  test("the badges on the users page of the admin", async () => {
+    const everyone = await listUsers(createServerTestClient(tables, { admin_find_users: users }).client, {}, 1, 100);
     expect(everyone.users.filter((user) => user.plans.length > 0).map((user) => user.id)).toEqual(holders);
   });
 
