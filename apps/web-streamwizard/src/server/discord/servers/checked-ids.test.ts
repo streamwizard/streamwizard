@@ -78,7 +78,7 @@ test("a role that moderates is only for the rule about moderators", async () => 
 describe("a channel to post in", () => {
   test("names every permission the bot misses there", async () => {
     expect(await checkPostChannel(server, CHANNEL)).toMatchObject({ id: CHANNEL });
-    expect(await why(checkPostChannel(server, CHANNEL, ["EmbedLinks"]))).toEqual(["ActionError", expect.stringContaining("give it Embed Links in that channel")]);
+    expect(await why(checkPostChannel(server, CHANNEL, ["EmbedLinks"]))).toEqual(["ActionError", "The bot can't post in #live yet. In Discord, give it Embed Links in that channel, then try again."]);
     discord.but({ [PERMISSIONS]: () => Response.json({ code: 50001, message: "Missing Access" }, { status: 403 }) });
     expect(await why(checkPostChannel(server, CHANNEL))).toEqual(["ActionError", expect.stringContaining("View Channels, Send Messages")]);
   });

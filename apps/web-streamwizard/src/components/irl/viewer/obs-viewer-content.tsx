@@ -35,17 +35,15 @@ export function ObsViewerContent({ canInteract, obsPullHost }: ObsViewerContentP
   // it decides which node origin CloudOBSViewer frames and trusts.
   const [apiUrl, setApiUrl] = useState<string | null>(null);
   const [obsWsPassword, setObsWsPassword] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const error = instanceId ? lookupError : "Missing instanceId in the URL.";
 
   useEffect(() => {
-    if (!instanceId) {
-      setError("Missing instanceId in the URL.");
-      return;
-    }
+    if (!instanceId) return;
 
     getInstanceNodeApiUrlAction(instanceId).then(({ data: nodeData, error: nodeError }) => {
       if (nodeError || !nodeData) {
-        setError(nodeError ?? "Couldn't resolve this instance's node API URL.");
+        setLookupError(nodeError ?? "Couldn't resolve this instance's node API URL.");
         return;
       }
       setApiUrl(nodeData.apiUrl);

@@ -40,6 +40,7 @@ import { addIrlSource } from "@/lib/obs/add-irl-source";
 import { ALERTS_SCENE_NAME, IRL_SCENE_NAME, IRL_SOURCE_NAME } from "@/lib/obs/obs-irl";
 import { setStreamingFromButton, switchSceneFromButton } from "@/lib/obs/obs-controls";
 import { useIngestSourceGuard } from "@/hooks/obs/use-ingest-source-guard";
+import { useKeyedState } from "@/hooks/use-keyed-state";
 import { IngestSourceProblemDialog } from "@/components/irl/ingest-source-problem-dialog";
 
 interface CloudObsContentProps {
@@ -79,7 +80,6 @@ export function CloudObsContent({
     loadingAddress,
   } = useCloudObsInstance();
 
-  const [bootElapsed, setBootElapsed] = useState(0);
   // The switcher row as last saved, kept above the tabs: Radix unmounts a tab,
   // and the form must come back with what was saved, not the page's first load.
   const [switcherRow, setSwitcherRow] = useState(autoSwitcherConfig);
@@ -153,15 +153,13 @@ export function CloudObsContent({
   // Single elapsed timer that spans the whole launch flow. Keying the effect on
   // the boolean keeps it running continuously across provisioning → booting and
   // only resets once the flow ends.
+  const [bootElapsed, setBootElapsed] = useKeyedState(inLaunchFlow, () => 0);
   useEffect(() => {
-    if (!inLaunchFlow) {
-      setBootElapsed(0);
-      return;
-    }
+    if (!inLaunchFlow) return;
     const start = Date.now();
     const id = setInterval(() => setBootElapsed(Math.floor((Date.now() - start) / 1000)), 1000);
     return () => clearInterval(id);
-  }, [inLaunchFlow]);
+  }, [inLaunchFlow, setBootElapsed]);
 
   // Auto-wire the primary ingest key into the fixed "IRL" scene once OBS is
   // connected and scenes have actually loaded (status flips to "open" slightly

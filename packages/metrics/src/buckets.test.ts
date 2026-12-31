@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { ALL_BUCKETS, PROD_ONLY_BUCKETS } from "./buckets";
+import { ALL_BUCKETS, BUCKETS, MEASUREMENT_BUCKETS, PROD_ONLY_BUCKETS, fluxFrom } from "./buckets";
 
 // A query over several buckets fails as a whole when one is missing, so every
 // script that makes the buckets has to make all of them.
@@ -18,4 +18,18 @@ test.each(["infra/dev-stack", "infra/docker/full-stack"])("%s starts with every 
   const loop = (await text(`${stack}/influxdb-init.sh`)).match(/^for b in (.*); do$/m)?.[1]?.split(" ") ?? [];
   const first = (await text(`${stack}/docker-compose.yml`)).match(/DOCKER_INFLUXDB_INIT_BUCKET: (\S+)/)?.[1];
   expect(sorted([...loop, first!])).toEqual(sorted(everywhere));
+});
+
+// Joined first and filtered after, Flux refuses some queries: other measurements
+// in those buckets have whole numbers where this one has decimals.
+test("takes the measurement out of every bucket before it joins them", () => {
+  const [joined, after] = fluxFrom("http_request", "-1h").split("])");
+  expect(after).toBe("");
+  expect(joined!.split("from(bucket").slice(1)).toEqual(MEASUREMENT_BUCKETS.http_request.map(() => expect.stringContaining('r._measurement == "http_request"')));
+});
+
+// Both services write http_request into their own bucket. A bucket that is left
+// out here is missing from the HTTP page and from the alerts, without an error.
+test("HTTP requests are read from every service that writes them", () => {
+  expect(MEASUREMENT_BUCKETS.http_request).toEqual(expect.arrayContaining([BUCKETS.restApi, BUCKETS.wsServer]));
 });

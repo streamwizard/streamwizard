@@ -69,6 +69,16 @@ expect pass "a list that says why it is long"
 new_branch; file apps/a/src/list.ts 900 "// file-length-ok:"
 expect fail "a list that doesn't say why" "900 lines"
 
+# The merge queue: the base is the entry before, which staging doesn't have yet.
+new_branch; file apps/a/src/new.ts 401; commit "the entry before"
+entry=$(git rev-parse HEAD)
+git checkout -q -b second staging; file apps/a/src/other.ts 10; commit second
+git checkout -q --detach "$entry"; git -c commit.gpgsign=false merge -q --no-ff -m merge second
+if ! bash "$script" "$entry" >/dev/null; then
+  echo "FAIL (queue): an entry has to answer for a file of the entry before"
+  failures=$((failures + 1))
+fi
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures case(s) failed."
   exit 1

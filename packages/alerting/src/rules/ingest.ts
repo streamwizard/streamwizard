@@ -1,6 +1,6 @@
 import type { AlertRule, RuleOverrides } from "../types";
 import {
-  queryIngestStreamActivity,
+  queryIngestSessionsWithMedia,
 } from "@repo/metrics";
 import { getNodesOfOpenIngestSessions } from "@repo/supabase/queries/ingest/node-sessions";
 import type { Breach } from "../types";
@@ -178,13 +178,12 @@ export function ingestRules(overrides: RuleOverrides): AlertRule[] {
         needsFreshSnapshot: true,
         async evaluate(ctx) {
           if (ctx.registry.liveIngestSessions.length === 0) return [];
-          const activity = await queryIngestStreamActivity("2m");
-          const activeSessionIds = new Set(activity.filter((a) => a.kbps > 0).map((a) => a.sessionId));
+          const withMedia = await queryIngestSessionsWithMedia("2m");
           const stalled = ctx.registry.liveIngestSessions
             // Skip sessions that just started — first samples may still be in flight.
             .filter((session) => ctx.now.getTime() - new Date(session.startedAt).getTime() >= INGEST_STALL_MIN_SESSION_AGE_MS)
             .map((session) => session.sessionId)
-            .filter((sessionId) => !activeSessionIds.has(sessionId));
+            .filter((sessionId) => !withMedia.has(sessionId));
           if (stalled.length === 0) return [];
           const nodeOf = await getNodesOfOpenIngestSessions(ctx.supabase);
           return stalled.map((sessionId): Breach => ({

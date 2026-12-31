@@ -18,7 +18,7 @@ function LeaveNotes({ message, serverName }: MessageNotesProps) {
       <div className="flex items-start gap-2.5">
         <BellOff aria-hidden className="mt-0.5 size-4 shrink-0" />
         <p className="min-w-0 flex-1" data-record="true">
-          Nobody gets a ping. There's no message for a bot, or for somebody you ban. Somebody you kick does get one.
+          Nobody gets a ping. There&apos;s no message for a bot, or for somebody you ban. Somebody you kick does get one.
         </p>
       </div>
     </div>

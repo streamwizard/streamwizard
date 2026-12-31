@@ -22,7 +22,7 @@ The rulebook only holds if machines check it. Every rule a tool can check should
 
 | Checked on every PR that touches it | By |
 |---|---|
-| Types, tests, builds and duplicated code of the apps and packages | `pr-check.yml` |
+| Types, tests, builds and duplicated code of the apps and packages, and lint of the three Next apps | `pr-check.yml` |
 | Tests that read a file outside their own app or package, on every PR | `cross-folder-check.yml` |
 | Migrations, RLS and SQL functions, generated types, the restore after a bad release | `db-check.yml` |
 | Packages with a known serious problem | `package-audit.yml` |
@@ -36,7 +36,9 @@ Every week, with an issue on GitHub when it fails: the Cloud OBS image from scra
 
 Not checked by CI: Biome, dependency-cruiser and knip (not set up), and the pre-commit hook. The rules about those below say how it should be.
 
-## Lint and structure checks (not set up yet)
+## Lint and structure checks
+
+Today ESLint checks the three Next apps, and an error fails the PR; a warning doesn't. The tools below are not set up yet.
 
 - **Biome** lints and formats every app and package (one root `biome.json`, no per-app configs). It checks at least:
   - no `process.env` outside `env.ts` and the allowed exceptions ([env.md](env.md))
@@ -48,7 +50,7 @@ Not checked by CI: Biome, dependency-cruiser and knip (not set up), and the pre-
   - web app features never import other features
   - packages never import apps; no import cycles anywhere
   - nothing imports another workspace's internals (only `@repo/*` entry points in `exports`)
-- **Fix the code, not the rule.** Disable a lint rule for one line only, with a comment saying why (`// biome-ignore lint/...: <reason>`). Never turn a rule off repo-wide to make a PR pass.
+- **Fix the code, not the rule.** Disable a lint rule for one line only, with a comment saying why (`// eslint-disable-next-line <rule> -- <reason>`, later `// biome-ignore lint/...: <reason>`). Never turn a rule off repo-wide to make a PR pass.
 
 ## Dead code
 
@@ -83,11 +85,15 @@ Not checked by CI: Biome, dependency-cruiser and knip (not set up), and the pre-
 ## Pre-commit and CI
 
 - **A fast pre-commit hook (lefthook, not set up yet)** runs format and lint on staged files, and the migration check when `supabase/` changed. It must stay under a few seconds; heavy checks belong in CI.
-- **`ci.yml` runs on every PR** to `staging` or `main`. It works out which areas the PR touches (`.github/scripts/changed-areas.sh`) and calls the matching workflow: `pr-check.yml` for code (types, tests, builds and duplicated code), `db-check.yml` for the database, `docs-check.yml` for the docs, `package-audit.yml` for packages with known problems, `obs-container-check.yml` for the cloud OBS image, `backup-check.yml` for the database backup script, `app-images-check.yml` for the shared Dockerfiles of the apps, `scripts-check.yml` for the workflows and the scripts in `.github/scripts` (shellcheck and their `*.test.sh`), `rust-check.yml`, `android-check.yml` and `obs-plugin-check.yml` for StreamWizard Live. `cross-folder-check.yml` runs whatever the PR touches. It also scans the PR's commits for secrets with gitleaks. A PR that fails a check doesn't merge.
+- **`ci.yml` runs on every PR** to `staging` or `main`. It works out which areas the PR touches (`.github/scripts/changed-areas.sh`) and calls the matching workflow: `pr-check.yml` for code (types, tests, lint, builds and duplicated code), `db-check.yml` for the database, `docs-check.yml` for the docs, `package-audit.yml` for packages with known problems, `obs-container-check.yml` for the cloud OBS image, `backup-check.yml` for the database backup script, `app-images-check.yml` for the shared Dockerfiles of the apps, `scripts-check.yml` for the workflows and the scripts in `.github/scripts` (shellcheck and their `*.test.sh`), `rust-check.yml`, `android-check.yml` and `obs-plugin-check.yml` for StreamWizard Live. `cross-folder-check.yml` runs whatever the PR touches. It also scans the PR's commits for secrets with gitleaks. A PR that fails a check doesn't merge.
 - **`ci-ok` is the only status check to require in GitHub.** It always reports, and counts a check that didn't need to run as fine. Never require a workflow that has a `paths:` filter: when the filter skips it, the PR waits forever. A new check gets a job in `ci.yml` and a place in the `needs` list of `ci-ok`.
-- **`staging-check.yml` tests staging after every merge,** because two green PRs can still break each other: types and tests, the tests that read other folders, and the database tests when the database changed, for everything since the last merge it passed on. A deploy never waits for it. When it is red, the newest merges don't fit together: fix that before you merge more.
+- **`ci.yml` is ready for GitHub's merge queue** (the `merge_group` event), which tests a PR once more, merged onto `staging` and the PRs before it. That finds what two green PRs break together, such as a migration with an older number than one that merges first. Whether the queue is on is a setting in GitHub, not in this repo.
+  - An entry is compared with the commit it is merged onto (`QUEUE_BASE` in `ci.yml`), not with `staging`, which can be behind. A check that needs a base gets it as the input `base`: `github.base_ref` and `github.event.pull_request` are empty in the queue. `merge-queue.test.sh` checks that.
+  - So each run only tests its own PR, and the queue has to ask for a green `ci-ok` on every PR in a group, not only on the last.
+  - The queue has to merge with merge commits: `check-migrations.sh` finds the PR's own branch through the second parent, and fails an entry that has none.
+- **`staging-check.yml` tests staging after every merge,** because two green PRs can still break each other: types, tests and lint, the tests that read other folders, and the database tests when the database changed, for everything since the last merge it passed on. A deploy never waits for it. When it is red, the newest merges don't fit together: fix that before you merge more.
 - **`build-check-staging.yml` builds the images of the apps that changed** since its last green run, from the Dockerfiles Dokploy uses for production. `changed-apps.sh` decides which; "Re-run all jobs" builds every app. The builds here and in `deploy-prod.yml` only show that an app builds: they get made-up settings and no secrets.
-- **Caches come from `staging`.** GitHub lets a PR read the caches of its base branch, not those of other PRs, so `warm-caches.yml` runs the Rust and Android checks on `staging` when their dependencies change. A new slow check that downloads or compiles dependencies joins it.
+- **Caches come from `staging`.** GitHub lets a PR read the caches of its base branch, not those of other PRs or of the merge queue, so `warm-caches.yml` runs the Rust and Android checks on `staging` when their dependencies change. A new slow check that downloads or compiles dependencies joins it.
 - **A secret in a workflow comes from a GitHub environment**, never from the repository's own list, so only the branches of that environment can use it. Infisical fills those environments: add or change a secret there, not on GitHub, and never use the token of a person. A new workflow that needs one goes in the environment it belongs to:
 
   | Environment | Branches | Approval | Secrets |
@@ -105,4 +111,4 @@ Not checked by CI: Biome, dependency-cruiser and knip (not set up), and the pre-
 
 - **The whole repo is audited against this rulebook once a month**, with the audit prompt in `~/streamwizard-audits/rulebook-audit-prompt.md`, scheduled as a recurring task. Findings become tickets in Pogress; rule fixes go into this folder.
 
-**Current state:** `packages/eslint-config` is gone; the three Next apps still lint with their own `eslint.config.mjs` (`eslint-config-next`), and the Bun services and packages have no linter. Biome replaces all of it. `.gitattributes` marks the generated database types. Setting up the missing tools is its own piece of work, with baselines for what's already there.
+**Current state:** `packages/eslint-config` is gone; the three Next apps lint with their own `eslint.config.mjs` (`eslint-config-next`), which `pr-check.yml` runs for the apps a PR affects. They have no errors; the warnings that are there don't fail it. The Bun services and packages have no linter. Biome replaces all of it. `.gitattributes` marks the generated database types. Setting up the missing tools is its own piece of work, with baselines for what's already there.

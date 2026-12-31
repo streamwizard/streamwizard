@@ -24,17 +24,15 @@ export function AdminObsDesktopView() {
   const name = searchParams.get("name");
 
   const [apiUrl, setApiUrl] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const error = nodeId && instanceId ? lookupError : "Missing nodeId or instanceId in the URL.";
 
   useEffect(() => {
-    if (!nodeId || !instanceId) {
-      setError("Missing nodeId or instanceId in the URL.");
-      return;
-    }
+    if (!nodeId || !instanceId) return;
 
     getInstanceNodeApiUrlAction(instanceId, nodeId).then(({ data: nodeData, error: nodeError }) => {
       if (nodeError || !nodeData) {
-        setError(nodeError ?? "Couldn't resolve this instance's node.");
+        setLookupError(nodeError ?? "Couldn't resolve this instance's node.");
         return;
       }
       setApiUrl(nodeData.apiUrl);

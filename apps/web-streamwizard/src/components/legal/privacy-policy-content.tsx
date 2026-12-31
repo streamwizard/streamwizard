@@ -421,7 +421,7 @@ function NormalContent() {
           you answered on the cookie banner. It holds your account ID, your
           email address, your Twitch display name (so an email can greet you
           by name), when you first finished each of those setup steps (so a
-          setup email only mentions what you haven't done yet) and your
+          setup email only mentions what you haven&apos;t done yet) and your
           answer on marketing email (see Emails We Send below), and unless
           you accepted analytics nothing else about you, so we
           can see where new streamers get stuck in setup and reach the
@@ -1586,7 +1586,7 @@ function GenZContent() {
           OBS, making an overlay or a clip folder, linking Discord) we keep a PostHog profile with ur account
           ID + email + Twitch display name (so emails can say hey to u by
           name) + when u first did each setup step (so we only nag about
-          what's left) (+ ur yes/no on marketing email),
+          what&apos;s left) (+ ur yes/no on marketing email),
           cookies or not. it&apos;s never
           glued to ur cookieless browsing if u said no to cookies. delete ur
           account and the email + name are gone from it. when u

@@ -153,7 +153,7 @@ function WorkflowRow({ workflow, shareStatus }: { workflow: WorkflowListItem; sh
             <AlertDialogTitle>Delete {workflow.name}?</AlertDialogTitle>
             <AlertDialogDescription>
               It stops right away, and its history goes with it.{shareStatus && shareStatus !== "refused" && " It also leaves the library. Copies others made keep working."}
-              {workflow.isReadyMade && " Its command is off then, and you can switch it on again on the Commands page."} This can't be undone.
+              {workflow.isReadyMade && " Its command is off then, and you can switch it on again on the Commands page."} This can&apos;t be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -10,9 +10,15 @@ export function useLoad<T>(load: () => Promise<{ data: T; error: null } | { data
   const [state, setState] = useState<Loaded<T>>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
+  // Something else to load, or another try: back to loading before the old answer can paint.
+  const [asked, setAsked] = useState({ load, attempt });
+  if (asked.load !== load || asked.attempt !== attempt) {
+    setAsked({ load, attempt });
+    setState({ status: "loading" });
+  }
+
   useEffect(() => {
     let live = true;
-    setState({ status: "loading" });
     void requestOrFail(load, (error) => ({ data: null, error }), "Couldn't load this. Check your connection and try again.").then((result) => {
       if (!live) return;
       setState(result.error === null ? { status: "ready", data: result.data } : { status: "failed", error: result.error });

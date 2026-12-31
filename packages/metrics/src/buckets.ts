@@ -48,7 +48,7 @@ const APP_BUCKETS: Bucket[] = [BUCKETS.restApi, BUCKETS.wsServer, BUCKETS.bot, B
 
 /** Which buckets hold each measurement. Readers build their Flux source from this. */
 export const MEASUREMENT_BUCKETS = {
-  http_request: [BUCKETS.restApi, BUCKETS.ingestNodes],
+  http_request: [BUCKETS.restApi, BUCKETS.wsServer, BUCKETS.ingestNodes],
   twitch_api_request: [...APP_BUCKETS, BUCKETS.ingestNodes],
   supabase_query: [...APP_BUCKETS, BUCKETS.ingestNodes],
   eventsub_event: [BUCKETS.restApi, BUCKETS.bot],
@@ -121,11 +121,15 @@ export const MEASUREMENT_BUCKETS = {
 export type Measurement = keyof typeof MEASUREMENT_BUCKETS;
 
 // Flux refuses an unbounded from() inside union(), so the range goes on every
-// branch rather than once after the union.
-function fromBuckets(buckets: readonly string[], start: string, stop?: string): string {
+// branch rather than once after the union. The measurement goes there too: other
+// measurements in those buckets have whole numbers where this one has decimals,
+// and Flux can refuse a query that joins the two ("type conflict: float != int").
+function fromBuckets(buckets: readonly string[], start: string, stop?: string, measurement?: Measurement): string {
   const range = stop === undefined ? `start: ${start}` : `start: ${start}, stop: ${stop}`;
   const sources = buckets.map((b) => `from(bucket: "${b}") |> range(${range})`);
-  return sources.length === 1 ? sources[0]! : `union(tables: [${sources.join(", ")}])`;
+  if (sources.length === 1) return sources[0]!;
+  const only = measurement ? ` |> filter(fn: (r) => r._measurement == "${measurement}")` : "";
+  return `union(tables: [${sources.map((source) => source + only).join(", ")}])`;
 }
 
 /**
@@ -135,7 +139,7 @@ function fromBuckets(buckets: readonly string[], start: string, stop?: string): 
  * time) bounds the end too.
  */
 export function fluxFrom(measurement: Measurement, start: string, stop?: string): string {
-  return fromBuckets(MEASUREMENT_BUCKETS[measurement], start, stop);
+  return fromBuckets(MEASUREMENT_BUCKETS[measurement], start, stop, measurement);
 }
 
 /** Flux source over every bucket this org has, bounded like fluxFrom(). */

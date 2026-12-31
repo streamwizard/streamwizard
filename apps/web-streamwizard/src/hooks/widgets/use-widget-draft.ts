@@ -5,11 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import type { MutableRefObject } from "react";
 import type { Widget } from "@/types/widgets";
-import { publishWidgetToLibrary } from "@/actions/widgets/widget-library";
 import { parseWidgetFields } from "@/lib/widgets/widget-fields";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
-import { saveWidgetDraft, storedWidget } from "@/hooks/widgets/save-widget-draft";
+import { saveWidgetDraft, storedWidget, submitWidgetDraft } from "@/hooks/widgets/save-widget-draft";
 import { safeNextPath } from "@repo/supabase/auth/safe-next-path";
 
 /**
@@ -30,7 +29,7 @@ export interface WidgetSources {
 
 /**
  * The saveable document: sources, metadata, dirty tracking, and the two writes
- * (save, publish-to-library) plus the leave-guards that protect them.
+ * (save, publish-to-library, which saves first) plus the leave-guards that protect them.
  */
 export function useWidgetDraft(
   widget: Widget,
@@ -66,35 +65,40 @@ export function useWidgetDraft(
       .filter(Boolean);
   }
 
-  const handleSave = useCallback(() => {
+  /** Saves what the editor shows. False means not saved; a toast said why. */
+  const save = useCallback(async (): Promise<boolean> => {
     const { fields, problem } = parseWidgetFields(sources.fieldsJson.current);
     if (!fields) {
-      toast.error("Fix the Fields tab before saving", { description: problem });
-      return;
+      toast.error("Fix the Fields tab first", { description: problem });
+      return false;
     }
-    startSave(async () => {
-      const outcome = await saveWidgetDraft(
-        stored,
-        {
-          name,
-          description,
-          tags: parsedTags(),
-          html: sources.html.current,
-          js: sources.js.current,
-          extra_css: sources.css.current,
-          fields,
-        },
-        revision,
-      );
-      if (outcome === "failed") return;
-      if (outcome === "saved") setIsDirty(false);
-      onSaved();
-      toast.success("Widget saved");
-    });
-    // handleSave is bound into a Monaco command once at mount; the refs it reads
-    // are stable, and the state it reads is re-read via the latest closure.
+    const outcome = await saveWidgetDraft(
+      stored,
+      {
+        name,
+        description,
+        tags: parsedTags(),
+        html: sources.html.current,
+        js: sources.js.current,
+        extra_css: sources.css.current,
+        fields,
+      },
+      revision,
+    );
+    if (outcome === "failed") return false;
+    if (outcome === "saved") setIsDirty(false);
+    onSaved();
+    return true;
+    // The refs it reads are stable, and the state it reads is re-read via the
+    // latest closure.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [name, description, tagsText, stored, onSaved]);
+
+  const handleSave = useCallback(() => {
+    startSave(async () => {
+      if (await save()) toast.success("Widget saved");
+    });
+  }, [save, startSave]);
 
   // Keep the Monaco keybinding pointed at the current closure without
   // re-registering the command on every keystroke.
@@ -105,15 +109,8 @@ export function useWidgetDraft(
 
   function publish(title: string, onDone: () => void) {
     startPublish(async () => {
-      const { error } = await publishWidgetToLibrary(widget.id, {
-        title,
-        description,
-        tags: parsedTags(),
-      });
-      if (error) {
-        toast.error(error);
-        return;
-      }
+      const listing = { title, description, tags: parsedTags() };
+      if (!(await submitWidgetDraft(stored, listing, isDirty ? save : null))) return;
       onDone();
       toast.success("Submitted for review");
     });

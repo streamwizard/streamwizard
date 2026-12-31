@@ -14,7 +14,7 @@ export default function DashboardError({ error, reset }: DashboardErrorProps) {
   return (
     <div className="flex min-h-[60dvh] w-full flex-col items-center justify-center gap-4 text-center" role="alert">
       <div className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">This page didn't load</h1>
+        <h1 className="text-xl font-semibold tracking-tight">This page didn&apos;t load</h1>
         <p className="text-muted-foreground text-sm">Something went wrong on our side. Nothing you saved is lost.</p>
       </div>
       <Button type="button" onClick={reset}>

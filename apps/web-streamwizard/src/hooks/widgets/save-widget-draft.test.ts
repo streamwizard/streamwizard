@@ -7,10 +7,12 @@ mock.module("sonner", () => ({
   ...realSonner,
   toast: { ...realSonner.toast, error: (text: string) => shown.push(text) },
 }));
-const update = spyOn(await import("@/actions/widgets/widget-library"), "updateWidget");
+const actions = await import("@/actions/widgets/widget-library");
+const update = spyOn(actions, "updateWidget");
+const publish = spyOn(actions, "publishWidgetToLibrary");
 const cache = await import("@/lib/overlays/widget-cache");
 
-const { saveWidgetDraft, storedWidget } = await import("./save-widget-draft");
+const { saveWidgetDraft, storedWidget, submitWidgetDraft } = await import("./save-widget-draft");
 
 const V1 = "2026-01-01T10:00:00.000001+00:00";
 const V2 = "2026-01-01T11:00:00+00:00";
@@ -22,6 +24,7 @@ const opened = () => storedWidget({ id: `w${++widgetNumber}`, js: "old", html: "
 beforeEach(() => {
   shown.length = 0;
   update.mockReset();
+  publish.mockReset();
 });
 afterAll(() => {
   mock.restore();
@@ -105,4 +108,44 @@ test("the overlay editor gets the code that was saved, not the code that was ref
   update.mockResolvedValueOnce({ error: null, version: V2 });
   await saveWidgetDraft(stored, { js: "new" }, { current: 2 });
   expect(cache.getCachedWidget(stored.widget.id)).toMatchObject({ js: "new", html: "<p>", updated_at: V2 });
+});
+
+const LISTING = { title: "Counter", description: "Counts", tags: ["irl"] };
+
+test("unsaved code is stored before the widget is submitted", async () => {
+  const stored = opened();
+  let inDatabase = "old";
+  let submitted = "";
+  update.mockImplementationOnce(async (_id, { js }) => {
+    inDatabase = js!;
+    return { error: null, version: V2 };
+  });
+  // As the real one: it copies the stored widget.
+  publish.mockImplementationOnce(async () => {
+    submitted = inDatabase;
+    return { error: null };
+  });
+  const save = async () => (await saveWidgetDraft(stored, { js: "in the editor" }, { current: 1 })) !== "failed";
+  expect(await submitWidgetDraft(stored, LISTING, save)).toBe(true);
+  expect(submitted).toBe("in the editor");
+  expect(publish).toHaveBeenCalledWith(stored.widget.id, { ...LISTING, version: V2 });
+  expect(shown).toEqual([]);
+});
+
+test("nothing is submitted when the save is refused, and only that is said", async () => {
+  const stored = opened();
+  update.mockResolvedValueOnce({ error: "This widget was saved somewhere else" });
+  const save = async () => (await saveWidgetDraft(stored, { js: "a" }, { current: 1 })) !== "failed";
+  expect(await submitWidgetDraft(stored, LISTING, save)).toBe(false);
+  expect(publish).not.toHaveBeenCalled();
+  expect(shown).toEqual(["This widget was saved somewhere else"]);
+});
+
+test("without unsaved changes the widget is submitted as it was opened", async () => {
+  publish.mockResolvedValueOnce({ error: "Give the listing a title" });
+  const stored = opened();
+  expect(await submitWidgetDraft(stored, LISTING, null)).toBe(false);
+  expect(update).not.toHaveBeenCalled();
+  expect(publish).toHaveBeenCalledWith(stored.widget.id, { ...LISTING, version: V1 });
+  expect(shown).toEqual(["Give the listing a title"]);
 });

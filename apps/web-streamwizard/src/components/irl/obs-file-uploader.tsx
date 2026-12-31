@@ -38,28 +38,34 @@ export function ObsFileUploader({ apiUrl, instanceId, isRunning }: Props) {
 
   const ready = Boolean(apiUrl && instanceId && isRunning);
 
-  const refresh = useCallback(async () => {
-    if (!apiUrl || !instanceId) return;
-    setLoading(true);
-    try {
-      const listing = await listMediaFiles(apiUrl, instanceId);
-      setFiles(listing.files);
-      setUsedBytes(listing.used_bytes);
-      setQuotaBytes(listing.quota_bytes);
-    } catch (err) {
-      toast.error((err as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  }, [apiUrl, instanceId]);
-
-  useEffect(() => {
-    if (ready) void refresh();
+  // The instance whose files are shown: another one loads its own, and a
+  // stopped one leaves nothing behind to show when it runs again.
+  const source = ready ? `${apiUrl} ${instanceId}` : null;
+  const [shownSource, setShownSource] = useState<string | null>(null);
+  if (source !== shownSource) {
+    setShownSource(source);
+    if (source) setLoading(true);
     else {
       setFiles([]);
       setUsedBytes(0);
     }
-  }, [ready, refresh]);
+  }
+
+  const load = useCallback(async () => {
+    if (!apiUrl || !instanceId) return;
+    await listMediaFiles(apiUrl, instanceId)
+      .then((listing) => {
+        setFiles(listing.files);
+        setUsedBytes(listing.used_bytes);
+        setQuotaBytes(listing.quota_bytes);
+      })
+      .catch((err: Error) => toast.error(err.message))
+      .finally(() => setLoading(false));
+  }, [apiUrl, instanceId]);
+
+  useEffect(() => {
+    if (ready) void load();
+  }, [ready, load]);
 
   const upload = useCallback(
     async (incoming: File[]) => {
@@ -97,12 +103,13 @@ export function ObsFileUploader({ apiUrl, instanceId, isRunning }: Props) {
         } else {
           toast.success("File renamed");
         }
-        await refresh();
+        setLoading(true);
+        await load();
       } catch (err) {
         toast.error((err as Error).message);
       }
     },
-    [apiUrl, instanceId, refresh],
+    [apiUrl, instanceId, load],
   );
 
   const onDelete = useCallback(

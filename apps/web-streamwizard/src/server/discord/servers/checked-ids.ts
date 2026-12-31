@@ -118,7 +118,7 @@ export async function checkPostChannel(server: ServerRef, channelId: string, als
   const names: PermissionName[] = ["ViewChannel", "SendMessages", ...alsoNeeds];
   const missing = names.filter((name) => !hasPermission(allowed, DiscordPermission[name])).map((name) => BOT_PERMISSIONS[name].label);
   if (missing.length > 0) {
-    throw new ActionError(`The bot can't post in #${channel.name} yet. In Discord, give it ${missing.join(", ")} in that channel, then save again.`);
+    throw new ActionError(`The bot can't post in #${channel.name} yet. In Discord, give it ${missing.join(", ")} in that channel, then try again.`);
   }
   return channel;
 }

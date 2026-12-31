@@ -1,6 +1,7 @@
 name: PR Check
 
-# Called by ci.yml for a pull request, and by staging-check.yml for a merge.
+# Called by ci.yml for a pull request and for the merge queue, and by
+# staging-check.yml after a merge.
 on:
   workflow_call:
     inputs:
@@ -8,9 +9,16 @@ on:
         description: "The commit to compare with. Empty for a pull request: that compares with its base branch."
         type: string
         default: ""
+      merged:
+        description: "Test what is on the branch already. File length and builds are for before the merge."
+        type: boolean
+        default: false
+
+env:
+  BASE: ${{ inputs.base || format('origin/{0}', github.base_ref) }}
 
 jobs:
-  # Either one uses every core it gets, and neither needs the other. On one runner
+  # Each one uses every core it gets, and none needs another. On one runner
   # together they take much longer.
   check:
     name: ${{ matrix.name }}
@@ -23,6 +31,9 @@ jobs:
             task: check-types
           - name: Tests
             task: test
+          # An error fails it, a warning doesn't.
+          - name: Lint
+            task: lint
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,7 +49,6 @@ jobs:
       - name: ${{ matrix.name }} (affected only)
         env:
           TASK: ${{ matrix.task }}
-          BASE: ${{ inputs.base || format('origin/{0}', github.base_ref) }}
         run: SKIP_ENV_VALIDATION=true bun x turbo run "$TASK" --filter="...[$BASE]"
 
   # Compares all apps and packages with each other, so it has no "affected only".
@@ -62,7 +72,7 @@ jobs:
   # together, and nobody can still split the file there.
   file-length:
     name: File length
-    if: inputs.base == ''
+    if: ${{ !inputs.merged }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -70,27 +80,26 @@ jobs:
           fetch-depth: 0
 
       - name: Files over 400 lines
-        env:
-          BASE: origin/${{ github.base_ref }}
         run: .github/scripts/file-length.sh "$BASE"
 
   # A Next.js build uses every core it gets, so each of these has its own runner.
   # After a merge, build-check-staging.yml builds the images.
   build:
     name: Build ${{ matrix.name }}
-    if: inputs.base == ''
+    if: ${{ !inputs.merged }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
+        # The build step fills in BASE.
         include:
           - name: web-streamwizard
-            filter: "--filter=@repo/web-streamwizard...[origin/${{ github.base_ref }}]"
+            filter: "--filter=@repo/web-streamwizard...[BASE]"
           - name: web-admin
-            filter: "--filter=@repo/web-admin...[origin/${{ github.base_ref }}]"
+            filter: "--filter=@repo/web-admin...[BASE]"
           # A new app is built here until it gets its own line.
           - name: the rest
-            filter: "--filter=...[origin/${{ github.base_ref }}] --filter=!@repo/web-streamwizard --filter=!@repo/web-admin"
+            filter: "--filter=...[BASE] --filter=!@repo/web-streamwizard --filter=!@repo/web-admin"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -109,4 +118,4 @@ jobs:
         # Unquoted on purpose: it can hold more than one filter.
         run: |
           set -f
-          SKIP_ENV_VALIDATION=true bun x turbo run build $FILTER
+          SKIP_ENV_VALIDATION=true bun x turbo run build ${FILTER//BASE/"$BASE"}

@@ -9,6 +9,7 @@ import { Calendar } from "@repo/ui";
 import { Field, FieldLabel } from "@repo/ui";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@repo/ui";
+import { useKeyedState } from "@/hooks/use-keyed-state";
 import { cn } from "@/lib/utils";
 
 export type DateRange = { from?: Date; to?: Date };
@@ -24,11 +25,7 @@ interface DatePickerWithPresetsProps {
 export function DatePickerWithPresets({ value, onChange, label, className }: DatePickerWithPresetsProps) {
   const [month, setMonth] = React.useState<Date>(new Date());
   // In-progress selection lives here so a half-picked range survives re-renders
-  const [range, setRange] = React.useState<DateRange | undefined>(value);
-
-  React.useEffect(() => {
-    setRange(value);
-  }, [value]);
+  const [range, setRange] = useKeyedState<DateRange | undefined>(value, () => value);
 
   function handleSelect(next: DateRange | undefined) {
     setRange(next);

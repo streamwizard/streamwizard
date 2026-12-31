@@ -68,6 +68,11 @@ describe("the window", () => {
     expect(errors?.min_chat_messages).toContain("0 to 1000");
   });
 
+  test("says that half a minute or half a message doesn't work", () => {
+    const { errors } = fromTimerDraft({ ...timerDraft(timer), everyMinutes: "7.5", minChatMessages: "2.5" });
+    expect(errors).toEqual({ every_minutes: "Pick a whole number of minutes, between 5 minutes and 24 hours.", min_chat_messages: "Pick a whole number from 0 to 1000." });
+  });
+
   test("changes nothing by opening it", () => {
     expect(timer).toMatchObject(fromTimerDraft(timerDraft(timer)).timer!);
   });

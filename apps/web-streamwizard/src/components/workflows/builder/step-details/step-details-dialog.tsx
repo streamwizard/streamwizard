@@ -65,7 +65,16 @@ export function StepDetailsDialog({ workflowId }: { workflowId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const loadedFor = useRef<string | null>(null);
-  const content = useContentHeight(HEIGHT_MS);
+  const { ref: contentRef, height, animating } = useContentHeight(HEIGHT_MS);
+
+  // Another step's runs must not show under this one while its own load, and the
+  // window opens empty each time. Reset while rendering, so the old ones never paint.
+  const [runsOf, setRunsOf] = useState(nodeId);
+  if (runsOf !== nodeId) {
+    setRunsOf(nodeId);
+    setRuns(null);
+    setError(null);
+  }
 
   const node = definition.nodes.find((n) => n.id === nodeId);
   const step = node ? getStep(node.type) : undefined;
@@ -75,19 +84,11 @@ export function StepDetailsDialog({ workflowId }: { workflowId: string }) {
   useEffect(() => {
     if (!nodeId) {
       loadedFor.current = null;
-      setRuns(null);
-      setError(null);
       return;
     }
     let live = true;
     // The first load is at once; reloads after a run message wait for the burst to settle.
-    const reload = loadedFor.current === nodeId;
-    const delay = reload ? RELOAD_DELAY_MS : 0;
-    // Another step's runs must not show under this one while its own load.
-    if (!reload) {
-      setRuns(null);
-      setError(null);
-    }
+    const delay = loadedFor.current === nodeId ? RELOAD_DELAY_MS : 0;
     loadedFor.current = nodeId;
     const timer = setTimeout(
       async () => {
@@ -132,7 +133,7 @@ export function StepDetailsDialog({ workflowId }: { workflowId: string }) {
             <Section title="Gives to other steps" className="shrink-0">
               {gives.length === 0 ? (
                 <p className="text-muted-foreground text-sm" data-record="true">
-                  This step doesn't give values to other steps.
+                  This step doesn&apos;t give values to other steps.
                 </p>
               ) : (
                 <ul className="flex flex-wrap gap-1.5">
@@ -184,11 +185,11 @@ export function StepDetailsDialog({ workflowId }: { workflowId: string }) {
                 className={cn(
                   "-mr-3 min-h-0 overscroll-contain pr-3 transition-[height] ease-out motion-reduce:transition-none",
                   // No scrollbar flashing while the box catches up with its content.
-                  content.animating ? "overflow-hidden" : "overflow-y-auto",
+                  animating ? "overflow-hidden" : "overflow-y-auto",
                 )}
-                style={{ height: content.height, transitionDuration: `${HEIGHT_MS}ms` }}
+                style={{ height, transitionDuration: `${HEIGHT_MS}ms` }}
               >
-                <div ref={content.ref}>
+                <div ref={contentRef}>
                   {error ? (
                     <p className="text-sm text-red-600">{error}</p>
                   ) : runs === null ? (

@@ -43,6 +43,8 @@ const ERROR_SCOPE = "actions/widgets";
 const NOT_FOUND = "Widget not found";
 const SAVED_ELSEWHERE =
   "This widget was saved somewhere else after you opened it, so we didn't save over that. Your changes are still in the editor: copy what you need, then reload to get the other version.";
+const NOT_WHAT_YOU_SEE =
+  "This widget was saved somewhere else after you opened it, so we didn't submit it. Reload to see that version, then submit again.";
 
 type OverlayWidgetInstance = Omit<
   Database["public"]["Tables"]["overlay_widget_instances"]["Row"],
@@ -204,9 +206,10 @@ export async function getApprovedLibraryEntries() {
   return { data, error: error ? toActionError(error, ERROR_SCOPE, "Couldn't load the widget library. Try again?") : null };
 }
 
+/** `input.version` as in `updateWidget`: when the stored widget is another one, nothing is submitted. */
 export async function publishWidgetToLibrary(
   widgetId: string,
-  input: { title: string; description: string; tags: string[] },
+  input: { title: string; description: string; tags: string[]; version?: string },
 ) {
   const ctx = await tryAuthContext();
   if (!ctx) return { error: "Unauthorized" };
@@ -217,6 +220,8 @@ export async function publishWidgetToLibrary(
   // RLS refuses someone else's widget too; this gives the clear answer.
   const { data: owned } = await selectOverlayWidget(ctx.supabase, listing.widgetId, ctx.user.id);
   if (!owned) return { error: NOT_FOUND };
+  // The database submits the stored widget, and the author means the one they see.
+  if (listing.version && owned.updated_at !== listing.version) return { error: NOT_WHAT_YOU_SEE };
 
   const failed = "Couldn't publish that widget. Try again?";
   const { data: entry, error: entryError } = await selectOwnLibraryEntry(ctx.supabase, listing.widgetId, ctx.user.id);

@@ -58,7 +58,7 @@ export function DiscordUserField({ id, value, placeholder, onChange }: ValueFiel
               onChange(isSnowflake(next) ? next : "");
             }}
           />
-          {typed !== "" && !isSnowflake(typed) && <Notice wrong>That isn't a user ID: it's a long number.</Notice>}
+          {typed !== "" && !isSnowflake(typed) && <Notice wrong>That isn&apos;t a user ID: it&apos;s a long number.</Notice>}
           <Notice>In Discord, switch on Developer Mode under Settings › Advanced. Then right-click the person and pick Copy User ID.</Notice>
         </>
       )}

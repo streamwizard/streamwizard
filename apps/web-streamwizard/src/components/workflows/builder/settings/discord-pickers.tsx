@@ -84,9 +84,9 @@ export function DiscordServerField({ id, value, hasIssue, onChange }: DiscordFie
         options={[{ value: "", label: none }, ...(servers ?? []).map((server) => ({ value: server.id, label: server.name }))]}
         onChange={onChange}
       />
-      {servers === null && <Notice>Couldn't load your Discord servers. Reload the page in a minute. What you picked is still set.</Notice>}
+      {servers === null && <Notice>Couldn&apos;t load your Discord servers. Reload the page in a minute. What you picked is still set.</Notice>}
       {gone && servers !== null && !hasIssue && (
-        <Notice wrong>The bot isn't in this server any more, or it isn't on your account. It stays set until you pick another one.</Notice>
+        <Notice wrong>The bot isn&apos;t in this server any more, or it isn&apos;t on your account. It stays set until you pick another one.</Notice>
       )}
     </div>
   );
@@ -139,7 +139,7 @@ export function DiscordListField(props: ListFieldProps) {
       {text}
     </div>
   );
-  if (discord.servers === null) return without(<Notice>Couldn't load your Discord servers. Reload the page in a minute. What you picked is still set.</Notice>);
+  if (discord.servers === null) return without(<Notice>Couldn&apos;t load your Discord servers. Reload the page in a minute. What you picked is still set.</Notice>);
   if (discord.servers.length === 0) {
     return without(
       plan.products.includes("discord_bot") ? <DiscordServerHint /> : <Notice>{`Your ${kind}s show here once the Discord bot is in your server. The bot is invite only for now.`}</Notice>,
