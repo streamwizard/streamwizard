@@ -15,11 +15,18 @@
 # A database hotfix goes to main first and to staging after it, as the same file:
 # see "Database hotfixes" in .claude/rules/architecture/database.md.
 #
-# Usage: .github/scripts/check-migrations.sh [base-ref]   (default origin/staging)
+# Usage: .github/scripts/check-migrations.sh [base] [branch]
+#   base    what to compare with (default origin/staging)
+#   branch  the branch the changes go to, when base is only a commit: an entry in
+#           the merge queue comes after staging and the entries before it
 # Only committed changes are checked. Run `git fetch origin` first.
 set -euo pipefail
 
 BASE="${1:-origin/staging}"
+INTO="${2:-$BASE}"
+# What the messages call the base.
+base_name="$INTO"
+if [ "$INTO" != "$BASE" ]; then base_name="$INTO with the pull requests before this one in the merge queue"; fi
 DIR="supabase/migrations"
 # Minute 60, on staging since before the date check. Databases have run it under
 # this name, so it keeps it.
@@ -41,6 +48,13 @@ if ! git rev-parse --verify -q "$BASE" >/dev/null; then
   exit 2
 fi
 
+# A squashed or rebased entry doesn't show which commits are the PR's own, and
+# check 4 would compare with nothing.
+if [ "$INTO" != "$BASE" ] && ! git rev-parse --verify -q HEAD^2 >/dev/null; then
+  echo "This entry of the merge queue is no merge commit. Set the queue's merge method to \"merge commit\"." >&2
+  exit 2
+fi
+
 # CI checks out the PR's merge commit, whose merge base with the base branch is
 # simply that branch's tip. The branch itself is the second parent.
 branch=HEAD
@@ -51,9 +65,9 @@ merge_base="$(git merge-base "$BASE" "$branch")"
 
 # The branch a hotfix also has to fit: staging for a PR to main, and main for a
 # PR to staging.
-case "$BASE" in
-  *staging) other="${BASE%staging}main" ;;
-  *main) other="${BASE%main}staging" ;;
+case "$INTO" in
+  *staging) other="${INTO%staging}main" ;;
+  *main) other="${INTO%main}staging" ;;
   *) other="" ;;
 esac
 if [ -n "$other" ] && ! git rev-parse --verify -q "$other" >/dev/null; then other=""; fi
@@ -123,7 +137,7 @@ for f in $added; do
     if from_main "$f"; then
       echo "Hotfix from main: $name. After the merge, run the staging migration workflow by hand with include_all on."
     else
-      err "$f" "Timestamp $ts is not newer than the latest migration on $BASE ($latest_base). Rename it to a newer timestamp, or the deploy workflow refuses it."
+      err "$f" "Timestamp $ts is not newer than the latest migration on $base_name ($latest_base). Rename it to a newer timestamp, or the deploy workflow refuses it."
     fi
   elif [ -n "$first_waiting" ] && [ "$ts" -ge "$first_waiting" ]; then
     err "$f" "Timestamp $ts is not older than the migrations that wait on $other for the next release (from $first_waiting), so that release would be refused. Number a hotfix between $latest_base and $first_waiting."
@@ -137,7 +151,7 @@ done
 
 # 3: existing migrations must never change.
 for f in $changed; do
-  err "$f" "This migration already exists on $BASE. Editing, renaming or deleting it has no effect on databases that already ran it. Add a new migration instead."
+  err "$f" "This migration already exists on $base_name. Editing, renaming or deleting it has no effect on databases that already ran it. Add a new migration instead."
 done
 
 # 4: functions the base branch redefined after this branch was cut.
@@ -152,7 +166,7 @@ for f in $added; do
   if [ -z "$funcs" ]; then continue; fi
   if ! from_main "$f"; then
     for fn in $(comm -12 <(echo "$funcs") <(echo "$base_funcs")); do
-      err "$f" "Redefines $fn, which $BASE also changed after this branch was cut. Rebase on $BASE and start from the latest body of $fn, or this migration undoes that change."
+      err "$f" "Redefines $fn, which $base_name also changed after this branch was cut. Rebase on $INTO and start from the latest body of $fn, or this migration undoes that change."
     done
     continue
   fi
@@ -161,13 +175,13 @@ for f in $added; do
   newer="$(functions_in_all "$BASE" "$(git ls-tree --name-only "$BASE" "$DIR/" | awk -v f="$f" '$0 > f')")"
   restored="$(functions_in_all HEAD "$(awk -v f="$f" '$0 > f' <<<"$added")")"
   for fn in $(comm -12 <(echo "$funcs") <(comm -23 <(echo "$newer") <(echo "$restored"))); do
-    err "$f" "Redefines $fn, which a newer migration on $BASE defines too, and staging runs this hotfix after it. Add a migration with the latest body of $fn."
+    err "$f" "Redefines $fn, which a newer migration on $base_name defines too, and staging runs this hotfix after it. Add a migration with the latest body of $fn."
   done
 done
 
 count="$(echo "$added" | grep -c . || true)"
 if [ "$errors" -gt 0 ]; then
-  echo "Migration check failed: $errors problem(s) in $count new migration(s) against $BASE."
+  echo "Migration check failed: $errors problem(s) in $count new migration(s) against $base_name."
   exit 1
 fi
-echo "Migration check passed: $count new migration(s) against $BASE (latest there: ${latest_base:-none})."
+echo "Migration check passed: $count new migration(s) against $base_name (latest there: ${latest_base:-none})."

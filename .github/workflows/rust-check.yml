@@ -33,11 +33,12 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libsrt-openssl-dev
 
       # Dependencies only. PRs read what the last push to staging saved
-      # (warm-caches.yml); a cache saved by a PR is no use to another PR.
+      # (warm-caches.yml); a cache saved by a PR or by the merge queue is no use
+      # to another PR.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: rust-lint
-          save-if: ${{ github.event_name != 'pull_request' }}
+          save-if: ${{ github.ref == 'refs/heads/staging' }}
 
       # rustup reads rust-toolchain.toml and installs that exact version.
       - name: Format
@@ -86,11 +87,12 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libsrt-openssl-dev
 
       # Dependencies only. PRs read what the last push to staging saved
-      # (warm-caches.yml); a cache saved by a PR is no use to another PR.
+      # (warm-caches.yml); a cache saved by a PR or by the merge queue is no use
+      # to another PR.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: rust-test
-          save-if: ${{ github.event_name != 'pull_request' }}
+          save-if: ${{ github.ref == 'refs/heads/staging' }}
 
       - name: Install cargo-nextest
         run: |
