@@ -1,7 +1,7 @@
 import { fitsTrigger, getStep, productsFor, triggerNeeded } from "../catalog/registry";
 import { type FieldInput, STEP_PRODUCTS, type StepDef, type TriggerDef, visibleFields } from "../catalog/types";
 import { conditionFields, conditionLeaves, type Condition, isFinishedCheck } from "../conditions/evaluate";
-import { onlyValuePath, templatePaths } from "../variables/resolve";
+import { onlyValuePath, templatePaths, unreadValueProblem } from "../variables/resolve";
 import { discordProblems } from "./discord-checks";
 import { isStatePath } from "../variables/state-paths";
 import { branchesOf, isBranching, isCountedStep } from "./graph";
@@ -52,6 +52,11 @@ export type ValidationLimits = {
    * builder's own checks, which have no CDN address).
    */
   mediaPrefix?: string;
+  /**
+   * Also refuse a value that can't be read, like a fallback without quotes. For
+   * a save: a workflow that already runs with one keeps running.
+   */
+  refuseUnreadValues?: boolean;
 };
 
 export type ValidatedTrigger = { nodeId: string; type: string; event: TriggerDef["event"]; config: Record<string, unknown> };
@@ -65,10 +70,10 @@ export type ValidationResult = {
   stepCount: number;
 };
 
-function templatePathsDeep(value: unknown): string[] {
-  if (typeof value === "string") return templatePaths(value);
-  if (Array.isArray(value)) return value.flatMap(templatePathsDeep);
-  if (value && typeof value === "object") return Object.values(value).flatMap(templatePathsDeep);
+function textsDeep(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(textsDeep);
+  if (value && typeof value === "object") return Object.values(value).flatMap(textsDeep);
   return [];
 }
 
@@ -97,6 +102,13 @@ function mediaLinks(step: StepDef, config: Record<string, unknown>): string[] {
 /** The inputs whose text can hold values (@), besides the ones that hold a value inside something bigger. */
 const VALUE_INPUTS: ReadonlySet<FieldInput> = new Set(["template", "user", "discord_user", "discord_channel", "discord_message", "discord_poll", "discord_ping"]);
 
+/** The texts in a setting that can hold values. */
+function textsIn(input: FieldInput, value: unknown): string[] {
+  if (VALUE_INPUTS.has(input) && typeof value === "string") return [value];
+  // Every text in an embed and on a button is a template.
+  return input === "discord_embed" || input === "discord_buttons" ? textsDeep(value) : [];
+}
+
 /** Every condition a step's settings hold: "Only if", each path of "Choose a path", and a trigger's own filter (not a panel field). */
 function conditionsIn(step: StepDef, config: Record<string, unknown>): Condition[] {
   const conditions: Condition[] = [];
@@ -118,11 +130,7 @@ export function variablesUsed(step: StepDef, config: Record<string, unknown>): {
     .map((path) => ({ path, own: false }));
   // What a hidden setting still holds from before does nothing, and the streamer couldn't find it to change it.
   for (const field of visibleFields(step, config)) {
-    const value = config[field.key];
-    const paths: string[] = [];
-    if (VALUE_INPUTS.has(field.input) && typeof value === "string") paths.push(...templatePaths(value));
-    // Every text in an embed and on a button is a template.
-    if (field.input === "discord_embed" || field.input === "discord_buttons") paths.push(...templatePathsDeep(value));
+    const paths = textsIn(field.input, config[field.key]).flatMap(templatePaths);
     used.push(...paths.map((path) => ({ path, own: field.ownValues === true })));
   }
   return used;
@@ -276,6 +284,16 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
       ? "A value used here comes from a step that doesn't run before this one. Pick another value, or move the step."
       : "A value used here isn't available. Pick it again.";
     issues.push({ code: "unknown_variable", message, nodeId: node.id });
+  }
+
+  if (limits.refuseUnreadValues) {
+    for (const node of nodes) {
+      const step = steps.get(node.id);
+      for (const field of step ? visibleFields(step, node.config) : []) {
+        const [problem] = textsIn(field.input, node.config[field.key]).flatMap((text) => unreadValueProblem(text) ?? []);
+        if (problem) issues.push({ code: "unknown_variable", message: `"${step?.label}": ${problem}`, nodeId: node.id, field: field.key });
+      }
+    }
   }
 
   const variables = new Map(every.map((v) => [v.path, v]));

@@ -16,6 +16,7 @@ test("says what is wrong with one", () => {
   expect(wrong({ messages: Array(11).fill("x") })).toContain("10 messages");
   // Nobody typed something, so there is no name and no value of a viewer.
   for (const path of ["event.name", "viewer.points", "global.random_number"]) expect(wrong({ messages: [`Hi {{ ${path} }}`] })).toContain("doesn't know");
+  expect(wrong({ messages: ["Live for {{ event.uptime | a while }}"] })).toContain("as it's typed");
   for (const every_minutes of [4, 1441, 7.5, Number.NaN]) expect(wrong({ every_minutes })).toContain("between 5 minutes and 24 hours");
   for (const min_chat_messages of [-1, 1001, Number.NaN]) expect(wrong({ min_chat_messages })).toContain("0 to 1000");
 });

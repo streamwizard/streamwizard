@@ -1,5 +1,6 @@
-import { templatePaths } from "@repo/workflows/variables/resolve";
+import { templatePaths, unreadValueProblem } from "@repo/workflows/variables/resolve";
 import { stateKeyOf } from "@repo/workflows/variables/state-paths";
+import type { z } from "zod";
 
 /**
  * The values an answer can have, written like in a workflow: `{{ event.name }}`.
@@ -29,4 +30,10 @@ export const EXTRA_VALUES = {
 export function unknownValues(text: string, extra: readonly CommandValue[]): string[] {
   const known = new Set([...COMMAND_VALUES, ...extra].map(({ path }) => path));
   return templatePaths(text).filter((path) => !known.has(path) && !stateKeyOf(path));
+}
+
+/** Refuses a text with a value that can't be read: the bot would post it as it's typed. For what somebody saves. */
+export function refuseUnreadValue(text: string, ctx: z.RefinementCtx, path: string[] = []): void {
+  const message = unreadValueProblem(text);
+  if (message) ctx.addIssue({ code: "custom", path, message });
 }

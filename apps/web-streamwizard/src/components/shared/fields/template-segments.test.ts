@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { resolveTemplate } from "@repo/workflows/variables/resolve";
+import { resolveTemplate, templatePaths } from "@repo/workflows/variables/resolve";
 import { cleanFallback, hasValueThatCanBeEmpty, joinTemplate, parseTemplate, singleValuePath, valueToken } from "./template-segments";
 
 describe("template segments", () => {
@@ -20,6 +20,7 @@ describe("template segments", () => {
       '{{ event.from.name | "friend" }}',
       "a{{x}}b\n{{  y.z  }}",
       "{{ not closed",
+      "{{ event.from.name | friend }}",
     ]) {
       expect(joinTemplate(parseTemplate(value))).toBe(value);
     }
@@ -40,6 +41,23 @@ describe("template segments", () => {
     expect(parseTemplate(token)).toEqual([{ type: "value", raw: token, path: "event.gifter.name", fallback: "the 'best' fan" }]);
     expect(resolveTemplate(`Thanks ${token}!`, { event: { gifter: null } })).toBe("Thanks the 'best' fan!");
     expect(cleanFallback("x".repeat(200))).toHaveLength(100);
+  });
+
+  test("only what the engine fills in shows as a value", () => {
+    const values: [text: string, isValue: boolean][] = [
+      ["{{ event.name }}", true],
+      ["{{event.name}}", true],
+      ['{{ event.name | "friend" }}', true],
+      ['{{ event.name | "" }}', true],
+      ["{{ event.name | friend }}", false],
+      ["{{ event.name | }}", false],
+      [`{{ event.name | "${"x".repeat(101)}" }}`, false],
+    ];
+    for (const [text, isValue] of values) {
+      expect([text, parseTemplate(text).some(({ type }) => type === "value")]).toEqual([text, isValue]);
+      expect([text, templatePaths(text)]).toEqual([text, isValue ? ["event.name"] : []]);
+      if (!isValue) expect(resolveTemplate(text, { event: { name: "Alex" } })).toBe(text);
+    }
   });
 
   test("the date and the time are never empty", () => {

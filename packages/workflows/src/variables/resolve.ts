@@ -49,9 +49,42 @@ export class UnknownVariableError extends Error {
   }
 }
 
+/** A template in pieces: what is typed, and the values in it. Joining `text` and `raw` gives back the exact template. */
+export type TemplateSegment = { type: "text"; text: string } | { type: "value"; raw: string; path: string; fallback: string };
+
+export function templateSegments(template: string): TemplateSegment[] {
+  const segments: TemplateSegment[] = [];
+  let last = 0;
+  for (const match of template.matchAll(TOKEN)) {
+    if (match.index > last) segments.push({ type: "text", text: template.slice(last, match.index) });
+    segments.push({ type: "value", raw: match[0], path: match[1] as string, fallback: match[2] ?? "" });
+    last = match.index + match[0].length;
+  }
+  if (last < template.length) segments.push({ type: "text", text: template.slice(last) });
+  return segments;
+}
+
 /** Every variable path a template uses, for save-time checks. */
 export function templatePaths(template: string): string[] {
   return [...template.matchAll(TOKEN)].map((m) => m[1] as string);
+}
+
+/** Starts like a value ("{{ event.name"). Braces for fun ("{{{(>_<)}}}") don't. */
+const UNREAD = /\{\{\s*[A-Za-z0-9_-]+\.[A-Za-z0-9_-][^{}]*\}{0,2}/;
+
+/** The first thing in a template that looks like a value but isn't read as one, such as a fallback without quotes: it would be posted as it's typed. */
+export function unreadValue(template: string): string | null {
+  for (const segment of templateSegments(template)) {
+    const found = segment.type === "text" && UNREAD.exec(segment.text);
+    if (found) return found[0];
+  }
+  return null;
+}
+
+/** What to tell somebody who saves such a text, or null when every value in it is read. */
+export function unreadValueProblem(template: string): string | null {
+  const found = unreadValue(template);
+  return found && `People would see "${cutText(found.trim(), 60)}" as it's typed. Remove it and pick the value from the list.`;
 }
 
 const ONLY_VALUE = /^\s*\{\{\s*([A-Za-z0-9_.-]{1,200})\s*\}\}\s*$/;
