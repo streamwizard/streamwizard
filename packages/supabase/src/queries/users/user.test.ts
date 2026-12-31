@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createClient } from "@supabase/supabase-js";
 import { createTestClient } from "../../lib/test-client";
 import type { Database } from "../../types/supabase";
-import { getTwitchIntegrationByBroadcasterId, hasProfile, hasTwitchLogin, updateTwitchTokens } from "./user";
+import { getTwitchIntegrationByBroadcasterId, getTwitchUsernames, getUserNames, hasProfile, hasTwitchLogin, updateTwitchTokens } from "./user";
 
 const tokens = {
   access_token_ciphertext: "a",
@@ -41,6 +41,32 @@ const clientAnswering = (response: () => Response) =>
   createClient<Database>("http://db.test", "key", {
     global: { fetch: (async () => response()) as unknown as typeof fetch },
   });
+
+describe("names of many users at once", () => {
+  const ids = Array.from({ length: 250 }, (_, i) => `u${i}`);
+  /** Answers a row for each id in the URL, and refuses more than 100 of them, like the gateway does with a long URL. */
+  const clientFor = (idColumn: string, toRow: (id: string) => object) =>
+    createClient<Database>("http://db.test", "key", {
+      global: {
+        fetch: (async (input: string) => {
+          const asked = new URL(input).searchParams.get(idColumn)!.slice("in.(".length, -1).split(",");
+          return asked.length > 100 ? new Response("URI too long", { status: 414 }) : Response.json(asked.map(toRow));
+        }) as unknown as typeof fetch,
+      },
+    });
+
+  test("getTwitchUsernames", async () => {
+    const client = clientFor("user_id", (id) => ({ user_id: id, twitch_username: `twitch_${id}` }));
+    expect(await getTwitchUsernames(client, [...ids, "u0"])).toEqual(new Map(ids.map((id) => [id, `twitch_${id}`])));
+    expect(await getTwitchUsernames(client, [])).toEqual(new Map());
+  });
+
+  test("getUserNames", async () => {
+    const client = clientFor("id", (id) => ({ id, name: `name ${id}` }));
+    expect(await getUserNames(client, [...ids, "u0"])).toEqual(new Map(ids.map((id) => [id, `name ${id}`])));
+    expect(await getUserNames(client, [])).toEqual(new Map());
+  });
+});
 
 describe("hasProfile", () => {
   test("says whether this account's own profile is there", async () => {
