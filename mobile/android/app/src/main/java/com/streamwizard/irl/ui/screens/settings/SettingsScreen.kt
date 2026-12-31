@@ -167,6 +167,8 @@ internal fun SettingsShell(landscape: Boolean, onBack: () -> Unit, startTab: Set
     if (landscape) LandscapeLayout(tab, { tab = it }, onBack, body) else PortraitLayout(tab, { tab = it }, onBack, body)
 }
 
+internal val SettingsTabMaxWidth = 640.dp
+
 /** One tab's scrolling column, centred and at most 640 dp wide on tablets and in landscape. */
 @Composable
 internal fun SettingsTabColumn(streamRunning: Boolean, content: @Composable () -> Unit) {
@@ -174,7 +176,7 @@ internal fun SettingsTabColumn(streamRunning: Boolean, content: @Composable () -
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.space4),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.space6)) {
+        Column(Modifier.widthIn(max = SettingsTabMaxWidth).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.space6)) {
             if (streamRunning) LiveBanner()
             content()
         }
@@ -198,6 +200,8 @@ private fun TabContent(
 ) {
     // Its own layout: the preview stays pinned above the scrolling controls.
     if (tab == SettingsTab.CHAT) return ChatTab(chatPrefs, state.liveView.chat) { v -> vm.updateLiveView { it.copy(chat = v) } }
+    // Its own layout too: what a save did stays in view below the scrolling controls.
+    if (tab == SettingsTab.SWITCHER && switcher != null) return SwitcherTab(switcher, state.streamRunning)
     SettingsTabColumn(state.streamRunning) {
         when (tab) {
             SettingsTab.VIDEO -> {
@@ -244,7 +248,7 @@ private fun TabContent(
                     }
                 }
             }
-            SettingsTab.SWITCHER -> switcher?.let { SwitcherTab(it) } ?: Text(SWITCHER_NOT_AVAILABLE)
+            SettingsTab.SWITCHER -> Text(SWITCHER_NOT_AVAILABLE)
             SettingsTab.ACCOUNT -> AccountTab(user, state.resetDone, actions, vm::exportSettings, vm::importSettings, onMessage = { vm.messages.show(it) })
         }
     }

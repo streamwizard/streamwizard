@@ -2,9 +2,11 @@ package com.streamwizard.irl.ui.screens.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -17,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -71,12 +74,51 @@ internal fun frozenSentence(s: SwitcherSettings): String {
 }
 
 @Composable
-internal fun SwitcherTab(switcher: AutoSwitcher) {
+internal fun SwitcherTab(switcher: AutoSwitcher, streamRunning: Boolean) {
     LaunchedEffect(switcher) { switcher.refresh() }
     val saved by switcher.settings.collectAsState()
     val reach by switcher.reach.collectAsState()
     val edit by switcher.editor.state.collectAsState()
+    SwitcherTabContent(saved, reach, edit, streamRunning, switcher::refresh, switcher.editor::pickPlace, switcher.editor::step)
+}
+
+@Composable
+internal fun SwitcherTabContent(
+    saved: SwitcherSettings?,
+    reach: SwitcherReach,
+    edit: SwitcherEditor.State,
+    streamRunning: Boolean,
+    onRetry: () -> Unit,
+    onPick: (String) -> Unit,
+    onStep: (Int) -> Unit,
+) {
     val s = edit.pending ?: saved
+    val editable = s?.setup == SwitcherSetup.ON
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) {
+            SettingsTabColumn(streamRunning) { SwitcherControls(s, reach, onRetry, onPick, onStep) }
+        }
+        if (editable) SaveStatus(if (edit.saving) SwitcherEditor.SAVING else edit.message)
+    }
+}
+
+/** What the last save did. Under the scrolling controls: held sideways, the end of those is off the screen. */
+@Composable
+private fun SaveStatus(text: String?) {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    // Always there, also empty: a screen reader only reads out changes of a text it knows.
+    Box(Modifier.fillMaxWidth().padding(horizontal = Spacing.space4, vertical = Spacing.space2), contentAlignment = Alignment.Center) {
+        Text(
+            text.orEmpty(),
+            style = MaterialTheme.typography.bodyMedium,
+            color = SwTheme.colors.mutedForeground,
+            modifier = Modifier.widthIn(max = SettingsTabMaxWidth).fillMaxWidth().padding(start = Spacing.space1).semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+}
+
+@Composable
+private fun SwitcherControls(s: SwitcherSettings?, reach: SwitcherReach, onRetry: () -> Unit, onPick: (String) -> Unit, onStep: (Int) -> Unit) {
     when {
         s == null -> SwitcherNote(
             when (reach) {
@@ -84,21 +126,14 @@ internal fun SwitcherTab(switcher: AutoSwitcher) {
                 SwitcherReach.OFFLINE -> SWITCHER_CANT_LOAD
                 else -> "Loading…"
             },
-            onRetry = { switcher.refresh() }.takeIf { reach == SwitcherReach.OFFLINE },
+            onRetry = onRetry.takeIf { reach == SwitcherReach.OFFLINE },
         )
         s.setup != SwitcherSetup.ON -> SwitcherNote(SWITCHER_ON_WEBSITE)
         else -> {
             val offline = reach == SwitcherReach.OFFLINE
-            if (offline) SwitcherNote(SWITCHER_NO_CONNECTION, onRetry = { switcher.refresh() })
-            PlaceGroup(s, enabled = !offline, onPick = switcher.editor::pickPlace)
-            FrozenGroup(s, enabled = !offline, onStep = switcher.editor::step)
-            val status = if (edit.saving) SwitcherEditor.SAVING else edit.message
-            Text(
-                status.orEmpty(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = SwTheme.colors.mutedForeground,
-                modifier = Modifier.padding(start = Spacing.space1).semantics { liveRegion = LiveRegionMode.Polite },
-            )
+            if (offline) SwitcherNote(SWITCHER_NO_CONNECTION, onRetry)
+            PlaceGroup(s, enabled = !offline, onPick = onPick)
+            FrozenGroup(s, enabled = !offline, onStep = onStep)
         }
     }
 }
