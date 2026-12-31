@@ -13,8 +13,7 @@ import { fallbackClipCards, type RealClipCard } from "@/components/public/home/d
  * headers()), so the hourly refresh lives on this data call, not the page:
  * unstable_cache serves the same result to every visitor and re-runs the RPC
  * at most once an hour. Anon client on purpose: the cookie-bound server
- * client cannot be used inside unstable_cache, and anon is all the
- * world-readable clips table needs.
+ * client cannot be used inside unstable_cache, and anon may call the RPC.
  */
 
 /* Clips the marquee scrolls and the filter demo below it works on. */

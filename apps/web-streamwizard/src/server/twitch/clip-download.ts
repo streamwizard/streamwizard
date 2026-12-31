@@ -1,6 +1,6 @@
 import "server-only";
 import { TwitchApi } from "@repo/twitch-api";
-import { createClient } from "@repo/supabase/next/server";
+import { createAdminClient } from "@repo/supabase/next/admin";
 import { getClipBroadcasterId } from "@repo/supabase/queries/clips/clips";
 import axios from "axios";
 import { reportError } from "@repo/sentry";
@@ -27,14 +27,17 @@ interface ClipDownloadURLData {
 }
 
 export async function getClipDownloadUrl(clipId: string, userId: string): Promise<returnObject<ClipDownloadURLData>> {
-  const supabase = await createClient();
+  // Service role: besides the user's own clips, the lookup answers for clips
+  // of other channels the user filed in their folders, which the user's own
+  // client can't read. It returns only broadcaster_id.
+  const supabase = createAdminClient();
 
   try {
     const broadcasterId = await getClipBroadcasterId(supabase, clipId, userId);
 
     if (!broadcasterId) {
       return {
-        message: `Clip not found for clipId=${clipId}`,
+        message: "Couldn't find that clip. Clips from other channels need to be in one of your folders first.",
         success: false,
       };
     }

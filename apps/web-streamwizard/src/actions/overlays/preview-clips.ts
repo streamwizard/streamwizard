@@ -4,6 +4,7 @@ import { toActionError } from "@/lib/action-error";
 
 import type { ClipsWidgetConfig } from "@repo/ui/components/overlay/types/clips";
 import { tryAuthContext } from "@/lib/auth";
+import { createAdminClient } from "@repo/supabase/next/admin";
 import { getTwitchUserIdByUserIdMaybe } from "@repo/supabase/queries/users/user";
 import { getClipFolderJunctions, getOverlayClips } from "@repo/supabase/queries/clips/clips";
 import { previewClipsConfigSchema } from "@/schemas/overlay-actions";
@@ -43,7 +44,9 @@ export async function getPreviewClips(widgetConfig: ClipsWidgetConfig): Promise<
   }
 
   const { data: clips, error } = await getOverlayClips(
-    supabase,
+    // Service role for folders: they may hold other channels' clips, which the
+    // user's own client can't read. The ids come from the user's own folders.
+    clipTwitchIds ? createAdminClient() : supabase,
     "id, twitch_clip_id, title, broadcaster_id, broadcaster_name, creator_name, game_name, view_count, duration, created_at_twitch, thumbnail_url",
     {
       gameIds: config.gameIds,
