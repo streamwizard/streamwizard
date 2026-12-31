@@ -11,11 +11,19 @@ trap 'rm -rf "$tmp"' EXIT
 failures=0
 
 mkdir "$tmp/bin"
-# The registry is a folder: one file per tag, with the digest in it.
+# The registry is a folder: one file per tag, with the digest in it. A file with
+# the same name in the folder `trouble` has the errors that come first, one per line.
 cat >"$tmp/bin/docker" <<'DOCKER'
 #!/usr/bin/env bash
 case "$*" in
-  "buildx imagetools inspect ghcr.io/streamwizard/${PRIVATE_IMAGE:-ws-server}:"*) cat "$REGISTRY/${4##*:}" 2>/dev/null ;;
+  "buildx imagetools inspect ghcr.io/streamwizard/${PRIVATE_IMAGE:-ws-server}:"*)
+    tag="${4##*:}" trouble="$REGISTRY/../trouble/${4##*:}"
+    echo "$tag" >>"$REGISTRY/../asked"
+    if [ -s "$trouble" ]; then
+      echo "ERROR: $(head -n 1 "$trouble")" >&2 && sed -i 1d "$trouble" && exit 1
+    fi
+    if [ ! -f "$REGISTRY/$tag" ]; then echo "ERROR: $4: not found" >&2 && exit 1; fi
+    cat "$REGISTRY/$tag" ;;
   "buildx imagetools create --tag ghcr.io/streamwizard/ws-server:edge ghcr.io/streamwizard/ws-server@"*)
     echo "MOVED" && echo "${6#*@}" >"$REGISTRY/edge" ;;
   "buildx imagetools create --tag ghcr.io/streamwizard/ws-server:deployed ghcr.io/streamwizard/ws-server@"*)
@@ -35,7 +43,7 @@ case "${*: -1}" in
 esac
 CURL
 chmod +x "$tmp/bin/"*
-export REGISTRY="$tmp/registry" REPO=o/r BRANCH=staging SHA=aaaaaaaaaa
+export REGISTRY="$tmp/registry" REPO=o/r BRANCH=staging SHA=aaaaaaaaaa RETRY_SECONDS=0
 
 report() { # <case> <ok?> <output>
   if [ "$2" = yes ]; then echo "ok   $1"; else echo "FAIL $1"$'\n'"$3" && failures=$((failures + 1)); fi
@@ -133,6 +141,62 @@ private stop "private: nor is a page of something else" '<html>' "says nothing"
 echo sha256:one >"$REGISTRY/$tag"
 private build "settings: without them, the name of the files" "$denied" "build=false"
 private build "settings: they are in the name" "$denied" "build=true" "WS_SERVER_URL=one"
+
+# The registry answers with an error. Only "not found" means a tag isn't there.
+timeout='failed to do request: Head "https://ghcr.io/v2/x/manifests/y": net/http: TLS handshake timeout'
+broken='unexpected status from HEAD request to https://ghcr.io/v2/x/manifests/y: 503 Service Unavailable'
+trouble() { # <tag> <times> <error>: the first lookups of this tag fail
+  rm -rf "$tmp/trouble" "$tmp/asked" "$tmp/calls" && mkdir "$tmp/trouble"
+  for ((i = 0; i < $2; i++)); do echo "$3"; done >"$tmp/trouble/$1"
+}
+fresh() { # a registry with a new image, and an older one that runs
+  rm -rf "$REGISTRY" && mkdir "$REGISTRY"
+  echo sha256:old | tee "$REGISTRY/edge" >"$REGISTRY/deployed"
+  echo sha256:new >"$REGISTRY/files-1"
+}
+asked() { # <case> <tag> <times>
+  is "$1" "$(grep -cx -- "$2" "$tmp/asked")" "$3"
+}
+fresh && trouble files-1 1 "$timeout"
+then_run pass "registry: fails once, then the deploy goes on" files-1 200 "$hooks" 1 "Dokploy deploys ws-server."
+fresh && trouble files-1 1 "$timeout"
+then_run pass "registry: the error it got over is in the log" files-1 200 "$hooks" 1 "TLS handshake timeout"
+fresh && trouble files-1 99 "$broken"
+then_run fail "registry: keeps failing, so no deploy, and the real error" files-1 200 "$hooks" 0 "::error::Can't tell whether ghcr.io/streamwizard/ws-server:files-1 is in the registry: ERROR: unexpected status from HEAD request to https://ghcr.io/v2/x/manifests/y: 503 Service Unavailable"
+asked "registry: it stops asking after a while" files-1 5
+fresh && trouble files-1 2 "ghcr.io/streamwizard/ws-server:files-1: not found"
+then_run pass "registry: an image that was just pushed shows up later" files-1 200 "$hooks" 1 "Dokploy deploys ws-server."
+fresh && trouble none 0 ""
+then_run fail "registry: an image that really isn't there" files-9 200 "$hooks" 0 "::error::ghcr.io/streamwizard/ws-server:files-9 is not in the registry."
+asked "registry: it asked for that one a few times" files-9 5
+for moving in edge deployed; do
+  fresh && trouble "$moving" 99 "$broken"
+  then_run fail "registry: no deploy when it can't read the tag $moving" files-1 200 "$hooks" 0 "503 Service Unavailable"
+  is "registry: and nothing moved ($moving)" "$(cat "$REGISTRY/edge" "$REGISTRY/deployed" | xargs)" "sha256:old sha256:old"
+done
+fresh && trouble files-1 99 'failed to do request: Get "https://blobs.test/x?se=1&sig=c2VjcmV0": EOF'
+out="$(PATH="$tmp/bin:$PATH" TIP=$SHA ANSWER=200 DEPLOY_HOOKS=$hooks "$scripts/app-image.sh" release ws-server files-1 2>&1)" || true
+is "registry: the log has the error, without a signature or a deploy address" \
+  "$(grep -c 'https://blobs.test/x?...' <<<"$out") $(grep -cE 'sig=|hook\.test' <<<"$out")" "6 0"
+
+rm -rf "$REGISTRY" && mkdir "$REGISTRY" && echo sha256:one >"$REGISTRY/$tag"
+trouble "$tag" 1 "$timeout"
+is "find: fails once, and the image is there after all" "$(found 2>/dev/null)" "tag=$tag"$'\n'"build=false"
+trouble "$tag" 99 "$broken"
+status=pass && out="$(found 2>&1)" || status=fail
+is "find: keeps failing, so it stops and doesn't build" "$status $(grep -c 'build=' <<<"$out") $(grep -c '^::error::.*503' <<<"$out")" "fail 0 1"
+rm "$REGISTRY/$tag" && trouble none 0 ""
+is "find: an image that isn't there is built" "$(found 2>&1)" "tag=$tag"$'\n'"build=true"
+asked "find: and it asks for that only once" "$tag" 1
+
+echo sha256:p >"$REGISTRY/private"
+trouble private 1 "$timeout"
+private build "private: fails once, and is private after all" "$denied" "build=true"
+trouble private 99 "$broken"
+private stop "private: keeps failing, so nothing is built" "$denied" "Nothing is built"
+trouble private 99 "$broken"
+private stop "private: and the real error is in the log" "$denied" "503 Service Unavailable"
+rm -rf "$tmp/trouble"
 
 # Every app in the workflow is one that app-paths.sh knows.
 apps="$(sed -nE 's/^ +- app: ([a-z-]+)$/\1/p' "$workflow")"
