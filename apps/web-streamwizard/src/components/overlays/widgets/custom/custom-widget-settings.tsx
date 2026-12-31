@@ -30,25 +30,19 @@ export function CustomWidgetSettings({
   // same lifecycle as every other inspector setting.
   const fieldValues = cfg.field_values ?? {};
   const isStored = useOverlayStore((state) => state.storedItemIds.has(item.id));
+  const fillConfig = useOverlayStore((state) => state.fillConfig);
 
   useEffect(() => {
     if (!cfg.widget_id || !isStored) return;
     getOrCreateWidgetInstance(item.id, cfg.widget_id).then(({ data }) => {
       if (!data) return;
-      const patch: Partial<typeof cfg> = {};
       // The instance row still backs StreamWizard.state, so the item needs to
-      // know which row is its own.
-      if (!cfg.instance_id) patch.instance_id = data.id;
-      // Adopt values saved before they moved into the config. Harmless to
-      // repeat: it sticks once the scene is saved.
-      if (!cfg.field_values) patch.field_values = data.field_values ?? {};
-      if (Object.keys(patch).length > 0) {
-        // Adoption runs on load, not on a user edit, so it stays out of
-        // undo history.
-        updateItem(item.id, { config: { ...cfg, ...patch } }, { history: false });
-      }
+      // know which row is its own. The field values are the ones saved before
+      // they moved into the config. Nobody edited anything here, so a saved
+      // overlay stays saved. Harmless to repeat: it sticks with the next save.
+      fillConfig(item.id, { instance_id: data.id, field_values: data.field_values ?? {} });
     });
-  }, [cfg.widget_id, item.id, isStored]);
+  }, [cfg.widget_id, item.id, isStored, fillConfig]);
 
   function patchFieldValue(key: string, value: unknown) {
     updateItem(item.id, {
