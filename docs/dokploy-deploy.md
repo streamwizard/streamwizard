@@ -132,6 +132,10 @@ migration. The staging apps deploy from `staging`, at the same moment as
 To undo it, set the branch in Dokploy back to `staging` first, then remove the
 variable. Nobody pushes to `staging-live` by hand.
 
+This only works for apps that Dokploy builds from a branch. An app with an
+[image from GitHub](#images-from-github) doesn't wait, even when the variable is
+`true`: it deploys as soon as its image is ready.
+
 ## Which version runs
 
 Every app's health answer names the commit its image was built from:
@@ -207,6 +211,9 @@ Then an app changes over, one at a time:
    `app-images`, which only the branch `staging` can use.
 
 An app without a line there gets an image and no deploy.
+
+These deploys don't wait for the staging migration, even when
+[Staging waits for its migration](#staging-waits-for-its-migration) is on.
 
 - **To go back to an earlier version:** put its tag in the image field, such as
   `sha-<commit>`, and deploy. New images then don't reach the app until it says
