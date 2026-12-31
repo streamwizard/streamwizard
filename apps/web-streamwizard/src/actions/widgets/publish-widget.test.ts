@@ -4,6 +4,7 @@ import { afterAll, beforeEach, expect, mock, spyOn, test } from "bun:test";
 // in once more; it never adds a second one.
 
 const WIDGET_ID = "4a1f0c2e-8b7d-4c3a-9e5f-1d2c3b4a5e6f";
+const STORED = "2026-01-01T10:00:00.000001+00:00";
 const LISTING = { title: "Counter", description: "Counts", tags: ["irl"] };
 
 type Entry = typeof LISTING & { id: string; widget_id: string; user_id: string };
@@ -21,7 +22,7 @@ const reported = spyOn(await import("@repo/sentry"), "reportError").mockImplemen
 const realQueries = { ...(await import("@repo/supabase/queries/overlays/widgets")) };
 mock.module("@repo/supabase/queries/overlays/widgets", () => ({
   ...realQueries,
-  selectOverlayWidget: async () => ({ data: { id: WIDGET_ID }, error: null }),
+  selectOverlayWidget: async () => ({ data: { id: WIDGET_ID, updated_at: STORED }, error: null }),
   selectOwnLibraryEntry: async (_client: unknown, widgetId: string, userId: string) => ({
     data: entries.find((entry) => entry.widget_id === widgetId && entry.user_id === userId) ?? null,
     error: lookupError,
@@ -61,4 +62,13 @@ test("nothing is submitted when the lookup fails", async () => {
   lookupError = { message: "connection reset" };
   expect(await publishWidgetToLibrary(WIDGET_ID, LISTING)).toEqual({ error: "Couldn't publish that widget. Try again?" });
   expect(entries).toEqual([]);
+});
+
+test("a widget that was saved elsewhere since the author opened it is not submitted", async () => {
+  const { error } = await publishWidgetToLibrary(WIDGET_ID, { ...LISTING, version: "2026-01-01T09:00:00+00:00" });
+  expect(error).toContain("saved somewhere else");
+  expect(entries).toEqual([]);
+
+  expect(await publishWidgetToLibrary(WIDGET_ID, { ...LISTING, version: STORED })).toEqual({ error: null });
+  expect(entries).toHaveLength(1);
 });
