@@ -22,19 +22,47 @@
 # Env for release: SHA (the commit), BRANCH, REPO, GH_TOKEN (reads the repo), and
 # DEPLOY_HOOKS: one "<app> <address>" per line. An app without a line only gets
 # its image. FORCE=true deploys again.
+#
+# RETRY_SECONDS: the wait before the registry is asked again (default 10).
 set -euo pipefail
 
 command="${1:-}" app="${2:-}" tag="${3:-}"
 name="${PRIVATE_IMAGE:-$app}"
 image="ghcr.io/streamwizard/$name"
 
-digest() { docker buildx imagetools inspect "$image:$1" --format '{{.Manifest.Digest}}' 2>/dev/null || true; }
+# digest <tag> [wait]: the digest of a tag, or nothing when the registry says it
+# isn't there. With "wait" it asks a few times before it believes that. Any other
+# answer is an error: it asks again a few times, then fails with the real error.
+# So take the answer in an assignment of its own: inside [ ] or with `local` in
+# front, a failure looks like a tag that isn't there.
+digest() {
+  local answer missing try tries=5
+  for ((try = 1; try <= tries; try++)); do
+    if [ "$try" -gt 1 ]; then sleep "${RETRY_SECONDS:-10}"; fi
+    missing=""
+    if answer="$(docker buildx imagetools inspect "$image:$1" --format '{{.Manifest.Digest}}' 2>&1)" &&
+      grep '^sha256:' <<<"$answer"; then
+      return
+    fi
+    if grep -qxF "ERROR: $image:$1: not found" <<<"$answer"; then
+      missing=yes answer="not found"
+      if [ "${2:-}" != wait ]; then return; fi
+    fi
+    # On one line, and without what is behind a "?": that can be a signature that
+    # opens a private image.
+    answer="$(tr '\n' ' ' <<<"$answer" | sed -E 's/\?[^[:space:]"]*/?.../g')"
+    echo "Asked the registry for $image:$1 ($try of $tries): ${answer:-no answer}" >&2
+  done
+  if [ -n "$missing" ]; then return; fi
+  echo "::error::Can't tell whether $image:$1 is in the registry: ${answer:-no answer}" >&2
+  return 1
+}
 
 # The registry gives somebody who isn't logged in a token for a public image, and
 # refuses it for a private one. Also for one that doesn't exist, hence the tag.
 stop_unless_private() {
-  local answer
-  if [ -z "$(digest private)" ]; then
+  local answer there
+  if ! there="$(digest private)" || [ -z "$there" ]; then
     echo "::error::$image isn't there, or this workflow can't read it. Nothing is built: a workflow would make it public. See \"Images from GitHub\" in docs/dokploy-deploy.md." >&2
     exit 1
   fi
@@ -47,7 +75,7 @@ stop_unless_private() {
 }
 
 find_image() {
-  local paths files
+  local paths files there
   mapfile -t paths < <("$(dirname "$0")/app-paths.sh" "$app")
   if [ "${#paths[@]}" = 0 ]; then
     echo "::error::app-paths.sh knows no files for $app." >&2
@@ -58,17 +86,19 @@ find_image() {
   if [ -n "${BUILD_ARGS:-}" ]; then files+=$'\n'"$BUILD_ARGS"; fi
   tag="files-$(sha256sum <<<"$files" | cut -c1-20)"
   echo "tag=$tag"
-  if [ -n "$(digest "$tag")" ]; then echo "build=false"; else echo "build=true"; fi
+  there="$(digest "$tag")"
+  if [ -n "$there" ]; then echo "build=false"; else echo "build=true"; fi
 }
 
 release() {
-  local tip new hook line address answer deployed
+  local tip new hook line address answer edge deployed
   tip="$(gh api "repos/$REPO/commits/$BRANCH" --jq .sha)"
   if [ "$tip" != "$SHA" ]; then
     echo "$BRANCH has a newer commit. Its own run releases $app."
     return
   fi
-  new="$(digest "$tag")"
+  # This run just pushed it, or just saw it.
+  new="$(digest "$tag" wait)"
   if [ -z "$new" ]; then
     echo "::error::$image:$tag is not in the registry."
     exit 1
@@ -81,7 +111,8 @@ release() {
   # Without an address nothing is deployed from here, so only the image counts.
   deployed="$new"
   if [ -n "$hook" ]; then deployed="$(digest deployed)"; fi
-  if [ "$new" = "$(digest edge)" ] && [ "$new" = "$deployed" ] && [ "${FORCE:-}" != true ]; then
+  edge="$(digest edge)"
+  if [ "$new" = "$edge" ] && [ "$new" = "$deployed" ] && [ "${FORCE:-}" != true ]; then
     echo "$app didn't change. Nothing to deploy."
     return
   fi

@@ -221,6 +221,8 @@ These deploys don't wait for the staging migration, even when
 - **When Dokploy didn't take a deploy,** the job is red and the next run tries
   again, also when the app didn't change in between. The tag `deployed` is the last
   image Dokploy said yes to.
+- **When the registry doesn't answer,** the workflow asks a few times, then the job
+  is red with the error in its log. Start that job again.
 - **To deploy again:** start the workflow by hand on `staging`, or the job of one
   app again in the newest run. An older run leaves it to the newest one.
 - **To let Dokploy build again:** Provider **GitHub**, and remove its line from
