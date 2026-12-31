@@ -8,17 +8,24 @@ const NOW = Date.parse("2027-01-01T00:00:00Z");
 let clock = NOW;
 let values: Record<string, unknown> = {};
 let run: ReturnType<typeof createCommandRunner>;
+let isDatabaseAway = false;
 
 beforeEach(() => {
   clock = NOW;
   values = { deaths: 3, points: 10 };
+  isDatabaseAway = false;
   Object.assign(twitchSays, { away: false, calls: [], followedAt: {}, moderators: [], vips: [], editors: [], hidden: [], subscribers: [], startedAt: null });
   const gone = (key: string) => {
     if (!(key in values)) throw Object.assign(new Error("no definition"), { code: "P0002" });
   };
   run = createCommandRunner({
     twitch: () => fakeTwitch,
-    channelValues: { get: async (_user, key) => values[key] ?? null },
+    channelValues: {
+      get: async (_user, key) => {
+        if (isDatabaseAway) throw new Error("database away");
+        return values[key] ?? null;
+      },
+    },
     viewerValues: { get: async (_user, key) => (gone(key), { value: values[key], exists: true }) },
     now: () => clock,
   });
@@ -118,6 +125,15 @@ test("the cooldown is for everyone and per person", async () => {
   expect((await use(both, chatter("8"), { personId: "other" })).kind).toBe("answer");
 });
 
+test("somebody who got nothing can try again at once", async () => {
+  const deaths = command({ answer: "Deaths: {{ state.deaths }}", cooldown: { globalSeconds: 5, userSeconds: 60 } });
+  isDatabaseAway = true;
+  await expect(use(deaths, chatter("7"))).rejects.toThrow("database away");
+  isDatabaseAway = false;
+  expect(await use(deaths, chatter("7"))).toEqual(said("Deaths: 3"));
+  expect((await use(deaths, chatter("7"))).kind).toBe("cooling_down");
+});
+
 test("only while live", async () => {
   const live = command({ activeWhen: "live" });
   expect(await use(live, chatter("7"))).toEqual({ kind: "not_now", when: "live" });
@@ -148,12 +164,30 @@ test("one that starts a workflow says which, and with whose Twitch account", asy
   const cooldown = { globalSeconds: 0, userSeconds: 0 };
   const hype = command({ startsWorkflow: true, workflowId: WORKFLOW, answer: null, cooldown });
   const user = { id: "7", login: "name7", name: "Name7" };
-  expect(await use(hype, chatter("7"))).toEqual({ kind: "answer", text: "", start: { workflowId: WORKFLOW, user, cooldown: { ...cooldown, commandId: hype.id } } });
-  expect(await use(hype, member("7"))).toEqual({ kind: "answer", text: "", start: { workflowId: WORKFLOW, user, cooldown: { ...cooldown, commandId: hype.id } } });
+  const giveBack = expect.any(Function);
+  expect(await use(hype, chatter("7"))).toEqual({ kind: "answer", text: "", start: { workflowId: WORKFLOW, user, cooldown: { ...cooldown, commandId: hype.id }, giveBack } });
+  expect(await use(hype, member("7"))).toEqual({ kind: "answer", text: "", start: { workflowId: WORKFLOW, user, cooldown: { ...cooldown, commandId: hype.id }, giveBack } });
   // Not connected is fine: the workflow runs without it.
-  expect(await use(hype, member())).toEqual({ kind: "answer", text: "", start: { workflowId: WORKFLOW, user: null, cooldown: { ...cooldown, commandId: hype.id } } });
+  expect(await use(hype, member())).toEqual({ kind: "answer", text: "", start: { workflowId: WORKFLOW, user: null, cooldown: { ...cooldown, commandId: hype.id }, giveBack } });
   const mods = command({ startsWorkflow: true, workflowId: WORKFLOW, answer: null, twitchWho: { roles: ["moderator"] } });
   expect(await use(mods, chatter("7"))).toEqual({ kind: "not_allowed" });
+});
+
+test("a workflow that couldn't start gives its cooldown back, but not the one of somebody else since", async () => {
+  const hype = command({ startsWorkflow: true, workflowId: WORKFLOW, answer: null, cooldown: { globalSeconds: 5, userSeconds: 60 } });
+  const start = async (id: string) => {
+    const result = await use(hype, chatter(id), { personId: id });
+    return result.kind === "answer" ? result.start : undefined;
+  };
+  const first = await start("7");
+  expect(await start("7")).toBeUndefined();
+  first?.giveBack();
+  const second = await start("7");
+  expect(second).toBeDefined();
+  clock += 6_000;
+  expect(await start("8")).toBeDefined();
+  second?.giveBack();
+  expect(await start("9")).toBeUndefined();
 });
 
 test("one of the viewer queue is for the bot to do, once we know that they may", async () => {
