@@ -43,7 +43,8 @@ takes them out. **Empty the queue** is in the menu next to **Settings**. It
 takes everybody out and forgets who played before.
 
 If you forget to close it, StreamWizard closes and empties the queue about half
-an hour after your stream ends.
+an hour after your stream ends. If you don't go live, it does that 24 hours
+after you opened the queue.
 
 ## Example: a game for five
 
@@ -75,9 +76,8 @@ subscribers to play along? Change **Who can use it** on **!join**.
 
 ## Let your mods run it
 
-Two [ready-made commands](/workflows/chat-commands#ready-made-commands) let your
-mods run the queue from chat while you play. They are off until you switch them
-on.
+Two commands let your mods run the queue from chat while you play. They are off
+until you switch them on, further down on the **Queue** tab.
 
 | Command | What it does |
 |---|---|
@@ -92,6 +92,9 @@ On the **Queue** tab, under **Discord**, pick a channel and select **Post it**.
 The bot posts a message with a **Join** and a **Leave** button and keeps it up to
 date with who plays now and who is next.
 
+Want it somewhere else? Pick another channel and select **Move it here**. To
+delete the message, select **Take it away**. Who waits keeps their place.
+
 Who joined in Discord gets a private message when it's their turn. If they don't
 take private messages, the bot mentions them in that channel instead.
 
@@ -104,7 +107,7 @@ take private messages, the bot mentions them in that channel instead.
 | **Ask their name in the game** | They type it after the command, like `!join AnnaPlays`. In Discord the bot asks for it | Off |
 | **New people first** | Who already played goes behind who didn't | On |
 | **Subscribers first** | They go before everybody else. In Discord that needs a connected Twitch account | Off |
-| **When it's their turn, the bot says** | The message in Twitch chat. Type **@** to add who is up, their names in the game or how many still wait. Leave it empty to say nothing | "It's your turn: … Get ready!" |
+| **When it's their turn, the bot says**. With the Discord bot in your server: **When it's their turn, the bot says in Twitch chat** | The message in Twitch chat. Select **Insert value** or type **@** to add who is up, their names in the game or how many still wait. Leave it empty to say nothing | "It's your turn: … Get ready!" |
 
 ## If it doesn't work
 

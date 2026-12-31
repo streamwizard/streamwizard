@@ -38,7 +38,7 @@ const WELCOMES = [
 export const discordRandomWelcome: WorkflowTemplate = {
   slug: "discord-random-welcome",
   name: "Welcomes that aren't always the same",
-  description: "Greet new Discord members with one of three texts, picked at random. Pick your welcome channel in each of the three.",
+  description: "Greet new Discord members in the channel you pick, with one of three texts at random.",
   icon: "shuffle",
   needsOverlayPlayer: false,
   needsDiscordChannel: true,

@@ -8,7 +8,7 @@ import { PlatformLabel } from "@/components/shared/commands/platform-label";
 import { OptionPicker } from "@/components/shared/fields/option-picker";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { DISCORD_HOME } from "@/lib/discord/pages";
-import { cardPlace } from "@/lib/commands/queue";
+import { cardLabel, cardPlace } from "@/lib/commands/queue";
 import type { DiscordOptions, DiscordServerChoices, DiscordServerRef } from "@/lib/workflows/discord-choices";
 import type { QueueDiscord } from "@/server/commands/queue-discord";
 
@@ -37,7 +37,7 @@ function ServerFields({ server, postedIn, showName, choices }: ServerRowProps & 
 
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={id}>{showName ? server.name : isPosted ? "It's in this channel" : "Pick a channel"}</Label>
+      <Label htmlFor={id}>{showName ? server.name : cardLabel(postedIn, picked)}</Label>
       <div className="flex flex-col gap-2 sm:flex-row">
         <div className="min-w-0 flex-1">
           <OptionPicker

@@ -30,8 +30,11 @@ const MessageSchema = z
   .superRefine((text, ctx) => refuseUnreadValue(text, ctx));
 
 const { minMinutes, maxMinutes, maxChatMessages } = TIMER_LIMITS;
-const MINUTES = `Pick between ${minMinutes} minutes and ${maxMinutes / 60} hours.`;
+const TIMES = `between ${minMinutes} minutes and ${maxMinutes / 60} hours`;
+const MINUTES = `Pick ${TIMES}.`;
+const WHOLE_MINUTES = `Pick a whole number of minutes, ${TIMES}.`;
 const CHAT = `Pick a number from 0 to ${maxChatMessages}.`;
+const WHOLE_CHAT = `Pick a whole number from 0 to ${maxChatMessages}.`;
 
 export const TimerSchema = z.object({
   name: z
@@ -41,8 +44,9 @@ export const TimerSchema = z.object({
     .min(1, "Give it a name.")
     .max(TIMER_LIMITS.name, `Keep the name under ${TIMER_LIMITS.name} characters.`),
   messages: z.array(MessageSchema).min(1).max(TIMER_LIMITS.messages, `A timer can have ${TIMER_LIMITS.messages} messages.`),
-  every_minutes: z.number(MINUTES).int(MINUTES).min(minMinutes, MINUTES).max(maxMinutes, MINUTES),
-  min_chat_messages: z.number(CHAT).int(CHAT).min(0, CHAT).max(maxChatMessages, CHAT),
+  // The first thing that is wrong is shown, so .int() goes last: only a number in range hears that it has to be a whole one.
+  every_minutes: z.number(MINUTES).min(minMinutes, MINUTES).max(maxMinutes, MINUTES).int(WHOLE_MINUTES),
+  min_chat_messages: z.number(CHAT).min(0, CHAT).max(maxChatMessages, CHAT).int(WHOLE_CHAT),
   highlight: z.boolean(),
   enabled: z.boolean(),
 }) satisfies z.ZodType<ChatTimerValues>;

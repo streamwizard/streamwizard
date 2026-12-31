@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { QUEUE_DEFAULTS } from "@repo/schemas/viewer-queue";
 import type { WaitingViewer } from "@repo/supabase/queries/commands/viewer-queue";
-import { cardPlace, changeWaiting, fromQueueDraft, queueDraft, turnExample, waitsText } from "./queue";
+import { cardLabel, cardPlace, changeWaiting, fromQueueDraft, queueDraft, turnExample, waitsText } from "./queue";
 
 const waiting: WaitingViewer[] = ["Anna", "Ben", "Chris"].map((name, index) => ({ id: name, twitch_user_id: null, discord_user_id: null, name, game_name: null, games_played: 0, place: index + 1 }));
 const shown = (list: WaitingViewer[]) => list.map(({ name, place }) => `${place} ${name}`);
@@ -27,4 +27,13 @@ test("a channel that isn't in Discord's list any more is said to be lost", () =>
   const server = { channels: [{ id: "1", name: "#general", category: "Text", isAnnouncement: false }], problem: null };
   expect(cardPlace(server, "1")).toEqual({ options: [{ value: "1", label: "#general", group: "Text" }], isLost: false });
   expect([cardPlace(server, "2").isLost, cardPlace(server, "").isLost]).toEqual([true, false]);
+});
+
+test("only the channel the message is in is said to have it", () => {
+  expect([cardLabel(null, ""), cardLabel(null, "1")]).toEqual(["Pick a channel", "Pick a channel"]);
+  expect(cardLabel("1", "1")).toBe("It's in this channel");
+  // Picked but not moved yet, also after a move that was refused.
+  expect(cardLabel("1", "2")).toBe("It's not in this channel yet");
+  // Just taken away.
+  expect(cardLabel("1", "")).toBe("Pick a channel");
 });
