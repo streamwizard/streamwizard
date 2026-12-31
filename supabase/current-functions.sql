@@ -8782,6 +8782,21 @@ END;
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.refuse_workflow_of_banned_account()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+BEGIN
+  IF EXISTS (SELECT 1 FROM auth.users a WHERE a.id = NEW.user_id AND a.banned_until > now()) THEN
+    RAISE EXCEPTION 'account is banned' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.release_platform_event_locks()
  RETURNS integer
  LANGUAGE plpgsql
