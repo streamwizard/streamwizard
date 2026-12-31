@@ -31,6 +31,7 @@ import {
   postTicketPanel,
   saveTicketSettings,
 } from "../../lib/tickets";
+import { openerMention } from "../../lib/tickets/opener";
 import type { AppEnv } from "../types";
 import { readJson, snowflake } from "../validation";
 
@@ -216,7 +217,7 @@ ticketRoutes.post("/tickets/:channelId/message", async (c) => {
   const opener = await guild.members.fetch(ticket.opener_discord_user_id).catch(() => null);
   const content = replaceVariables(body.data.content, {
     ...guildVariableValues(guild),
-    "member.mention": `<@${ticket.opener_discord_user_id}>`,
+    "member.mention": openerMention(ticket),
     "member.name": opener?.displayName ?? ticket.opener_name ?? "there",
   });
   const embed = new EmbedBuilder()

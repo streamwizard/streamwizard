@@ -222,6 +222,21 @@ describe("the reminder", () => {
     expect(await at(25)).toMatchObject({ warned: 1, closed: 0 });
   });
 
+  test("goes out for a ticket whose opener deleted their account, without a ping, and the ticket closes", async () => {
+    setUp({ ...QUIET, opener_discord_user_id: "deleted", opener_name: "Deleted user" });
+    save({ messages: { closingSoon: "[member.mention], still there? Closes in [close.hours] hours." } });
+    // Discord only takes ids in the list of who gets a ping.
+    const { send } = channel.channel;
+    channel.channel.send = (async (message: { allowedMentions: { users: string[] } }) => {
+      if (message.allowedMentions.users.includes("deleted")) throw discordError(50035);
+      return send.call(channel.channel, message);
+    }) as typeof send;
+    expect(await at(0)).toMatchObject({ warned: 1 });
+    expect(said()).toEqual(["Deleted user, still there? Closes in 24 hours."]);
+    expect(await at(24)).toMatchObject({ closed: 1 });
+    expect(reported).toEqual([]);
+  });
+
   test("isn't tried again for a channel that is gone", async () => {
     setUp(QUIET);
     channel.deleted = true;
