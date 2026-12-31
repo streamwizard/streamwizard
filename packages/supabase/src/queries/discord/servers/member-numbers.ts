@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../../types/supabase";
+import { readByIds } from "../../../lib/read-by-ids";
 import type { DayRange } from "./analytics";
 
 type DBClient = SupabaseClient<Database>;
@@ -38,8 +39,7 @@ export async function getMemberRank(client: DBClient, guildId: string, userId: s
 
 /** Somebody left the server: their numbers go. The totals of the server stay. */
 export async function forgetMemberNumbers(client: DBClient, guildId: string, userIds: readonly string[]): Promise<void> {
-  const { error } = await client.from("discord_daily_activity").delete().eq("guild_id", guildId).in("user_id", [...userIds]);
-  if (error) throw error;
+  await readByIds(userIds, (ids) => client.from("discord_daily_activity").delete().eq("guild_id", guildId).in("user_id", ids));
 }
 
 /** The same for whoever left while the bot was away: everybody who isn't in `memberIds`. */
