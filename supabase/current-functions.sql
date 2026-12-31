@@ -321,6 +321,39 @@ END;
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.admin_find_users(p_filter text DEFAULT NULL::text, p_search text DEFAULT NULL::text)
+ RETURNS SETOF public.users
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  SELECT u.*
+    FROM public.users u
+   WHERE CASE p_filter
+           WHEN 'paying' THEN EXISTS (
+             SELECT 1 FROM public.user_subscriptions s
+              WHERE s.user_id = u.id AND public.plan_counts(s.status, s.current_period_end))
+           WHEN 'admin' THEN EXISTS (SELECT 1 FROM public.user_roles r WHERE r.user_id = u.id AND r.role = 'admin')
+           WHEN 'discord' THEN EXISTS (SELECT 1 FROM public.integrations_discord d WHERE d.user_id = u.id)
+           WHEN 'no_twitch' THEN NOT EXISTS (SELECT 1 FROM public.integrations_twitch t WHERE t.user_id = u.id)
+           ELSE p_filter IS NULL
+         END
+     -- A part of a name or email address, or a whole id.
+     AND (
+       p_search IS NULL
+       OR u.id::text = lower(p_search)
+       OR strpos(lower(u.name), lower(p_search)) > 0
+       OR strpos(lower(u.email), lower(p_search)) > 0
+       OR EXISTS (
+         SELECT 1 FROM public.integrations_twitch t
+          WHERE t.user_id = u.id AND (t.twitch_user_id = p_search OR strpos(lower(t.twitch_username), lower(p_search)) > 0))
+       OR EXISTS (
+         SELECT 1 FROM public.integrations_discord d
+          WHERE d.user_id = u.id AND (d.discord_user_id = p_search OR strpos(lower(d.discord_username), lower(p_search)) > 0))
+     );
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.admin_query_stats(limit_count integer DEFAULT 50)
  RETURNS TABLE(query text, calls bigint, total_exec_ms double precision, mean_exec_ms double precision, rows_returned bigint)
  LANGUAGE sql
