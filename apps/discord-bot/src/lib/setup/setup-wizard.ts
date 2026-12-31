@@ -25,7 +25,8 @@ import {
   upsertActivitySettings,
 } from "@repo/supabase/queries/discord/activity";
 import { getTicketSettings } from "@repo/supabase/queries/tickets/tickets";
-import { panelLocation, postTicketPanel, saveTicketSettings } from "@/lib/tickets";
+import { postPanelIn } from "@/lib/setup/post-panel";
+import { saveTicketSettings } from "@/lib/tickets";
 import { cleanUpOldWelcomeChannel } from "@/lib/welcome";
 import { closeGuildSessions, invalidateSettingsCache } from "@/lib/activity/activity-tracker";
 import { reportError } from "@repo/sentry";
@@ -412,19 +413,11 @@ export async function handleSetupInteraction(interaction: ButtonInteraction | An
       return;
     }
     case SETUP_IDS.ticketPanelChannel: {
+      // Posting the panel can take longer than Discord waits for a first answer.
+      await interaction.deferUpdate();
       const channelId = interaction.isChannelSelectMenu() ? interaction.values[0] : undefined;
-      if (channelId) {
-        const channel = await interaction.guild.channels.fetch(channelId);
-        if (channel?.isTextBased()) {
-          const previous = await getTicketSettings(supabase, guildId);
-          const posted = await postTicketPanel(interaction.guild, channel, previous);
-          await saveTicketSettings(guildId, {
-            ...panelLocation(channelId, posted),
-            enabled: Boolean(previous?.staff_role_id && previous.category_id),
-          });
-        }
-      }
-      await interaction.update(await summary(guildId));
+      if (channelId) await postPanelIn(interaction.guild, channelId);
+      await interaction.editReply(await summary(guildId));
       return;
     }
   }
