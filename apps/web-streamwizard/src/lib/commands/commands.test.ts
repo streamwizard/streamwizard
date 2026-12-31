@@ -16,6 +16,7 @@ test("a problem shows at its own field", () => {
   expect(Object.keys(fromDraft(newDraft()).errors ?? {})).toEqual(["name", "answer"]);
   const wrong = { ...newDraft(), name: "hi", newAlias: "words!", answer: "/ban me", onTwitch: false, onDiscord: false };
   expect(Object.keys(fromDraft(wrong).errors ?? {}).sort()).toEqual(["aliases", "answer", "platforms"]);
+  expect(Object.keys(fromDraft({ ...newDraft(), name: "hi", answer: "Hi {{ event.name | friend }}" }).errors ?? {})).toEqual(["answer"]);
   expect(fromDraft({ ...newDraft(), name: "hi", newAlias: "hi", answer: "Hi" }).errors).toEqual({ aliases: "You have the same name twice." });
 });
 
@@ -69,6 +70,8 @@ test("the example fills in every value there is", () => {
     for (const { path } of offeredValues(id, values)) expect([path, exampleOf(`{{ ${path} }}`, id)]).not.toEqual([path, ""]);
   }
   expect(exampleOf("{{ event.name }} died {{ state.deaths }} times", null)).toBe("Alex died 12 times");
+  // The bot posts this one as it's typed, so the example does too.
+  expect(exampleOf("Hi {{ event.name | friend }}", null)).toBe("Hi {{ event.name | friend }}");
 });
 
 test("each option says in a few words how it is set", () => {

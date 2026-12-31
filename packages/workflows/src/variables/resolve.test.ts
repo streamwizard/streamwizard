@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { globalScope, resolveTemplate, templatePaths, UnknownVariableError } from "./resolve";
+import { globalScope, resolveTemplate, templatePaths, templateSegments, UnknownVariableError, unreadValue } from "./resolve";
 
 const scope = {
   event: { from: { name: "RaiderOne", id: "42" }, viewers: 12, gifter: null, text: "line1\nline2" },
@@ -80,6 +80,23 @@ describe("resolveTemplate", () => {
 
   test("templatePaths lists the variables", () => {
     expect(templatePaths('Hi {{ event.from.name | "you" }} {{global.date}}')).toEqual(["event.from.name", "global.date"]);
+  });
+
+  test("templateSegments splits a text into what is typed and its values", () => {
+    expect(templateSegments('Hi {{ event.from.name | "you" }}!')).toEqual([
+      { type: "text", text: "Hi " },
+      { type: "value", raw: '{{ event.from.name | "you" }}', path: "event.from.name", fallback: "you" },
+      { type: "text", text: "!" },
+    ]);
+  });
+
+  test("unreadValue finds a value that would be posted as it's typed", () => {
+    const long = `{{ event.from.name | "${"x".repeat(101)}" }}`;
+    for (const token of ["{{ event.from.name | someone }}", "{{ event.from.name | }}", "{{ event.from.name }", long]) {
+      expect(resolveTemplate(`Hi ${token}!`, scope)).toBe(`Hi ${token}!`);
+      expect(unreadValue(`Hi {{ event.viewers }} ${token}!`)).toStartWith("{{ event.from.name");
+    }
+    for (const text of ["Hi", '{{ event.from.name | "someone" }}', "{{{(>_<)}}}", "{{ hugs }"]) expect(unreadValue(text)).toBeNull();
   });
 });
 

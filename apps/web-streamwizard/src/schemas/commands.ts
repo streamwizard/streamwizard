@@ -1,5 +1,5 @@
 import { BUILTIN_IDS } from "@repo/commands/builtins";
-import { CommandSchema } from "@repo/commands/schema";
+import { TypedCommandSchema } from "@repo/commands/schema";
 import { guidSchema } from "@repo/schemas/ids";
 import { READY_MADE_IDS } from "@repo/workflows/templates/ready-made";
 import { z } from "zod";
@@ -9,7 +9,7 @@ import { z } from "zod";
 /** `id` null makes a new one, also for a default command that was never changed. */
 export const saveCommandSchema = z.object({
   id: guidSchema.nullable(),
-  command: CommandSchema,
+  command: TypedCommandSchema,
   /** The browser's, for a workflow made along with it. */
   timeZone: z.string().max(64),
 });
