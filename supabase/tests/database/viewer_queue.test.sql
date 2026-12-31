@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(73);
+SELECT plan(75);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('c0390000-0000-4000-8000-0000000000a1', 'queue-a@test.local', '{"provider":"email"}', '{}'),
@@ -94,6 +94,16 @@ UPDATE public.viewer_queues SET opened_at = now() - interval '2 hours' WHERE use
 SET LOCAL ROLE service_role;
 SELECT is((SELECT count(*) FROM public.close_left_viewer_queues() u WHERE u = 'c0390000-0000-4000-8000-0000000000a1'), 0::bigint, 'a stream that dropped keeps its queue');
 RESET ROLE;
+UPDATE public.viewer_queues SET opened_at = now() - interval '25 hours' WHERE user_id = 'c0390000-0000-4000-8000-0000000000a1';
+SET LOCAL ROLE service_role;
+SELECT is((SELECT count(*) FROM public.close_left_viewer_queues() u WHERE u = 'c0390000-0000-4000-8000-0000000000a1'), 0::bigint, 'also one that was open for more than a day');
+RESET ROLE;
+SAVEPOINT without_a_stream;
+UPDATE public.broadcaster_live_status SET stream_ended_at = now() - interval '26 hours' WHERE broadcaster_id = '939000001';
+SET LOCAL ROLE service_role;
+SELECT is((SELECT count(*) FROM public.close_left_viewer_queues() u WHERE u = 'c0390000-0000-4000-8000-0000000000a1'), 1::bigint, 'opened without a stream, it is over after a day');
+RESET ROLE;
+ROLLBACK TO SAVEPOINT without_a_stream;
 UPDATE public.broadcaster_live_status SET stream_ended_at = now() - interval '31 minutes' WHERE broadcaster_id = '939000001';
 SET LOCAL ROLE service_role;
 SELECT is((SELECT count(*) FROM public.close_left_viewer_queues() u WHERE u = 'c0390000-0000-4000-8000-0000000000a1'), 1::bigint, 'half an hour after the stream it is over');
