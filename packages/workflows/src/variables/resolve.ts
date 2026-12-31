@@ -159,7 +159,8 @@ function lookup(path: string, scope: TemplateScope, options: ResolveOptions): un
 
 /** Marks where a value turned out empty. Values can't hold it: control characters are stripped. */
 const EMPTY = "\u0000";
-const EMPTY_BEFORE_PUNCTUATION = /[ \t]*\u0000[ \t\u0000]*(?=[,.!?]+(?:\s|$))/g;
+/** Spaces and empty values in a row, and the punctuation after them. Takes the whole row at once. */
+const GAP = /[ \t\u0000]+(?=([,.!?]+(?:\s|$))?)/g;
 
 /**
  * Replaces every `{{ path }}` in a template. Empty values use the token's
@@ -174,6 +175,10 @@ export function resolveTemplate(template: string, scope: TemplateScope, options:
     return text || (fallback ?? "").trim() || EMPTY;
   });
   // "Thanks {{ gifter }} !" without a gifter is "Thanks!". A space the streamer typed elsewhere stays ("type !join").
-  const tidy = out.replace(EMPTY_BEFORE_PUNCTUATION, "").replaceAll(EMPTY, "").replace(/[ \t]{2,}/g, " ");
+  const tidy = out.replace(GAP, (gap, punctuation: string | undefined) => {
+    const spaces = gap.replaceAll(EMPTY, "");
+    if (spaces !== gap && punctuation) return "";
+    return spaces.length > 1 ? " " : spaces;
+  });
   return cutText(tidy.trim(), maxLength);
 }
