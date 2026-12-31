@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Update } from "../catalog/state";
-import { amountOf, changedTo, nextValue, testChanges, type ValueSettings, viewerIdOf } from "./value-update";
+import { amountOf, changedTo, nextValue, outputValue, testChanges, type ValueSettings, viewerIdOf } from "./value-update";
 
 const scope = { event: { from: { id: "42", name: "true" }, gift: true, bits: 5 } };
 const any: ValueSettings = { type: null, allowNegative: true };
@@ -65,6 +65,13 @@ describe("nextValue", () => {
     expect([null, false, true].map((current) => next("flip", "", current))).toEqual([true, true, false]);
     expect(() => next("flip", "", 3)).toThrow("isn't a Yes or No");
   });
+});
+
+test("a value too long for an output is cut without half an emoji", () => {
+  const start = "x".repeat(999);
+  expect(outputValue(`${start}\u{1F389}`)).toBe(start);
+  // A list a widget keeps goes as JSON text: ["xxx...
+  expect(outputValue([`${start.slice(2)}\u{1F389}`])).toBe(`["${start.slice(2)}`);
 });
 
 test("whose value: the field, or the event's viewer", () => {

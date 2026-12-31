@@ -1,6 +1,7 @@
 import type { claimTimerPost, noteOnTimer } from "@repo/supabase/queries/commands/chat-timers";
 import { missingScopesForStep } from "@repo/workflows/catalog/scopes";
 import { twitchAnnouncement, twitchSendChat } from "@repo/workflows/catalog/twitch";
+import { cutText } from "@repo/workflows/lib/text";
 import { templatePaths, type TemplateScope } from "@repo/workflows/variables/resolve";
 import { stateKeysUsed } from "@repo/workflows/variables/state-paths";
 import { readStateValues } from "@repo/workflows/variables/state-values";
@@ -72,7 +73,7 @@ export async function postTimer(deps: PostDeps, turn: TimerTurn, lastAttempt: bo
   if (!stream || !timer || message === undefined) return { kind: "not_now" };
 
   const refused = async (problem: string, unexpected?: unknown): Promise<TimerOutcome> => {
-    await deps.note(turn.timerId, { problem: problem.slice(0, 500) });
+    await deps.note(turn.timerId, { problem: cutText(problem, 500) });
     return { kind: "refused", problem, unexpected };
   };
 

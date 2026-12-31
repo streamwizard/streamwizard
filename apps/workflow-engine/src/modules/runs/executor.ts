@@ -137,9 +137,9 @@ function orGiveUp(result: StepResult, tries: number, now: number): StepResult {
   return result;
 }
 
-/** A line as the history can store it: names and typed text in it can make it too long, and a refused line would stop the run. */
+/** A line as the history can store it: names and typed text can make it too long or hold half an emoji, and a refused line would stop the run. */
 function historyText(text: string | null): string | null {
-  return text === null ? text : cutText(text, RUN_TEXT_MAX);
+  return text === null ? text : cutText(text, RUN_TEXT_MAX).replace(/\p{Surrogate}/gu, "\ufffd");
 }
 
 /** The step's scope: the event, earlier outputs, and the channel and viewer values its settings use. */
