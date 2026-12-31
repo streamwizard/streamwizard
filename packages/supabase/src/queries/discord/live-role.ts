@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
+import { fetchAllPages, POSTGREST_MAX_ROWS } from "../../lib/fetch-all-pages";
+import { readByIds } from "../../lib/read-by-ids";
 
 // Live role in the StreamWizard Discord. discord_live_roles holds what
 // rest-api has handed out; the reconciliation sweep diffs it against
@@ -23,11 +25,11 @@ export async function getLiveRoleGrantByBroadcaster(
   return data;
 }
 
+/** Everyone who holds the live role, the newest first. */
 export async function listLiveRoleGrants(client: DBClient): Promise<DiscordLiveRoleGrant[]> {
-  const { data, error } = await client.from("discord_live_roles").select("*").order("granted_at", { ascending: false });
-
-  if (error) throw error;
-  return data ?? [];
+  return fetchAllPages((from, to) =>
+    client.from("discord_live_roles").select("*").order("granted_at", { ascending: false }).order("discord_user_id").range(from, to),
+  );
 }
 
 /** One row per Discord user: a re-grant after a quick restart just refreshes it. */
@@ -55,33 +57,34 @@ export interface LiveLinkedBroadcaster {
  * points at auth.users, so PostgREST can't embed across it.
  */
 export async function listLiveLinkedBroadcasters(client: DBClient): Promise<LiveLinkedBroadcaster[]> {
-  const { data: live, error: liveError } = await client
-    .from("broadcaster_live_status")
-    .select("broadcaster_id")
-    .eq("is_live", true);
-  if (liveError) throw liveError;
-  const broadcasterIds = (live ?? []).map((row) => row.broadcaster_id);
-  if (broadcasterIds.length === 0) return [];
+  // Each page starts after the last channel of the one before, not at an offset:
+  // a stream that ends between two pages would shift the rest and hide one.
+  let lastId = "";
+  const live = await fetchAllPages(async () => {
+    const { data, error } = await client
+      .from("broadcaster_live_status")
+      .select("broadcaster_id")
+      .eq("is_live", true)
+      .gt("broadcaster_id", lastId)
+      .order("broadcaster_id")
+      .limit(POSTGREST_MAX_ROWS);
+    lastId = data?.at(-1)?.broadcaster_id ?? lastId;
+    return { data, error };
+  });
 
-  const { data: twitch, error: twitchError } = await client
-    .from("integrations_twitch")
-    .select("user_id, twitch_user_id")
-    .in("twitch_user_id", broadcasterIds);
-  if (twitchError) throw twitchError;
-  const userIds = (twitch ?? []).map((row) => row.user_id);
-  if (userIds.length === 0) return [];
-
-  const [{ data: discord, error: discordError }, { data: optedOut, error: optedOutError }] = await Promise.all([
-    client.from("integrations_discord").select("user_id, discord_user_id").in("user_id", userIds),
-    client.from("user_preferences").select("user_id").eq("discord_live_role", false).in("user_id", userIds),
+  const twitch = await readByIds(live.map((row) => row.broadcaster_id), (ids) =>
+    client.from("integrations_twitch").select("user_id, twitch_user_id").in("twitch_user_id", ids),
+  );
+  const userIds = twitch.map((row) => row.user_id);
+  const [discord, optedOut] = await Promise.all([
+    readByIds(userIds, (ids) => client.from("integrations_discord").select("user_id, discord_user_id").in("user_id", ids)),
+    readByIds(userIds, (ids) => client.from("user_preferences").select("user_id").eq("discord_live_role", false).in("user_id", ids)),
   ]);
-  if (discordError) throw discordError;
-  if (optedOutError) throw optedOutError;
 
-  const off = new Set((optedOut ?? []).map((row) => row.user_id));
-  const discordByUser = new Map((discord ?? []).map((row) => [row.user_id, row.discord_user_id]));
+  const off = new Set(optedOut.map((row) => row.user_id));
+  const discordByUser = new Map(discord.map((row) => [row.user_id, row.discord_user_id]));
 
-  return (twitch ?? []).flatMap((row) => {
+  return twitch.flatMap((row) => {
     const discordUserId = discordByUser.get(row.user_id);
     if (!discordUserId || off.has(row.user_id)) return [];
     return [{ broadcasterId: row.twitch_user_id, userId: row.user_id, discordUserId }];
