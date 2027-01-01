@@ -125,6 +125,26 @@ describe("backup rules", () => {
     expect(await notInJob.evaluate(ctxWith([{ data: pool }]))).toEqual([]);
   });
 
+  test("warn when the newest backup is much smaller than that VM's own earlier ones", async () => {
+    const sized = (sizes: Record<string, number[]>) => {
+      const p = poll();
+      const [example] = p.pbs.data!.snapshots;
+      p.pbs.data!.snapshots = Object.entries(sizes).flatMap(([id, newestFirst]) =>
+        newestFirst.map((gib, i) => ({ ...example!, id, comment: `vm-${id}`, time: nowSec - (9 + 24 * i) * H, sizeBytes: gib * 1024 ** 3 })),
+      );
+      return [{ data: p }];
+    };
+    const rows = sized({ "100": [4, 10, 10, 10], "108": [1, 1, 1, 1], "120": [5, 10, 10, 10], "130": [0, 10, 10, 10] });
+    const breaches = await rule("backup.size_drop").evaluate(ctxWith(rows));
+    expect(breaches).toEqual([
+      { entityId: "100", severity: "warn", value: 40, message: "vm-100 (100): newest backup is 40% of its usual size (4.00 GiB, median 10.00 GiB)" },
+      { entityId: "130", severity: "warn", value: 0, message: "vm-130 (130): newest backup is 0% of its usual size (0.00 GiB, median 10.00 GiB)" },
+    ]);
+
+    const looser = backupRules({ "backup.size_drop": { warn: 30 } }).find((r) => r.id === "backup.size_drop")!;
+    expect((await looser.evaluate(ctxWith(rows))).map((b) => b.entityId)).toEqual(["130"]);
+  });
+
   test("datastore usage, PBS jobs and unreachable hosts", async () => {
     const ctx = ctxWith([{ data: poll() }]);
     expect((await rule("backup.datastore_usage").evaluate(ctx))[0]).toMatchObject({ severity: "warn", entityId: "nas-backups" });

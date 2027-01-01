@@ -26,6 +26,7 @@ import type {
   SourceHealth,
 } from "./types";
 import { backedUpDiskBytes, type GuestDisk } from "./pve-config";
+import { compareBackupSize, isSizeDrop, sizeDropText } from "./size-drop";
 import { groupKey } from "./usage";
 
 const RANK: Record<BackupStatus, number> = { ok: 0, unknown: 1, warning: 2, error: 3 };
@@ -162,6 +163,7 @@ export function computeBackupOverview(
   const vms: BackupVm[] = [...vmids].map((vmid) => {
     const snaps = (snapshotsByVm.get(vmid) ?? []).sort((a, b) => b.time - a.time);
     const newest = snaps[0] ?? null;
+    const size = compareBackupSize(snaps, t);
     const jobs = jobsByVm.get(vmid) ?? [];
     const lastEvent = lastEventByVm.get(vmid) ?? null;
     const host = jobs[0]?.host ?? lastEvent?.event.source ?? null;
@@ -189,6 +191,11 @@ export function computeBackupOverview(
         bump("warning", "verify_pending", `Newest backup not verified after ${t.verifyPendingWarnHours} h`);
       }
       if (snaps.length < t.minSnapshots) bump("warning", "few_snapshots", `Only ${snaps.length} snapshot${snaps.length === 1 ? "" : "s"} (expected ${t.minSnapshots}+)`);
+    }
+
+    if (size && isSizeDrop(size, t.sizeDropWarnPct)) {
+      const text = sizeDropText(size);
+      bump("warning", "size_drop", text[0]!.toUpperCase() + text.slice(1));
     }
 
     if (lastEvent) {
@@ -238,6 +245,7 @@ export function computeBackupOverview(
       lastSuccessAt: newest ? iso(newest.time) : null,
       ageSeconds: age === null ? null : Math.round(age),
       snapshotCount: snaps.length,
+      size,
       diskBytes: disksByVm.has(vmid) ? backedUpDiskBytes(disksByVm.get(vmid)!) : null,
       disks: disksByVm.get(vmid) ?? null,
       lastUploadedBytes: newest?.usage?.uploadedBytes ?? null,

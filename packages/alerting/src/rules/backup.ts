@@ -1,5 +1,7 @@
 import {
   computeBackupOverview,
+  isSizeDrop,
+  sizeDropText,
   type BackupEventGuest,
   type BackupEventLite,
   type BackupJobView,
@@ -16,6 +18,7 @@ import { guestEntityId, guestLabel, guests, isStreamwizardVm } from "./proxmox";
 import {
   BACKUP_DATASTORE_CRIT_PCT,
   BACKUP_DATASTORE_WARN_PCT,
+  BACKUP_SIZE_DROP_WARN_PCT,
   BACKUP_SOURCE_STALE_MIN,
   BACKUP_STALE_CRIT_HOURS,
   BACKUP_STALE_WARN_HOURS,
@@ -208,6 +211,25 @@ export function backupRules(overrides: RuleOverrides): AlertRule[] {
       overrides,
     ),
     issueRule("backup.vm_failed", "Backup run failed", "run_failed", overrides),
+    customRule(
+      {
+        id: "backup.size_drop",
+        title: "Backup much smaller than usual",
+        forTicks: 2,
+        envs: ["prod"],
+        warn: { default: BACKUP_SIZE_DROP_WARN_PCT, unit: "%", direction: "below" },
+        async evaluate(ctx, t) {
+          return ((await overview(ctx))?.vms ?? []).flatMap((vm) =>
+            vm.size && isSizeDrop(vm.size, t.warn)
+              ? [{ entityId: String(vm.vmid), severity: "warn" as const, value: vm.size.pctOfMedian, message: `${vmLabel(vm)}: ${sizeDropText(vm.size)}` }]
+              : [],
+          );
+        },
+        // No size, or too few earlier backups, says nothing about the drop.
+        withoutData: vmsWithout((vm) => vm.size !== null),
+      },
+      overrides,
+    ),
     issueRule("backup.verify_failed", "Backup failed verification", "verify_failed", overrides),
     issueRule("backup.job_disabled", "Backup job disabled", "job_disabled", overrides),
     customRule(

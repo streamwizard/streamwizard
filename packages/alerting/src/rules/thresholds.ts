@@ -129,6 +129,7 @@ export const INGEST_LOOKUP_FAILURES_CRIT = 30;
 // and these rules share one source.
 export const BACKUP_STALE_WARN_HOURS = BACKUP_THRESHOLDS.staleWarnHours;
 export const BACKUP_STALE_CRIT_HOURS = BACKUP_THRESHOLDS.staleCritHours;
+export const BACKUP_SIZE_DROP_WARN_PCT = BACKUP_THRESHOLDS.sizeDropWarnPct;
 export const BACKUP_DATASTORE_WARN_PCT = BACKUP_THRESHOLDS.datastoreWarnPct;
 export const BACKUP_DATASTORE_CRIT_PCT = BACKUP_THRESHOLDS.datastoreCritPct;
 export const BACKUP_SOURCE_STALE_MIN = BACKUP_THRESHOLDS.sourceStaleMinutes;

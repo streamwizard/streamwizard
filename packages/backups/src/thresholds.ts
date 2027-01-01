@@ -11,6 +11,12 @@ export interface BackupThresholds {
   verifyPendingWarnHours: number;
   /** Fewer snapshots than this → warning (prune keeps last 3 + dailies). */
   minSnapshots: number;
+  /** Newest snapshot under this % of the median before it → warning. */
+  sizeDropWarnPct: number;
+  /** That median covers this many days before the newest snapshot. */
+  sizeWindowDays: number;
+  /** Fewer usable snapshots in those days → size not judged, so a new VM stays quiet. */
+  sizeMinEarlier: number;
   datastoreWarnPct: number;
   datastoreCritPct: number;
   /** GC and prune run daily; no run for this long → error. */
@@ -28,6 +34,9 @@ export const BACKUP_THRESHOLDS: BackupThresholds = {
   staleCritHours: 50,
   verifyPendingWarnHours: 6,
   minSnapshots: 3,
+  sizeDropWarnPct: 50,
+  sizeWindowDays: 7,
+  sizeMinEarlier: 3,
   datastoreWarnPct: 80,
   datastoreCritPct: 90,
   pbsJobMaxAgeHours: 48,

@@ -175,6 +175,7 @@ export type BackupVmIssueCode =
   | "verify_failed"
   | "verify_pending"
   | "few_snapshots"
+  | "size_drop"
   | "run_failed"
   | "webhook_mismatch"
   | "job_disabled"
@@ -184,6 +185,13 @@ export interface BackupVmIssue {
   code: BackupVmIssueCode;
   status: BackupStatus;
   message: string;
+}
+
+/** The newest backup next to the ones before it, see compareBackupSize. */
+export interface BackupSize {
+  newestBytes: number;
+  medianBytes: number;
+  pctOfMedian: number;
 }
 
 export interface BackupVm {
@@ -199,6 +207,8 @@ export interface BackupVm {
   lastSuccessAt: string | null;
   ageSeconds: number | null;
   snapshotCount: number;
+  /** null: no size on the newest backup, or too few earlier ones to compare with. */
+  size: BackupSize | null;
   /** Configured size of the disks vzdump backs up (PVE config). */
   diskBytes: number | null;
   disks: GuestDisk[] | null;
