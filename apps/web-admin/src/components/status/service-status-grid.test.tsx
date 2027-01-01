@@ -58,6 +58,35 @@ test("shows the version of a service that says it, and since when one that is do
   expect(await page()).toContain("Not up in the last 30 days");
 });
 
+test("an app's readiness is part of its card, and an app that isn't ready is never Up", async () => {
+  const ready = (probe: string, says: boolean | undefined, minutesAgo = 0): ProbeLatest => ({ ...check(probe, true, minutesAgo), ready: says });
+  latest.mockResolvedValue([check("site", true), ready("site:ready", false), check("web-admin", true), ready("web-admin:ready", true), ready("discord-bot", false)]);
+  const { services } = await readServiceStatus(NOW);
+  expect(services!.map(({ id, state }) => [id, state])).toEqual([["discord-bot", "not-ready"], ["site", "not-ready"], ["web-admin", "up"]]);
+  expect(lastUp).not.toHaveBeenCalled();
+  const html = await page();
+  expect(html).not.toContain(":ready");
+  expect(html.match(/>Not ready</g)).toHaveLength(2);
+  expect(html.match(/can&#x27;t reach something it needs/g)).toHaveLength(2);
+  expect(html).not.toContain("Last up");
+});
+
+test("a readiness check that is missing, old, failed or from before it was saved changes nothing", async () => {
+  const stateWith = async (site: ProbeLatest, ...rest: ProbeLatest[]) => {
+    latest.mockResolvedValue([site, ...rest]);
+    return (await readServiceStatus(NOW)).services!.map(({ id, state }) => [id, state]);
+  };
+  const up = check("site", true);
+  const notReady = { ...check("site:ready", true), ready: false };
+  expect(await stateWith(up)).toEqual([["site", "up"]]);
+  expect(await stateWith(up, { ...check("site:ready", true, 30), ready: false })).toEqual([["site", "up"]]);
+  expect(await stateWith(up, check("site:ready", false))).toEqual([["site", "up"]]);
+  expect(await stateWith(up, check("site:ready", true))).toEqual([["site", "up"]]);
+  // And an app that is down, or wasn't checked, stays that.
+  expect(await stateWith(check("site", false), notReady)).toEqual([["site", "down"]]);
+  expect(await stateWith(check("site", true, 30), notReady)).toEqual([["site", "unknown"]]);
+});
+
 test("doesn't read 30 days of checks when everything is up", async () => {
   latest.mockResolvedValue([check("site", true)]);
   await readServiceStatus(NOW);

@@ -51,7 +51,12 @@ test("a health check is one point with its status and time, also from an app wit
   trackProbeResult({ id: "obs-node:box 1", ok: false, latencyMs: 10_000 });
   // A service that says what it runs.
   trackProbeResult({ id: "site", ok: true, statusCode: 200, commit: "0123abc", latencyMs: 5 });
-  expect(written.map(({ bucket }) => bucket)).toEqual(["rest-api", "rest-api", "rest-api"]);
+  // One that says whether it reaches what it needs. It answered, so it is up either way.
+  trackProbeResult({ id: "site:ready", ok: true, statusCode: 200, ready: false, latencyMs: 5 });
+  trackProbeResult({ id: "site:ready", ok: true, statusCode: 200, ready: true, latencyMs: 5 });
+  expect(written.map(({ bucket }) => bucket)).toEqual(Array(5).fill("rest-api"));
+  expect(written[3]!.line).toMatch(/^probe_result,probe=site:ready latency_ms=5,ok=1i,ready=0i,status=200i( \d+)?$/);
+  expect(written[4]!.line).toMatch(/^probe_result,probe=site:ready latency_ms=5,ok=1i,ready=1i,status=200i( \d+)?$/);
   expect(written[2]!.line).toMatch(/^probe_result,probe=site commit="0123abc",latency_ms=5,ok=1i,status=200i( \d+)?$/);
   expect(written[0]!.line).toMatch(/^probe_result,probe=rest-api latency_ms=41.5,ok=1i,status=200i( \d+)?$/);
   expect(written[1]!.line).toMatch(/^probe_result,probe=obs-node:box\\ 1 latency_ms=10000,ok=0i( \d+)?$/);
