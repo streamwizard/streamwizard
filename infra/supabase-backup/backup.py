@@ -4,6 +4,7 @@ import gzip
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from statistics import median
 from urllib.parse import quote
 
 import requests
@@ -28,6 +29,13 @@ CA_FILE = os.environ.get("PGSSLROOTCERT", str(Path(__file__).with_name("supabase
 KEEP_DAILY = int(os.environ.get("KEEP_DAILY", "7"))
 KEEP_WEEKLY = int(os.environ.get("KEEP_WEEKLY", "4"))
 KEEP_MONTHLY = int(os.environ.get("KEEP_MONTHLY", "3"))
+
+# A backup under this part of the usual size gets a warning. The usual size is the
+# median of the backups from the days before, if there are enough of them. Same
+# limits as the alert for the servers (packages/backups/src/size-drop.ts).
+SIZE_DROP_PERCENT = 50
+SIZE_DROP_DAYS = 7
+SIZE_DROP_MIN_BACKUPS = 3
 
 GREEN, YELLOW, RED = 0x57F287, 0xFEE75C, 0xED4245
 MAX_DESCRIPTION = 4096  # Discord refuses a longer embed description.
@@ -82,6 +90,38 @@ def ping_monitor(suffix: str = ""):
             time.sleep(wait)
 
 
+def backup_time(file: Path) -> datetime | None:
+    """When a backup was made, from its name. None for a file with another name."""
+    try:
+        return datetime.strptime(file.name, "streamwizard-%Y-%m-%d_%H-%M.sql.gz.gpg")
+    except ValueError:
+        return None
+
+
+def size_drop_warning(new_file: Path) -> str:
+    """A warning when the new backup is much smaller than usual, or "".
+
+    A dump can miss most of its data and still end well.
+    """
+    made = backup_time(new_file)
+    earlier = []
+    for f in BACKUP_DIR.glob("streamwizard-*.sql.gz.gpg"):
+        dt = backup_time(f)
+        if dt and made and dt < made and (made.date() - dt.date()).days <= SIZE_DROP_DAYS:
+            earlier.append(f.stat().st_size)
+    if len(earlier) < SIZE_DROP_MIN_BACKUPS:
+        return ""
+
+    size, usual = new_file.stat().st_size, median(earlier)
+    if size * 100 >= usual * SIZE_DROP_PERCENT:
+        return ""
+    mb = 1024 * 1024
+    return (
+        f"This backup is much smaller than usual: {size / mb:.2f} MB, usually {usual / mb:.2f} MB. "
+        "Data may be missing. What to do: see Much smaller than usual in the README of the backup."
+    )
+
+
 def prune_backups():
     now = datetime.now()
     all_backups = sorted(BACKUP_DIR.glob("streamwizard-*.sql.gz.gpg"), reverse=True)
@@ -90,9 +130,8 @@ def prune_backups():
 
     seen_days = set()
     for f in all_backups:
-        try:
-            dt = datetime.strptime(f.name.replace("streamwizard-", "").replace(".sql.gz.gpg", ""), "%Y-%m-%d_%H-%M")
-        except ValueError:
+        dt = backup_time(f)
+        if not dt:
             continue
         day_key = dt.date()
         if (now.date() - day_key).days <= KEEP_DAILY and day_key not in seen_days:
@@ -101,9 +140,8 @@ def prune_backups():
 
     seen_weeks = set()
     for f in all_backups:
-        try:
-            dt = datetime.strptime(f.name.replace("streamwizard-", "").replace(".sql.gz.gpg", ""), "%Y-%m-%d_%H-%M")
-        except ValueError:
+        dt = backup_time(f)
+        if not dt:
             continue
         week_key = dt.isocalendar()[:2]
         cutoff = now - timedelta(weeks=KEEP_WEEKLY)
@@ -113,9 +151,8 @@ def prune_backups():
 
     seen_months = set()
     for f in all_backups:
-        try:
-            dt = datetime.strptime(f.name.replace("streamwizard-", "").replace(".sql.gz.gpg", ""), "%Y-%m-%d_%H-%M")
-        except ValueError:
+        dt = backup_time(f)
+        if not dt:
             continue
         month_key = (dt.year, dt.month)
         cutoff = now - timedelta(days=KEEP_MONTHLY * 30)
@@ -219,6 +256,11 @@ def run_backup():
         return
 
     # From here on the backup is safe on disk.
+    try:
+        warning = f"{warning}\n{size_drop_warning(output_file)}".strip()
+    except OSError as e:
+        warning = f"{warning}\nThe size could not be compared with earlier backups: {e}".strip()
+
     removed = []
     try:
         removed = prune_backups()

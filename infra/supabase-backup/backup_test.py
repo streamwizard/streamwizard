@@ -173,6 +173,48 @@ class BackupTest(unittest.TestCase):
         self.assertEqual(self.files(), [])
         self.assertFalse(self.status()["success"])
 
+    def earlier_backups(self, size_percents, days=None):
+        """Backups from the days before, as a percentage of the size a new one gets."""
+        backup.run_backup()
+        [name] = self.files()
+        size = (self.dir / name).stat().st_size
+        (self.dir / name).unlink()
+        self.post.reset_mock()
+        for day, percent in zip(days or range(1, 99), size_percents):
+            made = datetime.now() - timedelta(days=day)
+            (self.dir / f"streamwizard-{made:%Y-%m-%d}_01-00.sql.gz.gpg").write_bytes(bytes(size * percent // 100))
+
+    def test_a_much_smaller_backup_is_kept_with_a_warning(self):
+        self.earlier_backups([250, 250, 250])
+        backup.run_backup()
+        self.assertEqual(len(self.files()), 4)
+        self.assertTrue(self.status()["success"])
+        self.assertIn("much smaller than usual", self.status()["warning"])
+        self.assertIn("much smaller than usual", self.discord_text())
+        self.assertEqual(self.pings(), ["https://monitor.invalid/ping-secret"])
+
+    def test_a_size_drop_does_not_hide_another_warning(self):
+        self.earlier_backups([250, 250, 250])
+        self.results["pg_dumpall"] = subprocess.CompletedProcess([], 1, b"", b"permission denied")
+        backup.run_backup()
+        self.assertIn("permission denied", self.status()["warning"])
+        self.assertIn("much smaller than usual", self.status()["warning"])
+
+    def test_a_normal_size_gives_no_warning(self):
+        self.earlier_backups([190, 190, 190])
+        backup.run_backup()
+        self.assertEqual(self.status()["warning"], "")
+
+    def test_one_large_backup_does_not_change_the_usual_size(self):
+        self.earlier_backups([100, 900, 100])
+        backup.run_backup()
+        self.assertEqual(self.status()["warning"], "")
+
+    def test_too_few_recent_backups_give_no_warning(self):
+        self.earlier_backups([250, 250, 250, 250], days=[1, 7, 8, 9])
+        backup.run_backup()
+        self.assertEqual(self.status()["warning"], "")
+
     def test_pruning_keeps_recent_days_then_weeks_then_months(self):
         now = datetime.now()
         ages = range(0, 200)
