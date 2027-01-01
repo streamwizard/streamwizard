@@ -138,13 +138,9 @@ const jobs = [
   // keeping only the ban record (GDPR F29).
   onlyWith(bannedAccounts, "banned-accounts", ["BANNED_ACCOUNT_DELETION_ENABLED"]),
   // Accounts with no activity for 24 months: a warning email, then deletion
-  // 30 days later. Needs the PostHog messaging settings too, so nobody goes
+  // 30 days later. Needs the PostHog messaging settings, so nobody goes
   // without a warning.
-  onlyWith(inactiveAccounts, "inactive-accounts", [
-    "INACTIVE_ACCOUNT_DELETION_ENABLED",
-    "POSTHOG_PROJECT_ID",
-    "POSTHOG_MESSAGING_API_KEY",
-  ]),
+  onlyWith(inactiveAccounts, "inactive-accounts", ["POSTHOG_PROJECT_ID", "POSTHOG_MESSAGING_API_KEY"]),
   // Users who disconnected StreamWizard on Twitch: an email, then deletion 7
   // days later unless they sign in again.
   onlyWith(twitchDisconnects, "twitch-disconnects", ["POSTHOG_PROJECT_ID", "POSTHOG_MESSAGING_API_KEY"]),

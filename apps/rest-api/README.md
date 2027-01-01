@@ -240,17 +240,16 @@ Two things are PostHog's own settings, not this job: recordings go after 30 days
 
 `jobs/inactive-accounts.ts` (rules in `modules/accounts/inactivity-sweep.ts`) warns accounts without activity for 24 months by email and deletes them at least 30 days after PostHog accepted that email. Every 6 hours, first pass 5 minutes after boot, at most 25 deletions per run. Accounts with a paid or admin-granted plan, or without an email address, are left alone. Right before each deletion the database checks again that the warning was sent, the 30 days have passed and the account is still inactive.
 
-It is off unless the switch and both PostHog variables are set:
+It runs wherever both PostHog variables are set, and is off without them, so nobody is deleted without a warning. The same two turn on the emails after a Twitch disconnect. Don't set them together where the database holds real users who shouldn't get email:
 
 | Variable | What |
 |----------|------|
-| `INACTIVE_ACCOUNT_DELETION_ENABLED` | `true` turns the job on. Set it on the production deployment itself, never where staging can read it |
 | `POSTHOG_PROJECT_ID` | PostHog project the email is sent from |
 | `POSTHOG_MESSAGING_API_KEY` | Project secret API key with `transactional_email:write` (secret) |
 | `POSTHOG_API_HOST` | Optional, default `https://eu.posthog.com` |
 | `WEB_APP_URL` | Optional, default `https://streamwizard.org`; the sign-in link in the email |
 
-PostHog needs a verified sending domain, or it refuses email to anyone outside our organization. To stop the job, remove `INACTIVE_ACCOUNT_DELETION_ENABLED` and restart rest-api. When it runs, the log says `[inactive-accounts] active`.
+PostHog needs a verified sending domain, or it refuses email to anyone outside our organization. When it runs, the log says `[inactive-accounts] active`.
 
 ## Banned accounts
 

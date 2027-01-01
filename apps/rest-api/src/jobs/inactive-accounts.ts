@@ -12,7 +12,8 @@ import {
 import { env } from "@/env";
 import { createIntervalJob } from "@/lib/interval-job";
 import { deleteAccount } from "@/modules/accounts/delete-account";
-import { inactivityMessaging, inactivityWarningEmail } from "@/modules/accounts/inactivity-email";
+import { noticeMessaging } from "@/modules/accounts/deletion-notice";
+import { inactivityWarningEmail } from "@/modules/accounts/inactivity-email";
 import { createInactivitySweep } from "@/modules/accounts/inactivity-sweep";
 
 // Inactive accounts: a warning email, then deletion 30 days later. The rules
@@ -57,7 +58,7 @@ function createLiveInactiveAccountsJob(messaging: MessagingConfig) {
   });
 }
 
-const messaging = inactivityMessaging(env);
+const messaging = noticeMessaging(env);
 
-/** Null (off) unless INACTIVE_ACCOUNT_DELETION_ENABLED is "true" and PostHog's messaging API is configured. */
+/** Null (off) without PostHog's messaging settings: no warning email, so no deletion. */
 export const inactiveAccounts = messaging ? createLiveInactiveAccountsJob(messaging) : null;

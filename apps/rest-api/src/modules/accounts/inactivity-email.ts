@@ -1,19 +1,8 @@
-import type { MessagingConfig, TransactionalEmail } from "@repo/posthog/messaging";
-import { deletionNotice, formatNoticeDate, noticeMessaging } from "@/modules/accounts/deletion-notice";
-import type { Env } from "@/schemas/env";
+import type { TransactionalEmail } from "@repo/posthog/messaging";
+import { deletionNotice, formatNoticeDate } from "@/modules/accounts/deletion-notice";
 
 // The warning an inactive account gets 30 days before it is deleted
 // (jobs/inactive-accounts.ts).
-
-/**
- * How the inactive-accounts job sends its warnings, or null when the job must
- * stay off: it is not switched on, or there is no way to send email.
- */
-export function inactivityMessaging(
-  env: Pick<Env, "INACTIVE_ACCOUNT_DELETION_ENABLED"> & Parameters<typeof noticeMessaging>[0],
-): MessagingConfig | null {
-  return env.INACTIVE_ACCOUNT_DELETION_ENABLED === "true" ? noticeMessaging(env) : null;
-}
 
 export function inactivityWarningEmail(input: {
   userId: string;

@@ -69,7 +69,7 @@ rest-api deletes accounts with no activity for 24 months (storage limitation, GD
 
 Never warned and never deleted: accounts with a paid or admin-granted plan (`account_has_plan()`), and accounts without an email address.
 
-At most 25 deletions per run; a hit cap is reported to Sentry. The job is off unless `INACTIVE_ACCOUNT_DELETION_ENABLED` is `true` on the rest-api deployment and `POSTHOG_PROJECT_ID` and `POSTHOG_MESSAGING_API_KEY` (scope `transactional_email:write`) are set.
+At most 25 deletions per run; a hit cap is reported to Sentry. The job is off unless `POSTHOG_PROJECT_ID` and `POSTHOG_MESSAGING_API_KEY` (scope `transactional_email:write`) are set.
 
 ### 1.2 Automatic deletion of banned accounts
 
