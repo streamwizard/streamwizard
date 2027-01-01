@@ -14,6 +14,7 @@ name = "switcher"
 path = "src/main.rs"
 
 [dependencies]
+crash-reports = { path = "../crash-reports" }
 switcher-core = { path = "../switcher-core" }
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 # EdDSA service tokens (@repo/service-token's format), aws-lc-rs as rustls.
