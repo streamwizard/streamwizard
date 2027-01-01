@@ -5,11 +5,15 @@ import {
   type ErrorEvent,
   type Event,
   type Log,
+  type Metric,
+  type SpanJSON,
   type TransactionEvent,
 } from "@sentry/core";
 import { failureKey } from "./failure-key";
 import { onlyUserId, reportedUser, stripIdentityKeys } from "./identity";
+import { redactOverlayAddress } from "./overlay-address";
 import { toSafeError } from "./safe-error";
+import { cleanSpan } from "./span";
 import { redactRestQuery, restQueryAttributes } from "./supabase";
 
 export { createSupabaseIntegration } from "./supabase";
@@ -170,7 +174,7 @@ export function redactPreviewPath(value: string): string {
 const AGENT_KEY = /(swcms_[0-9a-f]{12})_[A-Za-z0-9_-]+/g;
 
 function redactLinksAndKeys(value: string): string {
-  const masked = redactRestQuery(redactPreviewPath(value));
+  const masked = redactOverlayAddress(redactRestQuery(redactPreviewPath(value)));
   return masked.includes("swcms_") ? masked.replace(AGENT_KEY, "$1_[key]") : masked;
 }
 
@@ -277,6 +281,16 @@ function tracesSampleRate(environment: string): number | undefined {
   return environment === "staging" ? 0.2 : 1;
 }
 
+// Runs on every span, also on the ones the browser sends on their own, which
+// beforeSendTransaction never sees. The SDK sends the original when this
+// returns nothing, so a span that can't be cleaned is emptied instead.
+function scrubSpan(span: SpanJSON): SpanJSON {
+  const clean = neverThrows((original: SpanJSON) => maskSecrets(cleanSpan(original)))(span);
+  if (clean) return clean;
+  const { span_id, trace_id, parent_span_id, start_timestamp, timestamp, op } = span;
+  return { span_id, trace_id, parent_span_id, start_timestamp, timestamp, op, data: {} };
+}
+
 const errorLimiter = createErrorLimiter({ perKey: 20, total: 200, windowMs: 24 * 60 * 60_000 });
 
 export function getSentryOptions(config: SentryConfig) {
@@ -297,6 +311,8 @@ export function getSentryOptions(config: SentryConfig) {
     },
     beforeSend: neverThrows((event: ErrorEvent) => (errorLimiter(event) ? scrubEvent(event) : null)),
     beforeSendTransaction: neverThrows((event: TransactionEvent) => maskEvent(event)),
+    beforeSendSpan: scrubSpan,
+    beforeSendMetric: neverThrows((metric: Metric) => maskSecrets(metric)),
     beforeSendLog: neverThrows((log: Log) => scrubLog(log, config.service)),
   };
 }
