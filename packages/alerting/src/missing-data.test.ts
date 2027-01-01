@@ -15,7 +15,7 @@ type Answers = Record<string, unknown>;
 let answers: Answers = {};
 let certificates: { hostname: string; daysRemaining: number }[] = [];
 let domains: typeof certificates = [];
-const EMPTY: Answers = { queryServerSnapshot: null, queryServerOomKills: 0 };
+const EMPTY: Answers = { queryTraefikSpeedCounts: new Map(), queryServerSnapshot: null, queryServerOomKills: 0 };
 const answer = (name: string) => async () => answers[name] ?? EMPTY[name] ?? [];
 
 // Keep every other export real: bun's module mocks are process-wide.
@@ -35,6 +35,7 @@ const QUERIES = [
   "queryAppSnapshot",
   "queryServerSnapshot",
   "queryTraefikStatusCounts",
+  "queryTraefikSpeedCounts",
   "queryJobStatus",
 ];
 mock.module("@repo/metrics", () => ({ ...realMetrics, ...Object.fromEntries(QUERIES.map((name) => [name, answer(name)])) }));
@@ -374,6 +375,18 @@ const CASES: Case[] = [
       "Telegraf is silent": {},
     },
     good: { metrics: { ...telegraf, queryAppContainers: [site], queryTraefikStatusCounts: [{ key: "prod:web-admin", app: "web-admin", env: "prod", code: "200", count: 40 }] } },
+  },
+  {
+    rule: "app.slow",
+    entity: "prod:web-admin",
+    missing: {
+      "Traefik counts nothing for the site": { metrics: { ...telegraf, queryAppContainers: [site] } },
+      "Traefik no longer has the 1.2 s step": {
+        metrics: { ...telegraf, queryAppContainers: [site], queryTraefikSpeedCounts: new Map([["prod:web-admin", { "1": 40, "+Inf": 40 }]]) },
+      },
+      "Telegraf is silent": {},
+    },
+    good: { metrics: { ...telegraf, queryAppContainers: [site], queryTraefikSpeedCounts: new Map([["prod:web-admin", { "1.2": 40, "+Inf": 40 }]]) } },
   },
   {
     rule: "job.stopped",

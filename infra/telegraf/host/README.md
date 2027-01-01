@@ -71,7 +71,7 @@ the field, Traefik's labels are tags:
 | Field | Tags | What |
 | --- | --- | --- |
 | `traefik_service_requests_total` | `service`, `app`, `env`, `code`, `method`, `protocol` | Requests |
-| `traefik_service_request_duration_seconds_bucket` | same, plus `le` | Response time histogram (0.1, 0.3, 1.2, 5 s) |
+| `traefik_service_request_duration_seconds_bucket` | same, plus `le` | Response time histogram (0.1, 0.3, 1.2, 5 s). The alert rule `app.slow` needs the 1.2 s step |
 | `traefik_service_request_duration_seconds_sum`, `_count` | same | For the average response time |
 | `traefik_service_requests_bytes_total`, `traefik_service_responses_bytes_total` | same | Bytes in and out |
 | `traefik_entrypoint_requests_total` | `entrypoint`, `code`, `method`, `protocol` | All requests, including the ones no router matched |

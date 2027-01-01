@@ -167,6 +167,13 @@ export const APP_ERRORS_CRIT_PCT = 25;
 /** Fewer errors than this say little on a quiet site. */
 export const APP_ERRORS_MIN = 5;
 export const APP_ERRORS_WINDOW = "5m";
+/** Share of a website's requests that may take over 1.2 s, over APP_SLOW_WINDOW.
+ * Traefik only counts in steps, so there is no p95. A page does more than an
+ * API call, so this is about a site that is slow for many, not for a few. */
+export const APP_SLOW_WARN_PCT = 25;
+/** Fewer slow requests than this say little on a quiet site. */
+export const APP_SLOW_MIN = 10;
+export const APP_SLOW_WINDOW = "10m";
 export const APP_MEMORY_WARN_PCT = 80;
 export const APP_MEMORY_CRIT_PCT = 100;
 /**
