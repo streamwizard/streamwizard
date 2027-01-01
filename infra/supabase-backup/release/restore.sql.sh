@@ -76,6 +76,19 @@ cat <<SQL
 
 $(grant_create REVOKE FROM)
 SET search_path = '';
+-- The way the apps do it: some tables hold on to an account, and Discord data
+-- has no link to it. A backup from before 20270204100200 has an older function,
+-- which stops on uploaded files.
+DO \$\$
+BEGIN
+  IF to_regproc('public.delete_user_data_by_user_id') IS NOT NULL THEN
+    PERFORM public.delete_user_data_by_user_id(id) FROM pg_temp.deleted_since;
+  ELSE
+    DELETE FROM public.user_assets WHERE user_id IN (SELECT id FROM pg_temp.deleted_since);
+    PERFORM public.delete_user_data(twitch_user_id) FROM public.integrations_twitch
+      WHERE user_id IN (SELECT id FROM pg_temp.deleted_since);
+  END IF;
+END \$\$;
 DELETE FROM auth.users WHERE id IN (SELECT id FROM pg_temp.deleted_since);
 DELETE FROM auth.users WHERE id NOT IN (SELECT id FROM pg_temp.backup_users);
 
