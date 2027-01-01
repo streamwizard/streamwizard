@@ -16,7 +16,7 @@ export function inactivityWarningEmail(input: {
     ...account,
     templateKey: "inactivity-warning",
     why: `You haven't used StreamWizard since ${formatNoticeDate(lastActiveAt)}: no sign-in and no stream with it. We delete accounts after 24 months without activity, because we don't keep data nobody uses.`,
-    keepIt: "Want to keep it? Sign in once before then and nothing gets deleted:",
+    keepIt: "Sign in once before then and nothing gets deleted",
     // One warning per account per due date, however often the job retries.
     occasion: input.deletionDueAt.toISOString().slice(0, 10),
   });

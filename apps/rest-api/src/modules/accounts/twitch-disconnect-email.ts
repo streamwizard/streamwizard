@@ -14,7 +14,7 @@ export function twitchDisconnectEmail(input: {
     ...account,
     templateKey: "twitch-disconnect",
     why: "StreamWizard isn't connected to your Twitch account any more, so we can't do anything for your channel.",
-    keepIt: "Want to keep it? Sign in with Twitch before then and nothing gets deleted:",
+    keepIt: "Sign in with Twitch before then and nothing gets deleted",
     // One email per disconnect, however often the job retries.
     occasion: disconnectedAt,
   });

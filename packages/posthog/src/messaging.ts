@@ -81,6 +81,9 @@ export async function sendTransactionalEmail(config: MessagingConfig, email: Tra
       subject: email.subject,
       html: email.html,
       text: email.text,
+      // No open pixel and no rewritten links: we don't track who reads a
+      // service email. PostHog turns both on when this is left out.
+      tracking: false,
       ...(email.distinctId ? { distinct_id: email.distinctId } : {}),
     }),
   });
