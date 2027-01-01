@@ -37,7 +37,7 @@ export function DownloadNumbers({ guildId, view, withInvites }: DownloadNumbersP
           Download
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="start" collisionPadding={8}>
         <DropdownMenuItem className="min-h-11 md:min-h-8" onSelect={() => download("days")}>
           Per day
         </DropdownMenuItem>
