@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { snowflakeSchema } from "@repo/schemas/ids";
+import { CSV_SEPARATORS } from "@/lib/csv";
+import { EXPORT_KINDS } from "@/lib/discord/analytics/export";
 import { ANALYTICS_RANGES, ANALYTICS_VIEWS } from "@/lib/discord/analytics/periods";
 import { discordServerSchema, timeZoneSchema } from "@/schemas/discord";
 
@@ -18,6 +20,10 @@ export const saveAnalyticsSchema = startAnalyticsSchema
 const keysOf = <Key extends string>(ranges: readonly { key: Key }[]) => z.enum(ranges.map(({ key }) => key));
 
 export const channelDaysSchema = discordServerSchema.extend({ channelId: snowflakeSchema, range: keysOf(ANALYTICS_RANGES) }).strict();
+
+export const downloadAnalyticsSchema = discordServerSchema
+  .extend({ view: keysOf(ANALYTICS_VIEWS), kind: z.enum(EXPORT_KINDS), separator: z.enum(CSV_SEPARATORS) })
+  .strict();
 
 export const membersSchema = discordServerSchema.extend({ view: keysOf(ANALYTICS_VIEWS) }).strict();
 

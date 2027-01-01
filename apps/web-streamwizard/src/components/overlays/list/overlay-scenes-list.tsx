@@ -1,5 +1,6 @@
 "use client";
 
+import { saveFile } from "@/lib/save-file";
 import { trackAction } from "@/lib/tracking/track-action";
 import { Button } from "@repo/ui";
 import {
@@ -232,14 +233,7 @@ export function OverlayScenesList({
     }
 
     // Handing the file over is a browser job: the action only builds the document.
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(data, null, 2)], { type: "application/json" })
-    );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${scene.slug || "overlay"}.streamwizard.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+    saveFile(`${scene.slug || "overlay"}.streamwizard.json`, JSON.stringify(data, null, 2), "application/json");
 
     toast.success("Overlay exported");
   }
