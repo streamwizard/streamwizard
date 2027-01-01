@@ -15,7 +15,7 @@ export async function FoldersContent() {
     getClipFolders(supabase, user.id),
     // A failed count degrades to "no numbers" instead of a blank page, the same
     // way the dashboard layout handles the sidebar badges.
-    getClipFolderClipCounts(supabase, user.id).catch((err) => {
+    getClipFolderClipCounts(supabase).catch((err) => {
       reportError(err, "dashboard: folder clip counts");
       return {} as Record<string, number>;
     }),

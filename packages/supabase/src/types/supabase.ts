@@ -703,11 +703,13 @@ export type Database = {
           embed_url: string | null
           game_id: string | null
           game_name: string | null
+          gone_from_twitch: boolean
           id: string
           is_featured: boolean
           language: string | null
           thumbnail_url: string | null
           title: string
+          twitch_checked_at: string
           twitch_clip_id: string
           url: string
           user_id: string | null
@@ -726,11 +728,13 @@ export type Database = {
           embed_url?: string | null
           game_id?: string | null
           game_name?: string | null
+          gone_from_twitch?: boolean
           id?: string
           is_featured?: boolean
           language?: string | null
           thumbnail_url?: string | null
           title: string
+          twitch_checked_at?: string
           twitch_clip_id: string
           url: string
           user_id?: string | null
@@ -749,11 +753,13 @@ export type Database = {
           embed_url?: string | null
           game_id?: string | null
           game_name?: string | null
+          gone_from_twitch?: boolean
           id?: string
           is_featured?: boolean
           language?: string | null
           thumbnail_url?: string | null
           title?: string
+          twitch_checked_at?: string
           twitch_clip_id?: string
           url?: string
           user_id?: string | null
@@ -9246,11 +9252,13 @@ export type Database = {
           embed_url: string | null
           game_id: string | null
           game_name: string | null
+          gone_from_twitch: boolean
           id: string
           is_featured: boolean
           language: string | null
           thumbnail_url: string | null
           title: string
+          twitch_checked_at: string
           twitch_clip_id: string
           url: string
           user_id: string | null
@@ -10213,6 +10221,13 @@ export type Database = {
           vod_offset: number
         }[]
       }
+      get_clip_folder_clip_counts: {
+        Args: never
+        Returns: {
+          clip_count: number
+          folder_id: string
+        }[]
+      }
       get_clips_by_folder: {
         Args: { folder_href: string }
         Returns: {
@@ -10512,11 +10527,13 @@ export type Database = {
           embed_url: string | null
           game_id: string | null
           game_name: string | null
+          gone_from_twitch: boolean
           id: string
           is_featured: boolean
           language: string | null
           thumbnail_url: string | null
           title: string
+          twitch_checked_at: string
           twitch_clip_id: string
           url: string
           user_id: string | null
@@ -10555,11 +10572,13 @@ export type Database = {
           embed_url: string | null
           game_id: string | null
           game_name: string | null
+          gone_from_twitch: boolean
           id: string
           is_featured: boolean
           language: string | null
           thumbnail_url: string | null
           title: string
+          twitch_checked_at: string
           twitch_clip_id: string
           url: string
           user_id: string | null

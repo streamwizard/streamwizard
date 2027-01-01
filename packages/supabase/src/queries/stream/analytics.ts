@@ -139,6 +139,7 @@ export async function getClipsByVideoId(client: DBClient, videoId: string) {
       "twitch_clip_id, title, creator_name, url, thumbnail_url, view_count, duration, embed_url, vod_offset, broadcaster_id, created_at_twitch, is_featured"
     )
     .eq("video_id", videoId)
+    .eq("gone_from_twitch", false)
     .order("view_count", { ascending: false });
 
   if (error) throw error;

@@ -218,11 +218,14 @@ async function listFiledClipIds(
   return filed.map((row) => row.clip_id);
 }
 
-/** The clips themselves, in the order of `ids`. One that is gone is left out. */
-async function readClips(client: DBClient, ids: string[]): Promise<ClipToPost[]> {
+/** The clips themselves, in the order of `ids`. One we don't have is left out. */
+async function readClips(client: DBClient, ids: string[], which: "on_twitch" | "deleted_too" = "on_twitch"): Promise<ClipToPost[]> {
   const clips = await readByIds(
     ids,
-    (some) => client.from("clips").select(CLIP_COLUMNS).in("twitch_clip_id", some),
+    (some) => {
+      const query = client.from("clips").select(CLIP_COLUMNS).in("twitch_clip_id", some);
+      return which === "on_twitch" ? query.eq("gone_from_twitch", false) : query;
+    },
     CLIP_IDS_PER_REQUEST,
   );
   const byId = new Map(clips.map((clip) => [clip.twitch_clip_id, clip]));
@@ -260,7 +263,7 @@ const BEST_CLIPS = 50;
 
 /** The clips of an account with this text in the title, most viewed first. Without text its most viewed clips. */
 export async function searchClips(client: DBClient, userId: string, text: string): Promise<ClipToPost[]> {
-  let query = client.from("clips").select(CLIP_COLUMNS).eq("user_id", userId);
+  let query = client.from("clips").select(CLIP_COLUMNS).eq("user_id", userId).eq("gone_from_twitch", false);
   if (text) query = query.ilike("title", `%${text.replace(/[%_\\]/g, "\\$&")}%`);
   const { data, error } = await query.order("view_count", { ascending: false, nullsFirst: false }).order("id").limit(CLIPS_FOUND);
   if (error) throw error;
@@ -273,6 +276,7 @@ export async function pickBestClip(client: DBClient, userId: string): Promise<Cl
     .from("clips")
     .select(CLIP_COLUMNS)
     .eq("user_id", userId)
+    .eq("gone_from_twitch", false)
     .order("view_count", { ascending: false, nullsFirst: false })
     .order("id")
     .limit(BEST_CLIPS);
@@ -280,24 +284,26 @@ export async function pickBestClip(client: DBClient, userId: string): Promise<Cl
   return data[Math.floor(Math.random() * data.length)] ?? null;
 }
 
-/** A clip somebody picked, only when it is of this account. */
+/** A clip somebody picked, only when it is of this account and still on Twitch. */
 export async function getClipOf(client: DBClient, userId: string, twitchClipId: string): Promise<ClipToPost | null> {
   const { data, error } = await client
     .from("clips")
     .select(CLIP_COLUMNS)
     .eq("user_id", userId)
     .eq("twitch_clip_id", twitchClipId)
+    .eq("gone_from_twitch", false)
     .maybeSingle();
   if (error) throw error;
   return data;
 }
 
-/** One clip, for a post that is sent again. Null when we no longer have it. */
+/** One clip, for a post that is sent again. Null when we no longer have it, or Twitch doesn't. */
 export async function getClipToPost(client: DBClient, twitchClipId: string): Promise<ClipToPost | null> {
   const { data, error } = await client
     .from("clips")
     .select(CLIP_COLUMNS)
     .eq("twitch_clip_id", twitchClipId)
+    .eq("gone_from_twitch", false)
     .maybeSingle();
   if (error) throw error;
   return data;
@@ -326,7 +332,8 @@ export async function listPostedClips(client: DBClient, guildId: string, limit =
     .order("twitch_clip_id")
     .limit(limit);
   if (error) throw error;
-  const clips = await readClips(client, posts.map((post) => post.twitch_clip_id));
+  // What was posted stays in the list, also when the clip was deleted since.
+  const clips = await readClips(client, posts.map((post) => post.twitch_clip_id), "deleted_too");
   const byId = new Map(clips.map((clip) => [clip.twitch_clip_id, clip]));
   return posts.map((post) => ({ ...post, clip: byId.get(post.twitch_clip_id) ?? null }));
 }

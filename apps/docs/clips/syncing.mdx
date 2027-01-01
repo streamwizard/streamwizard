@@ -62,6 +62,7 @@ don't consume it.
 | Add clips that are new to StreamWizard | Put anything into a folder |
 | Update view counts, titles and featured status | Download anything |
 | Link clips to the VOD they came from, when that VOD is known | Create clips |
+| Hide clips that were deleted on Twitch. They keep their folders, and come back if Twitch has them again | Delete clips |
 
 Folders are something you fill yourself. See
 [organize clips into folders](/clips/folders).
@@ -81,6 +82,10 @@ Folders are something you fill yourself. See
     Twitch takes a little while to make a new clip available to other apps, so
     a sync run seconds after the clip was made can miss it. The next one gets
     it.
+  </Accordion>
+  <Accordion title="A clip I deleted on Twitch is still here">
+    The next sync hides it. With thousands of clips it can take a few syncs,
+    because each one checks part of your older clips.
   </Accordion>
 </AccordionGroup>
 

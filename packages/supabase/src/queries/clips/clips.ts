@@ -183,15 +183,11 @@ export async function getClipFolders(client: DBClient, userId: string) {
   return client.from("clip_folders").select("*").eq("user_id", userId);
 }
 
-/** Number of clips filed directly in each folder (subfolders not included), keyed by folder id. */
-export async function getClipFolderClipCounts(client: DBClient, userId: string): Promise<Record<string, number>> {
-  const { data, error } = await client
-    .from("clip_folders")
-    .select("id, clip_folder_junction(count)")
-    .eq("user_id", userId);
-
+/** Number of clips each folder of the signed-in user shows (subfolders not included), keyed by folder id. Needs the user's own session. */
+export async function getClipFolderClipCounts(client: DBClient): Promise<Record<string, number>> {
+  const { data, error } = await client.rpc("get_clip_folder_clip_counts");
   if (error) throw error;
-  return Object.fromEntries((data ?? []).map((folder) => [folder.id, folder.clip_folder_junction[0]?.count ?? 0]));
+  return Object.fromEntries(data.map((folder) => [folder.folder_id, folder.clip_count]));
 }
 
 /** Columns streamed by OBS overlay playlists (dedupe by `twitch_clip_id` in the app layer). */
@@ -199,7 +195,7 @@ export const OVERLAY_PLAYLIST_CLIP_COLUMNS =
   "id, twitch_clip_id, broadcaster_id, title, creator_name, game_name, created_at_twitch, view_count, duration";
 
 export function createOverlayPlaylistClipQuery(client: DBClient) {
-  return client.from("clips").select(OVERLAY_PLAYLIST_CLIP_COLUMNS);
+  return client.from("clips").select(OVERLAY_PLAYLIST_CLIP_COLUMNS).eq("gone_from_twitch", false);
 }
 
 /** The clips in these folders of the user, each one once. The database looks them up, so a folder can be any size. Service role only. */
@@ -294,8 +290,13 @@ export async function getHiddenShowcaseChannels(client: DBClient, names: string[
   return new Set(data);
 }
 
+/** The clips of an account, without the ones that were deleted on Twitch. */
 export async function countClipsByUserId(client: DBClient, userId: string): Promise<number> {
-  const { count, error } = await client.from("clips").select("id", { count: "exact", head: true }).eq("user_id", userId);
+  const { count, error } = await client
+    .from("clips")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("gone_from_twitch", false);
   if (error) throw error;
   return count ?? 0;
 }
@@ -312,6 +313,7 @@ export async function getLatestClipByUserId(client: DBClient, userId: string) {
     .from("clips")
     .select("*")
     .eq("user_id", userId)
+    .eq("gone_from_twitch", false)
     .order("created_at_twitch", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -322,6 +324,7 @@ export async function getMostViewedClipByUserId(client: DBClient, userId: string
     .from("clips")
     .select("*")
     .eq("user_id", userId)
+    .eq("gone_from_twitch", false)
     .order("view_count", { ascending: false })
     .limit(1)
     .maybeSingle();

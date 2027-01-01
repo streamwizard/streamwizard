@@ -9,6 +9,7 @@ import type { TwitchApi } from "@repo/twitch-api";
 import type { TwitchClip } from "@repo/types/helix";
 import { backgroundWork } from "@/lib/background-work";
 import { createClipSyncStarter, type ClipSyncSkipped } from "./clip-sync-start";
+import { checkMissingClips } from "./gone-clips";
 
 /** One full sync per user per hour. Each one fans out over Helix /clips on the shared app token. */
 const SYNC_COOLDOWN_MS = 60 * 60 * 1000;
@@ -72,6 +73,8 @@ export async function syncTwitchClips(user_id: string, TwitchAPI: TwitchApi, sto
   let cursor: string | undefined;
   let totalClips = 0;
   let iterationCount = 0;
+  let knownClipId: string | undefined;
+  const startedAt = new Date();
   const MAX_ITERATIONS = 1000; // Safety limit: max 100,000 clips (1000 * 100)
   const seenCursors = new Set<string | undefined>(); // Track cursors to detect infinite loops
 
@@ -82,6 +85,8 @@ export async function syncTwitchClips(user_id: string, TwitchAPI: TwitchApi, sto
     return null;
   });
   if (!twitchUserId) throw new Error("Twitch integration not found for user");
+
+  const save = async (clips: TwitchClip[]) => upsertClips(supabase, await formatClipsForDB(clips, user_id));
 
   console.log("Starting sync for user:", user_id);
   // loop until there are no more clips
@@ -118,19 +123,13 @@ export async function syncTwitchClips(user_id: string, TwitchAPI: TwitchApi, sto
         break;
       }
 
-      // format the clips for the database
-      const formattedClips = await formatClipsForDB(clips, user_id);
-
-      // upsert the clips into the database
-      await upsertClips(supabase, formattedClips);
+      await save(clips);
+      knownClipId ??= clips[0]?.id;
 
       // increment the total number of clips
       totalClips += clips.length;
       cursor = pagination!.cursor;
       hasMoreClips = !!cursor;
-
-      // Clear the formatted clips array reference to help GC
-      // (formattedClips will be garbage collected after upsert completes)
     } catch (error) {
       console.error(`[clip-sync] iteration ${iterationCount} failed: ${describeError(error)}`);
       throw error;
@@ -139,6 +138,8 @@ export async function syncTwitchClips(user_id: string, TwitchAPI: TwitchApi, sto
 
   // Clear the Set to free memory
   seenCursors.clear();
+
+  await checkMissingClips(user_id, TwitchAPI, { startedAt, knownClipId, save, stopping });
 
   console.log("Sync completed for user:", user_id);
 
@@ -176,6 +177,7 @@ async function getExistingVodVideoIds(videoIds: string[]): Promise<Set<string>> 
 export async function formatClipsForDB(clips: TwitchClip[], userId: string): Promise<Database["public"]["Tables"]["clips"]["Insert"][]> {
   const uniqueVideoIds = [...new Set(clips.map((clip) => clip.video_id).filter((videoId): videoId is string => !!videoId))];
   const existingVodVideoIds = await getExistingVodVideoIds(uniqueVideoIds);
+  const checkedAt = new Date().toISOString();
 
   return clips.map((clip) => ({
     twitch_clip_id: clip.id,
@@ -197,5 +199,8 @@ export async function formatClipsForDB(clips: TwitchClip[], userId: string): Pro
     vod_offset: clip.vod_offset,
     is_featured: clip.is_featured,
     user_id: userId,
+    // Twitch has it, so a clip that was hidden shows again.
+    gone_from_twitch: false,
+    twitch_checked_at: checkedAt,
   }));
 }

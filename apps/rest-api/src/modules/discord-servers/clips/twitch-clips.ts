@@ -5,6 +5,7 @@ import { getTwitchUserIdByUserId } from "@repo/supabase/queries/users/user";
 import { TwitchApi } from "@repo/twitch-api";
 import type { TwitchClip } from "@repo/types/helix";
 import { formatClipsForDB } from "@/modules/streams/clip-sync";
+import { NEW_CLIP_MS } from "@/modules/streams/gone-clips";
 
 // What Twitch says about clips we already know: how often they were watched by
 // now, and whether they are still there. With the app token, so a streamer's
@@ -12,9 +13,6 @@ import { formatClipsForDB } from "@/modules/streams/clip-sync";
 
 /** Helix's own limit. */
 const IDS_PER_REQUEST = 100;
-
-/** Twitch can take this long to list a new clip, so a younger one that is missing isn't deleted. The live clip pull counts with the same time. */
-const NEW_CLIP_MS = 15 * 60_000;
 
 async function readClips(clipIds: readonly string[]): Promise<TwitchClip[]> {
   const { clips } = new TwitchApi();
