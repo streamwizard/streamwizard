@@ -6,6 +6,7 @@ import {
   buildTraefikProxyHistoryQuery,
   buildTraefikProxySnapshotQuery,
   buildTraefikSparklinesQuery,
+  buildTraefikSpeedCountsQuery,
   buildTraefikStatusCountsQuery,
   emptyRates,
   meanMs,
@@ -28,6 +29,7 @@ describe("traefik queries", () => {
     buildTraefikSparklinesQuery("1h", "5m"),
     buildTraefikHistoryQuery("prod", "24h", "1h"),
     buildTraefikStatusCountsQuery("all", "24h"),
+    buildTraefikSpeedCountsQuery("all", "10m"),
     buildTraefikProxyHistoryQuery("24h", "1h"),
     buildTraefikProxySnapshotQuery("5m"),
   ];
@@ -44,6 +46,7 @@ describe("traefik queries", () => {
     const proxy = buildTraefikProxyHistoryQuery("24h", "1h");
     before(proxy.slice(proxy.indexOf("entrypoints = data")), "derivative(unit: 1s, nonNegative: true)", "aggregateWindow(every: 1h");
     before(buildTraefikStatusCountsQuery("all"), "difference(nonNegative: true)", "sum()");
+    before(buildTraefikSpeedCountsQuery("all"), "difference(nonNegative: true)", "sum()");
   });
 
   it("leave the open connections as they are: a gauge", () => {
@@ -70,6 +73,7 @@ describe("traefik queries", () => {
     const histogram = '(r._measurement == "traefik" and (r._field == "traefik_service_request_duration_seconds_bucket")) and r.protocol == "http"';
     expect(buildTraefikAppsQuery()).toContain(histogram);
     expect(buildTraefikHistoryQuery("prod")).toContain(histogram);
+    expect(buildTraefikSpeedCountsQuery("all")).toContain(histogram);
   });
 
   it("add the series up inside Flux, so a poll returns a few rows", () => {
@@ -92,6 +96,7 @@ describe("traefik queries", () => {
     expect(() => buildTraefikHistoryQuery("prod", "24h); drop", "1h")).toThrow();
     expect(() => buildTraefikHistoryQuery("prod", "24h", "1h |> yield()")).toThrow();
     expect(() => buildTraefikStatusCountsQuery("all", "5m |> yield()")).toThrow();
+    expect(() => buildTraefikSpeedCountsQuery("all", "5m |> yield()")).toThrow();
     expect(() => buildTraefikSparklinesQuery("1h", "x")).toThrow();
     expect(() => buildTraefikProxyHistoryQuery("24h", "1h)")).toThrow();
     expect(assertTraefikScope("all")).toBe("all");

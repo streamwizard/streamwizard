@@ -6,6 +6,7 @@ import {
   speedBands,
   statusClass,
   type TraefikAppStats,
+  type TraefikRates,
   type TraefikScope,
   type TraefikStatusCount,
 } from "../traefik-model";
@@ -274,6 +275,34 @@ export async function queryTraefikStatusCounts(scope: string, range = "24h"): Pr
     if (!row.app || !row.env || !row.code || count === null) return [];
     return [{ key: appKey(row.env, row.app), app: row.app, env: row.env, code: String(row.code), count }];
   });
+}
+
+export function buildTraefikSpeedCountsQuery(scope: string, range = "10m"): string {
+  return `
+${source(range)}
+  |> filter(fn: (r) => ${HTTP_HISTOGRAM})
+  |> filter(fn: (r) => ${inScope(scope)})
+  |> difference(nonNegative: true)
+  |> group(columns: ["app", "env", "le"])
+  |> sum()
+  |> yield(name: "speed")`;
+}
+
+/**
+ * HTTP requests per app answered within each histogram step, for slowPct().
+ * Counts, where queryTraefikApps() has rates, so a rule can tell two slow
+ * requests from two hundred.
+ */
+export async function queryTraefikSpeedCounts(scope: string, range = "10m"): Promise<Map<string, TraefikRates["httpWithin"]>> {
+  const rows = await runFluxQuery(buildTraefikSpeedCountsQuery(scope, range), (row) => row);
+  const apps = new Map<string, TraefikRates["httpWithin"]>();
+  for (const row of rows) {
+    const count = num(row._value);
+    if (!row.app || !row.env || !row.le || count === null) continue;
+    const key = appKey(row.env, row.app);
+    apps.set(key, { ...apps.get(key), [row.le]: count });
+  }
+  return apps;
 }
 
 // ============================================================================

@@ -1,34 +1,34 @@
 import {
-  BUCKETS,
-  EXPECTED_APPS,
   STALE_AFTER_MS,
-  appKey,
   isFailedExit,
-  liveContainers,
-  orgHasBucket,
-  queryAppContainers,
   queryAppSnapshot,
   queryAppTasks,
-  queryLastWriteByTag,
   queryServerOomKills,
   queryServerSnapshot,
-  queryTraefikStatusCounts,
-  sharePct,
-  statusClass,
   unplannedStops,
   type AppContainer,
   type ServerSnapshot,
 } from "@repo/metrics";
-import type { AlertRule, Breach, EnvContext, RuleOverrides, Severity } from "../types";
+import type { AlertRule, Breach, EnvContext, RuleOverrides } from "../types";
+import {
+  MINUTE,
+  ageMs,
+  appsWithContainers,
+  capped,
+  containers,
+  hasData,
+  labelOf,
+  lastReports,
+  newestContainerReport,
+  reportingHost,
+  watchedApps,
+  watchedHost,
+} from "./app-data";
 import { customRule, perTick, thresholdRule, type ThresholdSample } from "./builders";
 import { NoDataError } from "./no-data";
 import {
   APP_CRASH_COUNT,
   APP_CRASH_WINDOW_MIN,
-  APP_ERRORS_CRIT_PCT,
-  APP_ERRORS_MIN,
-  APP_ERRORS_WARN_PCT,
-  APP_ERRORS_WINDOW,
   APP_MEMORY_BUDGET_MB,
   APP_MEMORY_CRIT_PCT,
   APP_MEMORY_WARN_PCT,
@@ -42,6 +42,7 @@ import {
   SERVER_OOM_WINDOW_MIN,
   TELEGRAF_SILENT_MIN,
 } from "./thresholds";
+import { websiteRules } from "./websites";
 
 // Apps on the Dokploy server (app.*) and the server itself (server.*), read
 // from what the host's Telegraf writes to the webserver bucket. Only the prod
@@ -59,43 +60,14 @@ import {
 export const WATCH_STAGING_RULE_ID = "app.watch_staging";
 
 const MB = 1024 * 1024;
-const MINUTE = 60_000;
 
-// An hour back, so a container Docker already removed still counts as the
-// app's last known state for a while.
-const containers = perTick(() => queryAppContainers("1h"));
 const tasks = perTick(() => queryAppTasks("5m"));
 const snapshots = perTick(() => queryAppSnapshot("5m"));
 const server = perTick(() => queryServerSnapshot("5m"));
-const statusCounts = perTick(() => queryTraefikStatusCounts("all", APP_ERRORS_WINDOW));
-const lastReports = perTick(() => queryLastWriteByTag("server_cpu", "host", "24h"));
 
-/** The websites. rest-api counts its own errors (api.5xx_rate). */
-const WEBSITES = new Set(["web-streamwizard", "web-admin", "web-overlay"]);
-
-const hasData = () => orgHasBucket(BUCKETS.webserver);
-const ageMs = (ctx: EnvContext, iso: string) => (iso ? ctx.now.getTime() - Date.parse(iso) : Infinity);
 /** "95 s" under two minutes, "12 min" after. */
 const silentFor = (ms: number) => (ms < 120_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / MINUTE)} min`);
 const times = (n: number) => (n === 1 ? "once" : `${n} times`);
-
-/** The server whose Telegraf is still writing, or undefined. */
-async function reportingHost(ctx: EnvContext): Promise<string | undefined> {
-  return (await lastReports(ctx)).find((r) => ageMs(ctx, r.lastSeen) <= STALE_AFTER_MS)?.tagValue;
-}
-
-/**
- * The server to judge; undefined in an org that doesn't watch one. Without
- * fresh data nothing below can tell a dead app from a blind spot, so then
- * every other rule has no answer and server.telegraf_silent is the one that
- * fires.
- */
-async function watchedHost(ctx: EnvContext): Promise<string | undefined> {
-  if (!hasData()) return undefined;
-  const host = await reportingHost(ctx);
-  if (!host) throw new NoDataError("Telegraf on the Dokploy server is silent");
-  return host;
-}
 
 /** One number of the server, as the sample of a threshold rule. */
 async function serverSample(ctx: EnvContext, pick: (s: ServerSnapshot) => number | null): Promise<ThresholdSample[]> {
@@ -107,66 +79,10 @@ async function serverSample(ctx: EnvContext, pick: (s: ServerSnapshot) => number
   return [{ entityId: host, value }];
 }
 
-interface WatchedApp {
-  env: string;
-  app: string;
-  /** Entity id. */
-  key: string;
-  label: string;
-}
-
-const labelOf = (env: string, app: string) => `${app} (${env})`;
-
 /** "rest-api (prod)" for the entity id "prod:rest-api". */
 export function appEntityLabel(entityId: string): string | undefined {
   const cut = entityId.indexOf(":");
   return cut > 0 && cut < entityId.length - 1 ? labelOf(entityId.slice(0, cut), entityId.slice(cut + 1)) : undefined;
-}
-
-/** The apps that belong on the server. */
-async function watchedApps(ctx: EnvContext, staging: boolean): Promise<WatchedApp[]> {
-  if (!(await watchedHost(ctx))) return [];
-  return EXPECTED_APPS.filter(({ env }) => staging || env !== "staging").map(({ env, app }) => ({
-    env,
-    app,
-    key: appKey(env, app),
-    label: labelOf(env, app),
-  }));
-}
-
-/** When Telegraf last reported any container, in ms; undefined when it has none. */
-function newestContainerReport(all: AppContainer[]): number | undefined {
-  const newest = Math.max(...all.map((c) => Date.parse(c.lastSeen)).filter((t) => !Number.isNaN(t)));
-  return Number.isFinite(newest) ? newest : undefined;
-}
-
-interface AppContainers extends WatchedApp {
-  /** Every container Telegraf saw of the app, newest first. */
-  containers: AppContainer[];
-  /** The ones that are running. */
-  live: AppContainer[];
-}
-
-/**
- * Each watched app with its containers. Throws while the container data is old.
- * Telegraf's docker input can fail or lag on its own while the server numbers
- * keep coming, and then every app would read as down. So "running" is judged
- * as of the newest container report, not as of now.
- */
-async function appsWithContainers(ctx: EnvContext, staging: boolean): Promise<AppContainers[]> {
-  const apps = await watchedApps(ctx, staging);
-  if (apps.length === 0) return [];
-  const all = await containers(ctx);
-  const asOf = newestContainerReport(all);
-  if (asOf === undefined || ctx.now.getTime() - asOf > STALE_AFTER_MS) {
-    throw new NoDataError("containers on the Dokploy server");
-  }
-  const byApp = new Map<string, AppContainer[]>();
-  for (const c of all) byApp.set(c.key, [...(byApp.get(c.key) ?? []), c]);
-  return apps.map((a) => {
-    const own = byApp.get(a.key) ?? [];
-    return { ...a, containers: own, live: liveContainers(own, asOf) };
-  });
 }
 
 /** Memory in use per app key, of the apps that reported it just now. */
@@ -175,21 +91,6 @@ async function appMemory(ctx: EnvContext): Promise<Map<string, number>> {
   if (fresh.length === 0) throw new NoDataError("app memory on the Dokploy server");
   return new Map(fresh.flatMap((s) => (s.memBytes === null ? [] : [[s.key, s.memBytes]])));
 }
-
-/** What Traefik passed on from each app; apps without any answer are left out. */
-async function answersByApp(ctx: EnvContext): Promise<Map<string, { total: number; errors: number }>> {
-  const answers = new Map<string, { total: number; errors: number }>();
-  for (const { key, code, count } of await statusCounts(ctx)) {
-    const app = answers.get(key) ?? { total: 0, errors: 0 };
-    app.total += count;
-    if (statusClass(code) === "5xx") app.errors += count;
-    answers.set(key, app);
-  }
-  return answers;
-}
-
-/** Staging, when it is watched at all, must not page anyone. */
-const capped = (env: string, severity: Severity): Severity => (env === "staging" ? "warn" : severity);
 
 const exitOf = (c: AppContainer) => (c.exitCode === null ? `is ${c.state || "gone"}` : `exited with code ${c.exitCode}`);
 
@@ -352,43 +253,7 @@ export function appRules(overrides: RuleOverrides): AlertRule[] {
       },
       overrides,
     ),
-    customRule(
-      {
-        id: "app.errors",
-        title: "Website answers with errors",
-        forTicks: 2,
-        envs: ["prod"],
-        warn: { default: APP_ERRORS_WARN_PCT, unit: "% of answers", direction: "above" },
-        crit: { default: APP_ERRORS_CRIT_PCT, unit: "% of answers", direction: "above" },
-        async evaluate(ctx, t) {
-          // An app without a running container is app.down's.
-          const sites = (await appsWithContainers(ctx, staging)).filter((a) => WEBSITES.has(a.app) && a.live.length > 0);
-          if (sites.length === 0) return [];
-          const answers = await answersByApp(ctx);
-          const breaches: Breach[] = [];
-          for (const a of sites) {
-            const { total, errors } = answers.get(a.key) ?? { total: 0, errors: 0 };
-            const share = sharePct(errors, total);
-            if (share === null || errors < APP_ERRORS_MIN) continue;
-            if (!(share > t.warn) && !(share > t.crit)) continue;
-            breaches.push({
-              entityId: a.key,
-              severity: capped(a.env, share > t.crit ? "crit" : "warn"),
-              value: share,
-              message: `${a.label} answered ${Math.round(errors)} of ${Math.round(total)} requests with an error (5xx) in ${APP_ERRORS_WINDOW}`,
-            });
-          }
-          return breaches;
-        },
-        // No answers at all: nobody asked, or Traefik's numbers are missing.
-        async withoutData(ctx, openEntityIds) {
-          const watched = new Set((await watchedApps(ctx, staging)).map((a) => a.key));
-          const answers = await answersByApp(ctx);
-          return openEntityIds.filter((id) => watched.has(id) && !(answers.get(id)?.total ?? 0));
-        },
-      },
-      overrides,
-    ),
+    ...websiteRules(overrides, staging),
     customRule(
       {
         id: "app.memory_high",

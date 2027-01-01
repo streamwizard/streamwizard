@@ -63,8 +63,8 @@ export interface TickSummary {
 // Env resolution lives in ./home-env — web-admin re-exports it for the
 // layout badge, so the UI can never disagree with what the engine evaluates.
 
-/** Services that write http_request. The web apps and ingest-control don't:
- * whether they are up comes from the probes alone. */
+/** Services that write http_request. The web apps don't: the probes say whether
+ * they are up, and Traefik how they answer (rules/websites.ts). */
 const EXPECTED_HTTP_SERVICES = ["rest-api", "ws-server"];
 
 // ── Tick snapshot ────────────────────────────────────────────────────────────

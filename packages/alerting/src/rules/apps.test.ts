@@ -10,6 +10,7 @@ let influxServer: Partial<ServerSnapshot> | null = null;
 let influxLastReports: LastWriteByTag[] = [];
 let influxOomKills = 0;
 let influxAnswers: TraefikStatusCount[] = [];
+let influxSpeeds = new Map<string, Record<string, number>>();
 let influxReads = 0;
 // Keep every other export real: bun's module mocks are process-wide, and
 // other test files import @repo/metrics too.
@@ -27,6 +28,7 @@ mock.module("@repo/metrics", () => ({
   queryServerOomKills: read(() => influxOomKills),
   queryLastWriteByTag: read(() => influxLastReports),
   queryTraefikStatusCounts: read(() => influxAnswers),
+  queryTraefikSpeedCounts: read(() => influxSpeeds),
 }));
 
 const { WATCH_STAGING_RULE_ID, appEntityLabel, appRules } = await import("./apps");
@@ -104,6 +106,7 @@ describe("app and server rules", () => {
     influxLastReports = [{ tagValue: "dokploy", lastSeen: ago(20) }];
     influxOomKills = 0;
     influxAnswers = [];
+    influxSpeeds = new Map();
     influxReads = 0;
   });
 
@@ -140,6 +143,40 @@ describe("app and server rules", () => {
       influxAnswers = answers("web-admin", { "500": 50 }, "staging");
       expect(await evaluate("app.errors")).toEqual([]);
       expect(await evaluate("app.errors", WITH_STAGING)).toMatchObject([{ entityId: "staging:web-admin", severity: "warn" }]);
+    });
+  });
+
+  describe("app.slow", () => {
+    /** Cumulative, as Traefik counts: `quick` of `total` requests took at most 1.2 s. */
+    const speed = (quick: number, total: number) => ({ "0.1": 0, "0.3": quick / 2, "1.2": quick, "5": total, "+Inf": total });
+
+    test("warns when many requests of a website take over 1.2 s, never more than that", async () => {
+      influxContainers = [container({ app: "web-streamwizard" }), container({ app: "web-overlay" })];
+      influxSpeeds = new Map([
+        ["prod:web-streamwizard", speed(60, 100)],
+        ["prod:web-overlay", speed(0, 50)],
+      ]);
+      expect(await evaluate("app.slow")).toEqual([
+        { entityId: "prod:web-streamwizard", severity: "warn", value: 40, message: "web-streamwizard (prod) took over 1.2 s for 40 of 100 requests in 10m" },
+        { entityId: "prod:web-overlay", severity: "warn", value: 100, message: "web-overlay (prod) took over 1.2 s for 50 of 50 requests in 10m" },
+      ]);
+    });
+
+    test("stays quiet for a share up to the limit, a few slow requests and a site nobody visits", async () => {
+      influxContainers = [container({ app: "web-streamwizard" }), container({ app: "web-overlay" }), container({ app: "web-admin" })];
+      influxSpeeds = new Map([
+        ["prod:web-streamwizard", speed(75, 100)],
+        ["prod:web-overlay", speed(1, 10)],
+      ]);
+      expect(await evaluate("app.slow")).toEqual([]);
+      expect(await evaluate("app.slow", { "app.slow": { warn: 20 } })).toMatchObject([{ entityId: "prod:web-streamwizard", value: 25 }]);
+    });
+
+    test("leaves a stopped site to app.down and rest-api to api.p95_latency, and staging to its switch", async () => {
+      influxContainers = [stopped(90, { app: "web-streamwizard" }), container(), container({ app: "web-admin", env: "staging" })];
+      influxSpeeds = new Map(["prod:web-streamwizard", "prod:rest-api", "staging:web-admin"].map((key) => [key, speed(0, 50)]));
+      expect(await evaluate("app.slow")).toEqual([]);
+      expect(await evaluate("app.slow", WITH_STAGING)).toMatchObject([{ entityId: "staging:web-admin", severity: "warn" }]);
     });
   });
 
