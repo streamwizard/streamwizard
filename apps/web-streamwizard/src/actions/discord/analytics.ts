@@ -5,11 +5,13 @@ import type { z } from "zod";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { saveCountedChannels } from "@repo/supabase/queries/discord/servers/analytics";
 import { ActionError } from "@/lib/action-error";
-import { analyticsRange } from "@/lib/discord/analytics/periods";
+import { toCsv } from "@/lib/csv";
+import { analyticsRange, analyticsView } from "@/lib/discord/analytics/periods";
 import { discordServerPath } from "@/lib/discord/pages";
 import { discordServerSchema } from "@/schemas/discord";
-import { channelDaysSchema, saveAnalyticsSchema, startAnalyticsSchema } from "@/schemas/discord/analytics";
+import { channelDaysSchema, downloadAnalyticsSchema, saveAnalyticsSchema, startAnalyticsSchema } from "@/schemas/discord/analytics";
 import { loadCountableChannels } from "@/server/discord/analytics/channels";
+import { exportAnalytics } from "@/server/discord/analytics/export";
 import { type ChannelPoint, loadChannelDays, loadToday, type TodayAnalytics } from "@/server/discord/analytics/load";
 import { type DiscordActionResult, discordServerAction } from "@/server/discord/servers/action";
 import { saveDiscordSettings } from "@/server/discord/servers/save-settings";
@@ -79,5 +81,19 @@ export async function readDiscordChannelDays(input: z.input<typeof channelDaysSc
     async ({ settings }, { guildId, channelId, range }) => ({
       points: await loadChannelDays(guildId, channelId, analyticsRange(range), settings.analytics_time_zone),
     }),
+  );
+}
+
+/** The totals on the page as a CSV file, for a spreadsheet or a sponsor. */
+export async function downloadDiscordAnalytics(input: z.input<typeof downloadAnalyticsSchema>): Promise<DiscordActionResult<{ name: string; csv: string }>> {
+  return discordServerAction(
+    input,
+    { schema: downloadAnalyticsSchema, tag: "discord.analytics-download", failed: "Couldn't make the file. Try again in a minute." },
+    async (access, { view, kind, separator }) => {
+      // The page shows no numbers then either.
+      if (!access.settings.analytics_enabled) throw new ActionError("Counting is off for this server. Reload the page.");
+      const { name, rows } = await exportAnalytics(access, analyticsView(view), kind);
+      return { name, csv: toCsv(rows, separator) };
+    },
   );
 }

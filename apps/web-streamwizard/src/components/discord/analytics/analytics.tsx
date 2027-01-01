@@ -20,6 +20,7 @@ import { loadServerOptions } from "@/server/discord/servers/picker-options";
 import { Activity } from "./activity";
 import { AnalyticsSettings } from "./analytics-settings";
 import { BusiestHours } from "./busiest-hours";
+import { DownloadNumbers } from "./download-numbers";
 import { Growth } from "./growth";
 import { HistoryProgress } from "./history-progress";
 import { HowTheyTalk } from "./how-they-talk";
@@ -129,6 +130,7 @@ export function AnalyticsContent({ guildId, timeZone, view: asked, data, today, 
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {hasWholeDays(data) && <RangeLinks path={discordServerPath(guildId)} ranges={ANALYTICS_VIEWS} current={view} label="How far back" />}
+            <DownloadNumbers guildId={guildId} view={view} withInvites={data.invites !== null} />
             <AnalyticsSettings guildId={guildId} timeZone={timeZone} channels={channels} choices={choices} perMember={perMember} />
           </div>
         </div>

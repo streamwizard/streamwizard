@@ -20,9 +20,10 @@ import {
 import { getDiscordHistory } from "@repo/supabase/queries/discord/servers/analytics-history";
 import { getInviteStats, listInviteLinks } from "@repo/supabase/queries/discord/servers/invites";
 import { TtlCache } from "@repo/ttl-cache";
+import { zonedInstant } from "@repo/workflows/schedule/schedule";
 import type { HistoryState } from "@/lib/discord/analytics/history";
 import { type DayPoint, dayPoints, type HourPoint, hourPoints, type Totals, totalsOf, usualActive } from "@/lib/discord/analytics/numbers";
-import { inviteOverview, inviteTitle } from "@/lib/discord/invites/overview";
+import { type InviteOverview, inviteOverview, inviteTitle } from "@/lib/discord/invites/overview";
 import { addDays, type AnalyticsRange, dayIn, type Period, periodOf } from "@/lib/discord/analytics/periods";
 
 export interface LoadedAnalytics {
@@ -63,10 +64,15 @@ const INVITES_SHOWN = 3;
 /** Whole days only change at midnight. Today isn't in here, see loadToday(). */
 const cache = new TtlCache<LoadedAnalytics>({ ttlMs: 60_000, maxEntries: 500 });
 
-async function topInvites(guildId: string, from: string): Promise<TopInvite[]> {
-  const [links, stats] = await Promise.all([listInviteLinks(supabaseAdmin, guildId), getInviteStats(supabaseAdmin, guildId, new Date(`${from}T00:00:00Z`))]);
-  return inviteOverview(links, stats)
-    .ranked.slice(0, INVITES_SHOWN)
+/** Every link and who came in through it since the start of a day, on the clock of the server. */
+export async function loadJoinsPerLink(guildId: string, from: string, timeZone: string): Promise<InviteOverview> {
+  const [links, stats] = await Promise.all([listInviteLinks(supabaseAdmin, guildId), getInviteStats(supabaseAdmin, guildId, zonedInstant(from, "00:00", timeZone))]);
+  return inviteOverview(links, stats);
+}
+
+async function topInvites(guildId: string, from: string, timeZone: string): Promise<TopInvite[]> {
+  return (await loadJoinsPerLink(guildId, from, timeZone)).ranked
+    .slice(0, INVITES_SHOWN)
     .map((row) => ({ title: inviteTitle(row), joined: row.joined }));
 }
 
@@ -88,7 +94,7 @@ async function read(guildId: string, range: AnalyticsRange, { timeZone, withInvi
     getAnalyticsWeek(supabaseAdmin, guildId, { from, to: today, timeZone }),
     listAnalyticsStreams(supabaseAdmin, guildId, STREAMS_SHOWN),
     listTopEmoji(supabaseAdmin, guildId, { from, to: today }, EMOJI_SHOWN),
-    withInvites ? topInvites(guildId, from) : null,
+    withInvites ? topInvites(guildId, from, timeZone) : null,
   ]);
   const rows = days.filter(({ day }) => day >= from && day <= to);
   const rowsBefore = days.filter(({ day }) => day < from);
