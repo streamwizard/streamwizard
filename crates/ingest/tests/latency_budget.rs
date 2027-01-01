@@ -36,6 +36,7 @@ async fn outage(
         &SecretString::from(ACCESS_TOKEN),
         &SecretString::from(STREAM_KEY),
         None,
+        None,
     )
     .await
     .expect("session from the mock rest-api");

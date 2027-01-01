@@ -327,7 +327,8 @@ constants):
   notification show its state instead of the sender's: "reconnecting: new
   session" (request in flight, or the new sender not yet connected),
   "waiting for network" (silent ingest, network not usable or not yet for
-  3 s) or "reconnect paused: login expired"; never "connected" during a
+  3 s), "reconnect paused: login expired" or "live on another phone"
+  (SW-882, §6; the live view has the button to stream here); never "connected" during a
   switch. The screen's stats count session switches and failed requests and
   show the last failure.
 

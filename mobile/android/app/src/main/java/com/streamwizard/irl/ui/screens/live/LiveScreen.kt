@@ -120,6 +120,8 @@ fun LiveScreen(
     onOpenIngestKey: () -> Unit = onOpenSettings,
     /** Starts a new sign-in (the login-expired banner's button, SWIRL-371); null: no button. */
     onSignIn: (() -> Unit)? = null,
+    /** The live-on-another-phone banner's button (SW-882). */
+    onStreamHere: () -> Unit = {},
     /** The sign-in's failure or notice; shown as the rail hint after a tap on Sign in here. */
     signInMessage: String? = null,
     /** Privacy screen / Starting soon in the stream (SWIRL-379); null hides the buttons. */
@@ -209,6 +211,7 @@ fun LiveScreen(
         chatRight = chatRight,
         onPreLiveAction = preLiveAction,
         onSignIn = onSignIn?.let { signIn -> { signInTapped = true; signIn() } },
+        onStreamHere = onStreamHere,
         hint = hint,
         onCover = onCover,
         onStartCloudObs = onStartCloudObs,
@@ -281,6 +284,8 @@ internal fun LiveLayout(
     onPreLiveAction: (PreLiveAction) -> Unit = {},
     /** The login-expired banner's button (SWIRL-371); null: no button. */
     onSignIn: (() -> Unit)? = null,
+    /** The live-on-another-phone banner's button (SW-882). */
+    onStreamHere: () -> Unit = {},
     /** The short hint by the rail: "Hold to stop", why Go live is off, "Saving snapshot…", sign-in trouble (SWIRL-371). */
     hint: RailHint = remember { RailHint() },
     /** The cover buttons (SWIRL-379); null: none. */
@@ -448,7 +453,12 @@ internal fun LiveLayout(
                     if (!locked) PhonePlate(health, fahrenheit, room.phone.padding(top = 16.dp, end = 96.dp).then(cleanKeep(clean.on)), state.cloudObs, onStartCloudObs.takeIf { !clean.on }, { showScenes = true }.takeIf { !clean.on && scenes != null })
                 }
                 // Not while locked: like every other control, the button waits for the unlock.
-                LiveNoticeStack(banner, timedNotice, room.place, onAction = if (onSignIn != null && !locked) { _ -> onSignIn() } else null)
+                val onBannerAction: ((BannerAction) -> Unit)? = when {
+                    locked -> null
+                    banner?.action == BannerAction.STREAM_HERE -> { _ -> onStreamHere() }
+                    else -> onSignIn?.let { signIn -> { _ -> signIn() } }
+                }
+                LiveNoticeStack(banner, timedNotice, room.place, onAction = onBannerAction)
             }
             SwitcherLayer(calm = locked || clean.on, live = streaming, chatKey = Triple(chatSize, chatRight, chat != null)) // SWIRL-491: nothing moves for it.
             // While locked only the plates above stay; the controls and the mic meter (where the unlock control sits) go.

@@ -35,6 +35,7 @@ class LiveBlockersTest {
 
     private val actions = mutableListOf<PreLiveAction>()
     private var signIns = 0
+    private var streamHeres = 0
 
     private fun show(state: LiveState) = rule.setContent {
         StreamWizardTheme {
@@ -46,6 +47,7 @@ class LiveBlockersTest {
                 chat = { _, large -> Box(Modifier.size(200.dp, if (large) 120.dp else 60.dp).testTag(if (large) "chat-large" else "chat-small")) },
                 onPreLiveAction = { actions += it },
                 onSignIn = { signIns++ },
+                onStreamHere = { streamHeres++ },
             ) {}
         }
     }
@@ -120,5 +122,15 @@ class LiveBlockersTest {
         rule.onNodeWithText("Sign in again to keep streaming").assertExists()
         rule.onNodeWithText("Sign in").performClick()
         assertEquals(1, signIns)
+    }
+
+    @Test
+    fun `live on another phone has a working Stream here instead button`() {
+        val base = previewState(trouble = false)
+        show(base.copy(stream = base.stream.copy(recovery = RecoveryState.LIVE_ELSEWHERE)))
+        rule.onNodeWithText("You're live on another phone").assertExists()
+        rule.onNodeWithText("Stream here instead").performClick()
+        assertEquals(1, streamHeres)
+        assertEquals(0, signIns)
     }
 }

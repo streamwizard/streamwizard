@@ -152,6 +152,7 @@ async fn plugin_recovers_from_an_ingest_restart_with_a_fresh_session() {
         stream_key: SecretString::from(STREAM_KEY),
         to_override: None,
         latency_ms: None,
+        stream_id: None,
     });
     let phone = tokio::spawn(fake_phone::run(config));
 

@@ -56,6 +56,7 @@ async fn total_outage_of_30_s_resumes_with_a_keyframe_in_budget() {
         stream_key: SecretString::from(STREAM_KEY),
         to_override: None,
         latency_ms: None,
+        stream_id: None,
     });
     config.outages = vec![(Duration::from_secs(3), Duration::from_secs(30))];
     let report = fake_phone::run(config).await.expect("fake phone runs");

@@ -121,6 +121,7 @@ class TimedNoticesTest {
     fun `every stay-until-fixed banner has its tone and is not timed`() {
         val tones = mapOf(
             troubleBanner(live(wifi, recovery = RecoveryState.LOGIN_EXPIRED)) to NoticeTone.ERROR,
+            troubleBanner(live(wifi, recovery = RecoveryState.LIVE_ELSEWHERE)) to NoticeTone.WARN,
             troubleBanner(live(wifi, recovery = RecoveryState.WAITING_FOR_NETWORK)) to NoticeTone.ERROR,
             troubleBanner(live(wifi, recovery = RecoveryState.NEW_SESSION)) to NoticeTone.ERROR,
             troubleBanner(live(wifi).copy(powerWarning = PowerWarning("Phone is too hot", "b", urgent = true))) to NoticeTone.ERROR,
@@ -130,7 +131,7 @@ class TimedNoticesTest {
             troubleBanner(live(wifi).copy(vpnBlocksBonding = true)) to NoticeTone.WARN,
             troubleBanner(live(wifi), micNotice = "Headset not connected") to NoticeTone.WARN,
         )
-        assertEquals(9, tones.size)
+        assertEquals(10, tones.size)
         for ((banner, tone) in tones) {
             assertEquals(banner?.title, tone, banner?.tone)
             assertFalse(banner!!.timed)

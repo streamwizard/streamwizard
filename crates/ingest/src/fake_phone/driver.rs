@@ -323,6 +323,10 @@ pub async fn run(config: FakePhoneConfig) -> Result<FakePhoneReport, FakePhoneEr
                             CreateError::Status(s) => {
                                 s.is_server_error() && *s != StatusCode::SERVICE_UNAVAILABLE
                             }
+                            CreateError::LiveElsewhere => {
+                                report.live_elsewhere = true;
+                                false
+                            }
                             CreateError::BadUrl
                             | CreateError::BadCredential
                             | CreateError::RateLimited { .. } => false,
@@ -404,7 +408,9 @@ pub async fn run(config: FakePhoneConfig) -> Result<FakePhoneReport, FakePhoneEr
                     Err(e) => {
                         report.session_request_failures += 1;
                         warn!(error = %e, "fake phone: new session request failed");
-                        if unknown {
+                        if report.live_elsewhere {
+                            rec.policy.live_elsewhere();
+                        } else if unknown {
                             rec.policy.request_unknown(clock());
                         } else {
                             rec.policy.request_failed(clock(), retry_after);
@@ -423,6 +429,10 @@ pub async fn run(config: FakePhoneConfig) -> Result<FakePhoneReport, FakePhoneEr
                         &req.access_token,
                         &req.stream_key,
                         req.latency_ms,
+                        req.stream_id.as_deref().map(|stream_id| StreamClaim {
+                            stream_id,
+                            recovering: true,
+                        }),
                     )
                     .await
                 }));

@@ -102,6 +102,7 @@ fun describeSessionResult(result: LiveSessionResult): String = when (result) {
     LiveSessionResult.InvalidStreamKey -> "This ingest key can't go live (removed key or no plan)"
     LiveSessionResult.NoKey -> IngestKeyText.NO_KEY
     LiveSessionResult.KeyRequired -> IngestKeyText.PICK_KEY
+    LiveSessionResult.LiveElsewhere -> "Another phone is live with this ingest key"
     is LiveSessionResult.RateLimited ->
         result.retryAfterSeconds?.let { "Rate limited, retry in $it s" } ?: "Rate limited"
     LiveSessionResult.NotSignedIn -> "Not signed in"

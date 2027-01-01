@@ -346,3 +346,27 @@ fn walk_cellular_stalls_keep_the_session_for_ten_seconds_of_silence() {
         "7 s after the last connected report"
     );
 }
+
+#[test]
+fn live_elsewhere_ends_recovery() {
+    let mut r = rec(0);
+    r.on_state(State::Failed, 10 * S);
+    r.request_started();
+    // The first answer got lost: committed, so a request would go out even
+    // with a connected sender.
+    r.request_unknown(11 * S);
+    r.request_started();
+    r.live_elsewhere();
+    assert!(r.is_live_elsewhere());
+    assert!(!r.in_flight());
+    assert!(!r.committed());
+    for state in [State::Failed, State::Connected, State::Disconnected] {
+        r.on_state(state, 20 * S);
+        assert!(!r.should_request(1000 * S), "{state:?}");
+        assert_eq!(r.next_check_us(), None, "{state:?}");
+    }
+    // Not the network coming back either.
+    r.on_network(false, 1000 * S);
+    r.on_network(true, 1001 * S);
+    assert!(!r.should_request(2000 * S));
+}

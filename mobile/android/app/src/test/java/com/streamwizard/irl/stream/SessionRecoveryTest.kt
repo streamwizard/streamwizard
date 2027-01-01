@@ -435,4 +435,49 @@ class SessionRecoveryTest {
         r.onUplink(UplinkState.DISCONNECTED, now + 4_500)
         assertTrue("lost at once after the 3 s backoff, not 7 s after the old answer", r.poll(now + 4_500))
     }
+
+    @Test
+    fun `another phone that is live ends recovery, whatever the sender and the network do`() {
+        connectedStream()
+        silent()
+        assertTrue(r.poll(now))
+        r.onRequestFailed(now, unknown = true) // committed
+        now += r.backoffMs(1)
+        assertTrue(r.poll(now))
+        r.onRequestFailed(now, liveElsewhere = true)
+        assertEquals(RecoveryState.LIVE_ELSEWHERE, r.state(now))
+        for (state in listOf(UplinkState.CONNECTED, UplinkState.DISCONNECTED, UplinkState.FAILED)) {
+            r.onUplink(state, now)
+            network(false)
+            network(true)
+            assertEquals("$state", emptyList<Long>(), run(now + 120_000))
+            assertEquals("$state", RecoveryState.LIVE_ELSEWHERE, r.state(now))
+        }
+        r.reset(now)
+        assertEquals("a new stream starts clean", RecoveryState.NONE, r.state(now))
+    }
+
+    @Test
+    fun `taking the stream back asks once, also with a connected sender, and waits for the network`() {
+        connectedStream()
+        r.takeOver()
+        assertFalse("only while another phone is live", r.takingOver)
+        silent()
+        assertTrue(r.poll(now))
+        r.onRequestFailed(now, liveElsewhere = true)
+        network(false)
+        r.takeOver()
+        r.onUplink(UplinkState.CONNECTED, now) // the ingest still has the revoked session
+        assertEquals(RecoveryState.WAITING_FOR_NETWORK, r.state(now))
+        assertFalse(r.poll(now + 10_000))
+        now += 10_000
+        network(true)
+        now += SessionRecovery.NETWORK_STABLE_MS
+        assertTrue(r.poll(now))
+        assertTrue(r.takingOver)
+        r.onSwitched(now)
+        assertFalse(r.takingOver)
+        r.onUplink(UplinkState.CONNECTED, now)
+        assertEquals(RecoveryState.NONE, r.state(now))
+    }
 }

@@ -3,7 +3,8 @@ use super::*;
 /// A stand-in for rest-api's session endpoints (§4.2), enough for session
 /// recovery (SWIRL-132) and renewal (SWIRL-140): `POST /api/live/sessions`
 /// creates a session now (fixed test token and stream key) and revokes the
-/// open ones; `POST /api/live/sessions/:id/renew` moves an open session's
+/// open ones, unless a recovering stream asks while another stream has the
+/// open one (409 `live_elsewhere`, SW-882); `POST /api/live/sessions/:id/renew` moves an open session's
 /// expiry to now + the lifetime; the node lookup serves the open, unexpired
 /// ones by id with their current expiry (404 otherwise).
 #[derive(Clone)]
@@ -17,6 +18,8 @@ struct MockSession {
     created_at: OffsetDateTime,
     expires_at: OffsetDateTime,
     revoked: bool,
+    /// The stream it belongs to (SW-882).
+    stream_id: Option<String>,
 }
 
 struct MockRestState {
@@ -103,6 +106,15 @@ impl MockRestApi {
     /// A session created at `created_at` (as if through the app before),
     /// revoking the open ones. It expires a lifetime after `created_at`.
     pub fn insert(&self, created_at: OffsetDateTime) -> (SessionId, [u8; 32]) {
+        self.insert_for(created_at, None)
+    }
+
+    /// [`Self::insert`] for the stream `stream_id`.
+    pub fn insert_for(
+        &self,
+        created_at: OffsetDateTime,
+        stream_id: Option<&str>,
+    ) -> (SessionId, [u8; 32]) {
         let mut st = self.lock();
         st.next += 1;
         let n = st.next;
@@ -118,8 +130,24 @@ impl MockRestApi {
             created_at,
             expires_at,
             revoked: false,
+            stream_id: stream_id.map(str::to_owned),
         });
         (id, key)
+    }
+
+    /// The sessions that are not revoked.
+    pub fn open(&self) -> Vec<SessionId> {
+        let st = self.lock();
+        let open = st.sessions.iter().filter(|s| !s.revoked);
+        open.map(|s| s.id).collect()
+    }
+
+    fn live_elsewhere(&self, stream_id: Option<&str>) -> bool {
+        let now = OffsetDateTime::now_utc();
+        self.lock()
+            .sessions
+            .iter()
+            .any(|s| !s.revoked && s.expires_at > now && s.stream_id.as_deref() != stream_id)
     }
 
     /// Ids created so far, oldest first.
@@ -171,7 +199,12 @@ impl Respond for CreateResponder {
         if body["stream_key"] != STREAM_KEY {
             return ResponseTemplate::new(403).set_body_json(serde_json::json!({"error": "no"}));
         }
-        let (id, key) = self.0.insert(OffsetDateTime::now_utc());
+        let stream_id = body["stream_id"].as_str();
+        if body["recovering"] == true && self.0.live_elsewhere(stream_id) {
+            return ResponseTemplate::new(409)
+                .set_body_json(serde_json::json!({"error": "no", "code": "live_elsewhere"}));
+        }
+        let (id, key) = self.0.insert_for(OffsetDateTime::now_utc(), stream_id);
         let (ingest, latency_ms, expires_at) = {
             let mut st = self.0.lock();
             st.creates += 1;

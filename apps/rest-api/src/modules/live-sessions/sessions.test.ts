@@ -12,6 +12,7 @@ import {
   ENDPOINTS,
   env,
   failPayment,
+  failures,
   KEY_A1,
   KEY_A2,
   KEY_B1,
@@ -239,6 +240,50 @@ describe("the key of a new session", () => {
     db.afterKeyRead = change;
     expect(await answerOf(await create())).toEqual(INVALID_KEY);
     expect(db.sessions.size).toBe(0);
+  });
+});
+
+describe("two phones on one key", () => {
+  const A = "aaaaaaaa-0000-4000-8000-000000000001";
+  const B = "bbbbbbbb-0000-4000-8000-000000000001";
+  const live = (stream_id: string) => create({ stream_key_id: KEY_A1, stream_id });
+  const recover = (stream_id: string) => create({ stream_key_id: KEY_A1, stream_id, recovering: true });
+  const elsewhere: Answer = [409, { error: "Another phone is live with this stream key", code: "live_elsewhere" }];
+
+  test("the phone that lost the stream hears so, and the other one keeps its session", async () => {
+    await live(A);
+    const { session_id } = (await (await live(B)).json()) as Created;
+    expect(await answerOf(await recover(A))).toEqual(elsewhere);
+    expect((await renew(session_id)).status).toBe(200);
+    expect(failures.map(({ action, reason }) => [action, reason])).toEqual([["create", "live_elsewhere"]]);
+    expect(reports).toEqual([]);
+  });
+
+  test("a person takes the stream back, and then the other phone hears it", async () => {
+    await live(A);
+    await live(B);
+    expect((await live(A)).status).toBe(201);
+    expect(await answerOf(await recover(B))).toEqual(elsewhere);
+  });
+
+  test("a phone that only lost its connection recovers, also when the answer before was lost", async () => {
+    await live(A);
+    expect((await recover(A)).status).toBe(201);
+    expect((await recover(A)).status).toBe(201);
+  });
+
+  test("recovery goes on when the other stream has ended", async () => {
+    await live(A);
+    const { session_id } = (await (await live(B)).json()) as Created;
+    await end(session_id);
+    expect((await recover(A)).status).toBe(201);
+  });
+
+  test("an app that recovers says which stream, and an older app sends neither", async () => {
+    expect(await answerOf(await create({ stream_key_id: KEY_A1, recovering: true }))).toEqual([400, { error: "Invalid body" }]);
+    expect((await create({ stream_key_id: KEY_A1, stream_id: "phone-a" })).status).toBe(400);
+    expect((await create({ stream_key_id: KEY_A1 })).status).toBe(201);
+    expect(await answerOf(await recover(A))).toEqual(elsewhere);
   });
 });
 
