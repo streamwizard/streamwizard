@@ -63,10 +63,12 @@ account() { # <id> <twitch id>
   sql "INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data)
     VALUES ('$1', 'drill-$2@example.com', '{\"provider\":\"twitch\"}', '{\"provider_id\":\"$2\",\"nickname\":\"drill_$2\"}')"
 }
-sql "DELETE FROM auth.users WHERE id IN ('$stays', '$goes', '$comes')"
+sql "DELETE FROM public.vods WHERE video_id IN ('drill-1', 'drill-2'); DELETE FROM auth.users WHERE id IN ('$stays', '$goes', '$comes')"
 account "$stays" 9791000001
 account "$goes" 9791000002
 sql "INSERT INTO public.clip_folders (user_id, name, href) VALUES ('$stays', 'from before', 'a'), ('$goes', 'from before', 'b')"
+# Videos hold on to their channel: the account can't go before they do.
+sql "INSERT INTO public.vods (broadcaster_id, video_id) VALUES ('9791000001', 'drill-1'), ('9791000002', 'drill-2')"
 schema >schema.before
 jobs >jobs.before
 
@@ -78,7 +80,8 @@ check "the backup is encrypted" refuses "not appear to be a valid archive" in_to
 check "the summary names it" grep -qF "$(basename "$backup")" summary
 
 # --- the bad release, and what people do after it ---
-sql "ALTER TABLE public.clip_folders DROP COLUMN name;
+sql "SELECT public.delete_user_data_by_user_id('$goes');
+  ALTER TABLE public.clip_folders DROP COLUMN name;
   DROP TABLE public.testimonials CASCADE;
   CREATE SCHEMA new_things; CREATE TABLE new_things.t (id int);
   DROP POLICY IF EXISTS \"Admins see who has a post open\" ON realtime.messages;
@@ -104,10 +107,11 @@ check "the migration history is the one from before" gives "SELECT count(*) FROM
 check "data from before is back" gives "SELECT name FROM public.clip_folders WHERE user_id = '$stays'" "from before"
 check "an account deleted after the backup stays deleted" gives \
   "SELECT (SELECT count(*) FROM auth.users WHERE id = '$goes') + (SELECT count(*) FROM public.users WHERE id = '$goes')" 0
+check "only the videos of that account are gone" gives "SELECT string_agg(broadcaster_id, ',') FROM public.vods WHERE broadcaster_id LIKE '979100000%'" 9791000001
 check "an account made after the backup is gone" gives "SELECT count(*) FROM auth.users WHERE id = '$comes'" 0
 check "the state from before the restore was kept" test -s "$(echo before-restore-*.dump.gpg)"
 
-sql "DELETE FROM auth.users WHERE id = '$stays'"
+sql "SELECT public.delete_user_data_by_user_id('$stays'); DELETE FROM auth.users WHERE id = '$stays'" >/dev/null
 if [ "$failures" -gt 0 ]; then
   echo "$failures case(s) failed."
   exit 1

@@ -102,7 +102,7 @@ It needs these secrets in the GitHub environment `production`. Infisical puts th
 
 The backup and the restore only connect when the database's certificate is signed by Supabase (`infra/supabase-backup/supabase-ca.crt`) and carries the name in the database URL. If a run stops with `certificate verify failed`, [the backup's README](../infra/supabase-backup/README.md#certificate-check) says what to do.
 
-Let the bucket delete files after 30 days. We promise people that their data leaves our backups within 3 months.
+The bucket is in Cloudflare R2, in the EU. It deletes files after 14 days. We promise people that their data leaves our backups within 3 months.
 
 **Without them, or when the storage is down:** make a backup yourself, start **Deploy to Production** by hand on `main`, and tick "I made a backup of the production database myself, just now".
 
