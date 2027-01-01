@@ -181,6 +181,13 @@ export async function endOpenIngestSessionsForNode(
   return data ?? [];
 }
 
+/** Which of these sessions have ended. One without a row is left out: nobody knows about it. Throws on error. */
+export async function getEndedIngestSessionIds(client: DBClient, sessionIds: string[]): Promise<Set<string>> {
+  const { data, error } = await client.from("ingest_sessions").select("id").in("id", sessionIds).not("ended_at", "is", null);
+  if (error) throw error;
+  return new Set(data.map((row) => row.id));
+}
+
 /** The node of every open session, by session id. A session without a node is left out. Throws on error. */
 export async function getNodesOfOpenIngestSessions(client: DBClient): Promise<Map<string, string>> {
   const rows = await fetchAllPages((from, to) =>

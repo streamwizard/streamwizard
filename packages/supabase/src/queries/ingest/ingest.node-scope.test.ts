@@ -5,6 +5,7 @@ import { createTestClient, type TestRow } from "../../lib/test-client";
 import { endIngestSession, getIngestSessionOwnersForNode } from "./ingest";
 import {
   endOpenIngestSessionsForLiveSession,
+  getEndedIngestSessionIds,
   getIngestSessionStateForNode,
   getNodesOfOpenIngestSessions,
 } from "./node-sessions";
@@ -62,6 +63,12 @@ test("getNodesOfOpenIngestSessions leaves out ended sessions and sessions withou
     { id: "session-d", node_id: "node-a", user_id: "u4", ended_at: "2026-01-01T00:00:00Z" },
   );
   expect(await getNodesOfOpenIngestSessions(client)).toEqual(new Map([["session-a", "node-a"], ["session-b", "node-b"]]));
+});
+
+test("getEndedIngestSessionIds names the ended ones, not one that is open or has no row", async () => {
+  sessions.push({ id: "session-c", node_id: "node-a", user_id: "u3", ended_at: "2026-01-01T00:00:00Z" });
+  sessions.push({ id: "session-d", node_id: "node-a", user_id: "u4", ended_at: "2026-01-01T00:00:00Z" });
+  expect(await getEndedIngestSessionIds(client, ["session-a", "session-c", "session-gone"])).toEqual(new Set(["session-c"]));
 });
 
 test("getIngestSessionStateForNode answers for the node's own session, also after it ended", async () => {
