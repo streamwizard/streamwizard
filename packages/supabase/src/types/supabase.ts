@@ -2375,13 +2375,11 @@ export type Database = {
           leaves: number
           left_early: number
           live_messages: number
-          live_read_seconds: number
           live_seconds: number
           live_voice_seconds: number
           members: number | null
           messages: number
           reactions: number
-          read_seconds: number
           replies: number
           thread_messages: number
           voice_peak: number
@@ -2398,13 +2396,11 @@ export type Database = {
           leaves?: number
           left_early?: number
           live_messages?: number
-          live_read_seconds?: number
           live_seconds?: number
           live_voice_seconds?: number
           members?: number | null
           messages?: number
           reactions?: number
-          read_seconds?: number
           replies?: number
           thread_messages?: number
           voice_peak?: number
@@ -2421,13 +2417,11 @@ export type Database = {
           leaves?: number
           left_early?: number
           live_messages?: number
-          live_read_seconds?: number
           live_seconds?: number
           live_voice_seconds?: number
           members?: number | null
           messages?: number
           reactions?: number
-          read_seconds?: number
           replies?: number
           thread_messages?: number
           voice_peak?: number
@@ -2472,48 +2466,12 @@ export type Database = {
           },
         ]
       }
-      discord_analytics_history: {
-        Row: {
-          channels_total: number | null
-          done_channels: string[]
-          finished_at: string | null
-          from_at: string
-          guild_id: string
-          until_at: string
-        }
-        Insert: {
-          channels_total?: number | null
-          done_channels?: string[]
-          finished_at?: string | null
-          from_at: string
-          guild_id: string
-          until_at: string
-        }
-        Update: {
-          channels_total?: number | null
-          done_channels?: string[]
-          finished_at?: string | null
-          from_at?: string
-          guild_id?: string
-          until_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "discord_analytics_history_guild_id_fkey"
-            columns: ["guild_id"]
-            isOneToOne: true
-            referencedRelation: "discord_servers"
-            referencedColumns: ["guild_id"]
-          },
-        ]
-      }
       discord_analytics_hours: {
         Row: {
           counted_seconds: number
           guild_id: string
           hour_at: string
           messages: number
-          read_seconds: number
           voice_seconds: number
         }
         Insert: {
@@ -2521,7 +2479,6 @@ export type Database = {
           guild_id: string
           hour_at: string
           messages?: number
-          read_seconds?: number
           voice_seconds?: number
         }
         Update: {
@@ -2529,7 +2486,6 @@ export type Database = {
           guild_id?: string
           hour_at?: string
           messages?: number
-          read_seconds?: number
           voice_seconds?: number
         }
         Relationships: [
@@ -8914,15 +8870,6 @@ export type Database = {
         Args: { p_at: string; p_batch_id: string; p_servers: Json }
         Returns: boolean
       }
-      add_discord_history: {
-        Args: {
-          p_channel_id: string
-          p_guild_id: string
-          p_quarters: Json
-          p_under_id: string
-        }
-        Returns: boolean
-      }
       admin_find_users: {
         Args: { p_filter?: string; p_search?: string }
         Returns: {
@@ -10105,7 +10052,6 @@ export type Database = {
           counted_seconds: number
           hour: number
           messages: number
-          read_seconds: number
           voice_seconds: number
           weekday: number
         }[]
@@ -10483,7 +10429,6 @@ export type Database = {
         Returns: string
       }
       next_ticket_number: { Args: { p_guild_id: string }; Returns: number }
-      open_discord_history: { Args: { p_guild_id: string }; Returns: undefined }
       overlay_item_live_state_json: {
         Args: {
           p_scene_id: string

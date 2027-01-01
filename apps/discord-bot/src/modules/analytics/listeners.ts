@@ -38,7 +38,7 @@ async function countIn(channel: Channel, userId: string, what: "messages" | "rea
 
 export async function countMessage(message: Message): Promise<void> {
   if (!countsAsMessage(message)) return;
-  await countIn(message.channel, message.author.id, "messages", (guildId) => traitsOf(message, message.channel.isThread()).forEach((trait) => activity.addNumber(guildId, trait)));
+  await countIn(message.channel, message.author.id, "messages", (guildId) => traitsOf(message).forEach((trait) => activity.addNumber(guildId, trait)));
 }
 
 export async function countReaction({ message, emoji }: MessageReaction | PartialMessageReaction, user: User | PartialUser): Promise<void> {

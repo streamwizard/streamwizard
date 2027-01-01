@@ -11,8 +11,6 @@ interface LiveOrNotProps {
   className?: string;
   comparison: LiveComparison | null;
   streams: AnalyticsStream[];
-  /** When the counting started. Null: that isn't known. */
-  sinceAt: string | null;
   timeZone: string;
 }
 
@@ -34,19 +32,19 @@ function Pair({ label, live, offline }: { label: string; live: number; offline: 
 }
 
 /** What a stream does to the server. */
-export function LiveOrNot({ comparison, streams, sinceAt, timeZone, className }: LiveOrNotProps) {
+export function LiveOrNot({ comparison, streams, timeZone, className }: LiveOrNotProps) {
   return (
     <Panel id="live-or-not" title="When you're live" className={className}>
       {comparison ? (
         <>
           <p className="text-sm">{liveSentence(comparison)}</p>
           <Pair label="Messages per hour" {...comparison.messages} />
-          {comparison.talking && <Pair label="People talking at the same time" {...comparison.talking} />}
+          <Pair label="People talking at the same time" {...comparison.talking} />
         </>
       ) : (
         <NoData shape={<RowsShape rows={[90, 35, 70, 25]} />}>After your next stream you see here if your server gets busier when you&apos;re live.</NoData>
       )}
-      {streams.length > 0 && <StreamsWindow streams={streams} sinceAt={sinceAt} timeZone={timeZone} />}
+      {streams.length > 0 && <StreamsWindow streams={streams} timeZone={timeZone} />}
     </Panel>
   );
 }

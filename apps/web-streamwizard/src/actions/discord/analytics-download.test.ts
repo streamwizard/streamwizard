@@ -1,7 +1,6 @@
 import { afterAll, beforeEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import * as sentry from "@repo/sentry";
 import * as analytics from "@repo/supabase/queries/discord/servers/analytics";
-import * as history from "@repo/supabase/queries/discord/servers/analytics-history";
 import * as invites from "@repo/supabase/queries/discord/servers/invites";
 import * as auth from "@/lib/auth";
 import * as access from "@/server/discord/servers/access";
@@ -23,11 +22,10 @@ const report = spyOn(sentry, "reportError");
 const listDays = spyOn(analytics, "listAnalyticsDays");
 const firstDay = spyOn(analytics, "getFirstAnalyticsDay");
 const listChannels = spyOn(analytics, "listTopChannels");
-const getHistory = spyOn(history, "getDiscordHistory");
 const listLinks = spyOn(invites, "listInviteLinks");
 const getStats = spyOn(invites, "getInviteStats");
 const unused = [spyOn(analytics, "getAnalyticsWeek"), spyOn(analytics, "listAnalyticsStreams"), spyOn(analytics, "listTopEmoji")];
-const reads = [listDays, firstDay, listChannels, getHistory, listLinks, getStats, ...unused];
+const reads = [listDays, firstDay, listChannels, listLinks, getStats, ...unused];
 const spies = [signedIn, check, look, report, ...reads];
 afterAll(() => {
   for (const spy of spies) spy.mockRestore();
@@ -43,7 +41,7 @@ const settings = { analytics_enabled: true, analytics_time_zone: ZONE, invites_e
 const isActive = (changes: Partial<typeof settings> = {}) =>
   check.mockResolvedValue({ status: "active", server: { guild_id: guildId, user_id: "user-1" }, settings: { guild_id: guildId, ...settings, ...changes } } as never);
 
-const day = (date: string, changes: object = {}) => ({ day: date, messages: 10, voice_seconds: 5400, joins: 2, leaves: 1, counted_seconds: 86_400, read_seconds: 0, active_members: null, members: 30, ...changes });
+const day = (date: string, changes: object = {}) => ({ day: date, messages: 10, voice_seconds: 5400, joins: 2, leaves: 1, counted_seconds: 86_400, active_members: null, members: 30, ...changes });
 const channel = (channel_id: string, messages: number, voice_seconds = 0) => ({ channel_id, messages, voice_seconds, reactions: 0, messages_before: 0, voice_seconds_before: 0 });
 const download = (changes: Partial<Input> = {}) => downloadDiscordAnalytics({ guildId, view: "7d", kind: "days", separator: ",", ...changes });
 async function linesOf(changes: Partial<Input> = {}): Promise<string[]> {
@@ -61,11 +59,9 @@ beforeEach(() => {
   isActive();
   report.mockReturnValue(undefined);
   for (const spy of unused) spy.mockResolvedValue([]);
-  getHistory.mockResolvedValue(null);
-  firstDay.mockResolvedValue("2026-12-26");
+  firstDay.mockResolvedValue("2026-12-27");
   const all = [
-    day("2026-12-26", { counted_seconds: 0, read_seconds: 86_400, voice_seconds: 0, joins: 0, leaves: 0 }),
-    day("2026-12-27", { counted_seconds: 40_000, read_seconds: 46_400 }),
+    day("2026-12-27", { counted_seconds: 40_000 }),
     day("2026-12-28", { messages: 0, voice_seconds: 0, joins: 0, leaves: 0 }),
     day("2026-12-30", { counted_seconds: 3600 }),
     day("2026-12-31", { messages: 3, voice_seconds: 60, counted_seconds: 1800 }),
@@ -88,7 +84,7 @@ test("per day: every day of the period, and what nobody counted is empty", async
     '"Date","Messages","Joined","Left","Time in voice (minutes)","Counted"',
     '"2026-12-24",,,,,"Not counted"',
     '"2026-12-25",,,,,"Not counted"',
-    '"2026-12-26",10,,,,"Messages only"',
+    '"2026-12-26",,,,,"Not counted"',
     '"2026-12-27",10,2,1,90,"Part of the day"',
     '"2026-12-28",0,0,0,0,"Whole day"',
     '"2026-12-29",,,,,"Not counted"',

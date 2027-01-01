@@ -8,7 +8,7 @@ import { type AnalyticsView, analyticsRange, periodOf } from "@/lib/discord/anal
 import { todayPoint, withToday } from "@/lib/discord/analytics/today";
 import type { ActiveServer } from "@/server/discord/servers/page";
 import { loadCountableChannels } from "./channels";
-import { loadAnalytics, loadHistory, loadJoinsPerLink, loadToday } from "./load";
+import { loadAnalytics, loadJoinsPerLink, loadToday } from "./load";
 
 export interface AnalyticsTable {
   name: string;
@@ -28,12 +28,11 @@ export async function exportAnalytics({ server, settings }: ActiveServer, view: 
     return named(first, today, inviteRows(await loadJoinsPerLink(guildId, first, timeZone)));
   }
 
-  const whole = async () => {
-    if (view.key === "today") return null;
-    const channelsRead = (await loadHistory(guildId, timeZone))?.done ?? 0;
-    return loadAnalytics(guildId, analyticsRange(view.key), { timeZone, withInvites, channelsRead });
-  };
-  const [data, today, names] = await Promise.all([whole(), loadToday(guildId, timeZone), kind === "channels" ? loadCountableChannels(server, settings) : null]);
+  const [data, today, names] = await Promise.all([
+    view.key === "today" ? null : loadAnalytics(guildId, analyticsRange(view.key), { timeZone, withInvites }),
+    loadToday(guildId, timeZone),
+    kind === "channels" ? loadCountableChannels(server, settings) : null,
+  ]);
   const from = data?.period.from ?? today.day;
 
   if (names) {
@@ -43,6 +42,5 @@ export async function exportAnalytics({ server, settings }: ActiveServer, view: 
   }
   // Nothing was saved of today yet: that is not counted, and not zero.
   const last = today.row ? todayPoint(today.row, today.day) : dayPoints([], { from: today.day, to: today.day })[0]!;
-  const startDays = (data?.rows ?? []).filter(({ counted_seconds, read_seconds }) => counted_seconds > 0 && read_seconds > 0).map(({ day }) => day);
-  return named(from, today.day, dayRows([...(data?.points ?? []), last], startDays));
+  return named(from, today.day, dayRows([...(data?.points ?? []), last]));
 }

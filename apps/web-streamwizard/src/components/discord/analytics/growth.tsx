@@ -15,14 +15,12 @@ interface GrowthProps {
   guildId: string;
   points: DayPoint[];
   now: Totals;
-  /** From when it counts, when that is a day in this period. */
-  since: string | null;
   /** Null: the invite tracker is off. */
   invites: TopInvite[] | null;
 }
 
 /** Who comes and goes. */
-export function Growth({ guildId, points, now, since, invites, className }: GrowthProps) {
+export function Growth({ guildId, points, now, invites, className }: GrowthProps) {
   const early = leftEarlySentence(now);
   const { members: total } = useLiveToday();
   return (
@@ -33,7 +31,6 @@ export function Growth({ guildId, points, now, since, invites, className }: Grow
           {total !== null && ` You have ${count(total)} ${total === 1 ? "member" : "members"} now.`}
         </p>
         {early && <p className="text-muted-foreground">{early}</p>}
-        {since && <p className="text-muted-foreground">Counted since {since}. Discord doesn&apos;t tell us who came and went before that.</p>}
       </div>
       <JoinsLeaves points={points} />
       <Invites guildId={guildId} invites={invites} />

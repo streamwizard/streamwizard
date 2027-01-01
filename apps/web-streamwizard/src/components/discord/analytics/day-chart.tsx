@@ -31,7 +31,7 @@ const COUNTED: Record<DayPoint["counted"], string | null> = {
 
 /** Everything about one day, whichever number the bars show. */
 function DayDetails({ point }: { point: DayPoint }) {
-  const note = point.readBack ? "From your old messages. We didn't count voice and members yet." : COUNTED[point.counted];
+  const note = COUNTED[point.counted];
   return (
     <>
       <p className="font-medium">{longDay(point.day)}</p>
@@ -40,13 +40,11 @@ function DayDetails({ point }: { point: DayPoint }) {
         <ul className="text-muted-foreground tabular-nums">
           <li>{count(point.messages)} messages</li>
           <li>{count(point.reactions)} reactions</li>
-          {!point.readBack && <li>{voiceTime(point.voice_seconds)} in voice</li>}
+          <li>{voiceTime(point.voice_seconds)} in voice</li>
           {point.active_members !== null && <li>{count(point.active_members)} active members</li>}
-          {!point.readBack && (
-            <li>
-              {count(point.joins)} joined, {count(point.leaves)} left
-            </li>
-          )}
+          <li>
+            {count(point.joins)} joined, {count(point.leaves)} left
+          </li>
         </ul>
       )}
       {note && <p className="text-muted-foreground max-w-48">{note}</p>}
@@ -89,6 +87,7 @@ export function DayChart({ points, metric }: { points: DayPoint[]; metric: DayMe
 
 /** The same numbers for who can't see the chart. */
 function DayTable({ points }: { points: DayPoint[] }) {
+  const ifCounted = ({ counted }: DayPoint, text: string) => (counted === "not" ? "Not counted" : text);
   return (
     <div className="sr-only">
       <table>
@@ -110,12 +109,12 @@ function DayTable({ points }: { points: DayPoint[] }) {
           {points.map((point) => (
             <tr key={point.day}>
               <th scope="row">{longDay(point.day)}</th>
-              <td>{point.counted === "not" ? "Not counted" : count(point.messages)}</td>
-              <td>{point.readBack ? "Not counted" : voiceTime(point.voice_seconds)}</td>
-              <td>{count(point.reactions)}</td>
+              <td>{ifCounted(point, count(point.messages))}</td>
+              <td>{ifCounted(point, voiceTime(point.voice_seconds))}</td>
+              <td>{ifCounted(point, count(point.reactions))}</td>
               <td>{point.active_members === null ? "Not counted" : count(point.active_members)}</td>
-              <td>{point.readBack ? "Not counted" : count(point.joins)}</td>
-              <td>{point.readBack ? "Not counted" : count(point.leaves)}</td>
+              <td>{ifCounted(point, count(point.joins))}</td>
+              <td>{ifCounted(point, count(point.leaves))}</td>
               <td>{point.members === null ? "Not counted" : count(point.members)}</td>
               <td>{point.live ? "Yes" : "No"}</td>
             </tr>

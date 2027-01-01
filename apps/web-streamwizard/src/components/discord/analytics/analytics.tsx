@@ -6,7 +6,6 @@ import { ServerOptionsProvider } from "@/components/discord/parts/server-options
 import { RangeLinks } from "@/components/discord/parts/range-links";
 import type { CountableChannels } from "@/lib/discord/analytics/channels";
 import { FULL, GRID, ONE_THIRD, SMALL, TWO_THIRDS } from "@/lib/discord/analytics/grid";
-import { type HistoryState, sinceIn } from "@/lib/discord/analytics/history";
 import { insightsOf } from "@/lib/discord/analytics/insights";
 import { compareLive, gapsNote, totalsOf, usualActive } from "@/lib/discord/analytics/numbers";
 import { addDays, ANALYTICS_VIEWS, analyticsRange, type AnalyticsRange, type AnalyticsView, shortDay, TODAY } from "@/lib/discord/analytics/periods";
@@ -14,7 +13,7 @@ import { todayPoint } from "@/lib/discord/analytics/today";
 import { discordServerPath } from "@/lib/discord/pages";
 import { cn } from "@/lib/utils";
 import { loadCountableChannels } from "@/server/discord/analytics/channels";
-import { type LoadedAnalytics, loadAnalytics, loadCountedChannels, loadHistory, loadToday, type TodayAnalytics } from "@/server/discord/analytics/load";
+import { type LoadedAnalytics, loadAnalytics, loadCountedChannels, loadToday, type TodayAnalytics } from "@/server/discord/analytics/load";
 import type { ActiveServer } from "@/server/discord/servers/page";
 import { loadServerOptions } from "@/server/discord/servers/picker-options";
 import { Activity } from "./activity";
@@ -22,7 +21,6 @@ import { AnalyticsSettings } from "./analytics-settings";
 import { BusiestHours } from "./busiest-hours";
 import { DownloadNumbers } from "./download-numbers";
 import { Growth } from "./growth";
-import { HistoryProgress } from "./history-progress";
 import { HowTheyTalk } from "./how-they-talk";
 import { LiveOrNot } from "./live-or-not";
 import { AnalyticsFailed } from "./load-failed";
@@ -43,24 +41,20 @@ export async function Analytics({ access, view }: AnalyticsProps) {
   const { server, settings } = access;
   const guildId = server.guild_id;
   const timeZone = settings.analytics_time_zone;
-  const history = loadHistory(guildId, timeZone);
   const loaded = await Promise.all([
     // For today too: it says if there are whole days to go to.
-    history.then((state) =>
-      loadAnalytics(guildId, analyticsRange(view.key), { timeZone, withInvites: settings.invites_enabled, channelsRead: state?.done ?? 0 }),
-    ),
+    loadAnalytics(guildId, analyticsRange(view.key), { timeZone, withInvites: settings.invites_enabled }),
     loadToday(guildId, timeZone),
     loadCountedChannels(guildId),
-    history,
   ]).catch((error: unknown) => {
     reportError(error, "discord.analytics.load", { guildId });
     return null;
   });
   if (!loaded) return <AnalyticsFailed />;
-  const [data, today, choices, state] = loaded;
+  const [data, today, choices] = loaded;
   const shown = shownView(view, data);
-  // From when it is known who did something. Later than the first day: nobody knows what part of all messages somebody wrote.
-  const days = [...(shown.key === "today" ? [] : data.points), todayPoint(today.row, today.day)];
+  // From when it is known who did something. Later than the first day that was counted: nobody knows what part of all messages somebody wrote.
+  const days = [...(shown.key === "today" ? [] : data.points), todayPoint(today.row, today.day)].filter(({ counted }) => counted !== "not");
   const memberDays = days.findIndex((point) => point.active_members !== null);
   const messages = memberDays === 0 && shown.key !== "today" ? data.now.messages + today.now.messages : null;
   const membersSince = memberDays > 0 ? shortDay(days[memberDays]!.day) : null;
@@ -81,7 +75,6 @@ export async function Analytics({ access, view }: AnalyticsProps) {
       view={view}
       data={data}
       today={today}
-      history={state}
       choices={choices}
       channels={loadCountableChannels(server, settings)}
       members={members}
@@ -101,8 +94,6 @@ interface AnalyticsContentProps {
   view: AnalyticsView;
   data: LoadedAnalytics;
   today: TodayAnalytics;
-  /** How far the reading of old messages is. Null: the bot didn't begin. */
-  history: HistoryState | null;
   choices: Record<string, boolean>;
   channels: Promise<CountableChannels>;
   /** The most active members, or the way to start counting them. */
@@ -110,7 +101,7 @@ interface AnalyticsContentProps {
   perMember: boolean;
 }
 
-export function AnalyticsContent({ guildId, timeZone, view: asked, data, today, history, choices, channels, members, perMember }: AnalyticsContentProps) {
+export function AnalyticsContent({ guildId, timeZone, view: asked, data, today, choices, channels, members, perMember }: AnalyticsContentProps) {
   const view = shownView(asked, data);
   const { firstDay } = data;
 
@@ -134,10 +125,9 @@ export function AnalyticsContent({ guildId, timeZone, view: asked, data, today, 
             <AnalyticsSettings guildId={guildId} timeZone={timeZone} channels={channels} choices={choices} perMember={perMember} />
           </div>
         </div>
-        {!history?.finished && <HistoryProgress guildId={guildId} history={history} />}
         <div className={GRID}>
           {firstDay !== null && view.key !== "today" ? (
-            <WholeDays guildId={guildId} timeZone={timeZone} range={view} data={data} today={today} history={history} choices={choices} channels={channels} members={members} />
+            <WholeDays guildId={guildId} timeZone={timeZone} range={view} data={data} today={today} choices={choices} channels={channels} members={members} />
           ) : (
             <TodayView timeZone={timeZone} channels={channels} members={members} />
           )}
@@ -147,23 +137,17 @@ export function AnalyticsContent({ guildId, timeZone, view: asked, data, today, 
   );
 }
 
-interface WholeDaysProps extends Pick<AnalyticsContentProps, "guildId" | "timeZone" | "data" | "today" | "history" | "choices" | "channels" | "members"> {
+interface WholeDaysProps extends Pick<AnalyticsContentProps, "guildId" | "timeZone" | "data" | "today" | "choices" | "channels" | "members"> {
   range: AnalyticsRange;
 }
 
 /** The days, what stands out, and each part of it. */
-function WholeDays({ guildId, timeZone, range, data, today, history, choices, channels, members }: WholeDaysProps) {
+function WholeDays({ guildId, timeZone, range, data, today, choices, channels, members }: WholeDaysProps) {
   const active = usualActive(data.rows);
-  const { from, before: periodBefore } = data.period;
-  // Voice and members weren't counted on the days that were read back.
-  const since = sinceIn(history, from);
-  const countedBefore = sinceIn(history, periodBefore) === null ? data.before : null;
-  const reading = !history?.finished;
   // What isn't compared has today in it.
   const rows = today.row ? [...data.rows, today.row] : data.rows;
   const now = totalsOf([data.now, today.now]);
-  // Half of the messages would give the wrong answers.
-  const insights = reading ? [] : insightsOf(data);
+  const insights = insightsOf(data);
   const comparison = compareLive(rows);
   return (
     <>
@@ -171,8 +155,6 @@ function WholeDays({ guildId, timeZone, range, data, today, history, choices, ch
         points={data.points}
         whole={data.now}
         before={data.before}
-        countedBefore={countedBefore}
-        since={since}
         active={active === null ? null : { now: active, before: data.activeBefore }}
         className={insights.length > 0 ? TWO_THIRDS : FULL}
       />
@@ -180,22 +162,21 @@ function WholeDays({ guildId, timeZone, range, data, today, history, choices, ch
       <TopChannels
         channels={data.channels}
         names={channels}
-        canCompare={{ messages: data.before !== null, voice: countedBefore !== null }}
-        days={{ guildId, range, choices, reading }}
+        canCompare={data.before !== null}
+        days={{ guildId, range, choices }}
         className={SMALL}
       />
-      <LiveOrNot comparison={comparison} streams={data.streams} sinceAt={history?.sinceAt ?? null} timeZone={timeZone} className={SMALL} />
+      <LiveOrNot comparison={comparison} streams={data.streams} timeZone={timeZone} className={SMALL} />
       <HowTheyTalk now={now} rows={rows} emoji={data.emoji} className={SMALL} />
       <Growth
         guildId={guildId}
         points={[...data.points, todayPoint(today.row, today.day)]}
         now={now}
-        since={since}
         invites={data.invites}
         className={SMALL}
       />
       {members}
-      <BusiestHours hours={data.hours} since={since} timeZone={timeZone} className={FULL} />
+      <BusiestHours hours={data.hours} timeZone={timeZone} className={FULL} />
     </>
   );
 }

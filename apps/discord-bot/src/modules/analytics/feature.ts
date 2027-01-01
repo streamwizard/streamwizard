@@ -1,16 +1,14 @@
 import type { BotFeature } from "@/modules/servers/feature";
-import { beginHistory } from "./history";
 import { memberNamesRoute } from "./member-names";
 import { forgetCountedChannels } from "./where";
 
-/** Adds up how busy a server is. The listeners are in events, the job that saves it in jobs.ts, and the days before it started in history.ts. */
+/** Adds up how busy a server is. The listeners are in events, and the job that saves it in jobs.ts. */
 export const analyticsFeature: BotFeature = {
   name: "analytics",
   inOwnServer: false,
   inStreamerServers: "analytics",
   serverRoutes: [memberNamesRoute],
   forget: forgetCountedChannels,
-  start: beginHistory,
 };
 
 /** How much somebody writes and talks, for that member. Our own server counts it its own way (lib/activity). */

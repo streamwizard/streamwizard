@@ -3,7 +3,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(28);
+SELECT plan(29);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('5d800000-0000-4000-8000-0000000000a1', 'discord-analytics@test.local', '{"provider":"email"}', '{}');
@@ -101,7 +101,7 @@ SELECT results_eq($$SELECT channel_id, messages, voice_seconds, messages_before 
   $$VALUES ('22', 30::bigint, 5::bigint, 0::bigint), ('21', 10, 0, 50)$$, 'the busiest channel first, next to the period before, both ends included');
 
 SELECT results_eq($$SELECT * FROM public.discord_analytics_week('958000000000000001', '2027-01-15', '2027-01-15', 'Europe/Amsterdam')$$,
-  $$VALUES (5, 21, 8::bigint, 240::bigint, 120::bigint, 0::bigint)$$, 'the hours of the week are in the time zone of the server');
+  $$VALUES (5, 21, 8::bigint, 240::bigint, 120::bigint)$$, 'the hours of the week are in the time zone of the server');
 SELECT results_eq($$SELECT weekday, hour FROM public.discord_analytics_week('958000000000000001', '2027-01-16', '2027-01-16', 'Europe/Amsterdam')$$,
   $$VALUES (6, 0)$$, 'and so are the days it looks at');
 
@@ -123,6 +123,7 @@ SELECT throws_ok($$UPDATE public.discord_server_settings SET analytics_time_zone
 SET LOCAL ROLE authenticated;
 SELECT throws_ok($$SELECT * FROM public.discord_analytics_days$$, '42501', NULL, 'a signed-in user cannot read the tables');
 SELECT throws_ok($$SELECT public.add_discord_activity(gen_random_uuid(), now(), '[]')$$, '42501', NULL, 'nor add anything');
+SELECT throws_ok($$SELECT * FROM public.discord_analytics_week('958000000000000001', '2027-01-15', '2027-01-15', 'UTC')$$, '42501', NULL, 'nor ask for the hours of the week');
 RESET ROLE;
 SELECT * FROM finish();
 ROLLBACK;

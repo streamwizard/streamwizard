@@ -113,7 +113,7 @@ export async function listAnalyticsDays(client: DBClient, guildId: string, { fro
   const { data, error } = await client
     .from("discord_analytics_days")
     .select(
-      "day, messages, reactions, voice_seconds, joins, leaves, members, counted_seconds, read_seconds, live_seconds, live_read_seconds, live_messages, live_voice_seconds, left_early, replies, files, thread_messages, voice_peak, boosts, active_members",
+      "day, messages, reactions, voice_seconds, joins, leaves, members, counted_seconds, live_seconds, live_messages, live_voice_seconds, left_early, replies, files, thread_messages, voice_peak, boosts, active_members",
     )
     .eq("guild_id", guildId)
     .gte("day", from)

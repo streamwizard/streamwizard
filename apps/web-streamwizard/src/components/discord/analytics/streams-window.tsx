@@ -6,8 +6,7 @@ import { count, voiceTime } from "@/lib/discord/analytics/numbers";
 import { WindowContent } from "./window-content";
 
 /** What happened in the server during each of the last streams. */
-export function StreamsWindow({ streams, sinceAt, timeZone }: { streams: AnalyticsStream[]; sinceAt: string | null; timeZone: string }) {
-  const from = sinceAt === null ? 0 : Date.parse(sinceAt);
+export function StreamsWindow({ streams, timeZone }: { streams: AnalyticsStream[]; timeZone: string }) {
   const startedAt = new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
   return (
@@ -26,9 +25,7 @@ export function StreamsWindow({ streams, sinceAt, timeZone }: { streams: Analyti
                 {startedAt.format(new Date(started_at))}, {voiceTime((Date.parse(ended_at) - Date.parse(started_at)) / 1000)} long
               </p>
               <p className="text-sm tabular-nums">
-                {count(messages)} {messages === 1 ? "message" : "messages"}
-                {/* Of a stream from before the counting only the messages are known. */}
-                {Date.parse(ended_at) > from && `, ${voiceTime(voice_seconds)} in voice, ${count(joins)} new ${joins === 1 ? "member" : "members"}`}
+                {count(messages)} {messages === 1 ? "message" : "messages"}, {voiceTime(voice_seconds)} in voice, {count(joins)} new {joins === 1 ? "member" : "members"}
               </p>
             </li>
           ))}

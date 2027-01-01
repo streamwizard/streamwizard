@@ -27,13 +27,11 @@ export const scaleTop = (values: Iterable<Pick<Moment, "value">>, metric: Metric
 /** The hours that were counted, by "weekday-hour". Per hour of counting, so a day the bot was off doesn't make it a quiet one. */
 export function weekMoments(hours: readonly AnalyticsHour[], metric: Metric): Map<string, Moment> {
   const values = hours
-    // Hours that were read back say nothing about voice.
-    .map((row) => ({ ...row, known: row.counted_seconds + (metric === "voice" ? 0 : row.read_seconds) }))
-    .filter(({ known }) => known >= ENOUGH_S)
-    .map(({ weekday, hour, messages, voice_seconds, known }) => ({
+    .filter(({ counted_seconds }) => counted_seconds >= ENOUGH_S)
+    .map(({ weekday, hour, messages, voice_seconds, counted_seconds }) => ({
       weekday,
       hour,
-      value: metric === "voice" ? voice_seconds / known : (messages / known) * 3600,
+      value: metric === "voice" ? voice_seconds / counted_seconds : (messages / counted_seconds) * 3600,
     }));
   const top = scaleTop(values, metric);
   return new Map(

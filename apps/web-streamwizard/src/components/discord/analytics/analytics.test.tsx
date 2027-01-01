@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { renderToReadableStream } from "react-dom/server";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import type { AnalyticsDay } from "@repo/supabase/queries/discord/servers/analytics";
-import type { HistoryState } from "@/lib/discord/analytics/history";
 import type { ListedMember } from "@/lib/discord/analytics/members";
 import { dayPoints, hourPoints, totalsOf } from "@/lib/discord/analytics/numbers";
 import { type AnalyticsView, analyticsRange, periodOf, TODAY } from "@/lib/discord/analytics/periods";
@@ -25,9 +24,7 @@ const row = (day: string, messages: number): AnalyticsDay => ({
   leaves: 0,
   members: 10,
   counted_seconds: 86_400,
-  read_seconds: 0,
   live_seconds: 0,
-  live_read_seconds: 0,
   live_messages: 0,
   live_voice_seconds: 0,
   left_early: 0,
@@ -50,7 +47,7 @@ const data: LoadedAnalytics = {
   activeBefore: null,
   members: 10,
   channels: [{ channel_id: "1", messages: 50, reactions: 0, voice_seconds: 0, messages_before: 0, voice_seconds_before: 0 }],
-  hours: [{ weekday: 7, hour: 20, messages: 30, voice_seconds: 0, counted_seconds: 3600, read_seconds: 0 }],
+  hours: [{ weekday: 7, hour: 20, messages: 30, voice_seconds: 0, counted_seconds: 3600 }],
   streams: [],
   emoji: [{ emoji: "👍", times: 12 }, { emoji: "<:hype:77>", times: 3 }],
   invites: [{ title: "My Twitch page", joined: 2 }],
@@ -66,14 +63,12 @@ const today: TodayAnalytics = {
   channels: data.channels,
 };
 
-const done: HistoryState = { since: "2027-02-01", sinceAt: "2027-02-01T12:00:00Z", done: 4, total: 4, finished: true };
-
 async function read(node: React.ReactNode): Promise<string> {
   const stream = await renderToReadableStream(<AppRouterContext value={{ refresh: () => {} } as never}>{node}</AppRouterContext>);
   await stream.allReady;
   return (await new Response(stream).text()).replaceAll("<!-- -->", "").replaceAll("&#x27;", "'");
 }
-const show = (changes: Partial<LoadedAnalytics> = {}, view: AnalyticsView = range, history: HistoryState | null = done, now: TodayAnalytics = today) =>
+const show = (changes: Partial<LoadedAnalytics> = {}, view: AnalyticsView = range, now: TodayAnalytics = today) =>
   read(
     <AnalyticsContent
       guildId="1"
@@ -81,7 +76,6 @@ const show = (changes: Partial<LoadedAnalytics> = {}, view: AnalyticsView = rang
       view={view}
       today={now}
       data={{ ...data, ...changes }}
-      history={history}
       choices={{}}
       perMember={false}
       members={<p>members here</p>}
@@ -99,21 +93,21 @@ test("answers in words, and says from when it counts", async () => {
 test("every graph is there without numbers too, and says there is no data yet", async () => {
   const silent = rows.map((day) => ({ ...day, messages: 0, voice_seconds: 0, reactions: 0, joins: 0, leaves: 0, replies: 0, files: 0, thread_messages: 0, voice_peak: 0, boosts: 0 }));
   const nothing = { ...today, now: totalsOf([]), hours: hourPoints([]), channels: [] };
-  const html = await show({ rows: silent, points: dayPoints(silent, period), now: totalsOf(silent), channels: [], hours: [], emoji: [] }, range, done, nothing);
+  const html = await show({ rows: silent, points: dayPoints(silent, period), now: totalsOf(silent), channels: [], hours: [], emoji: [] }, range, nothing);
   for (const text of ["Busiest channels", "When you're live", "How people talk", "Who comes and goes", "Busiest hours", "You have 11 members now."]) expect(html).toContain(text);
   // The days, the channels, live or not, how they talk, who comes and goes, and the hours.
   expect(html.split("No data yet").length - 1).toBe(6);
-  expect((await show({}, TODAY, done, nothing)).split("No data yet").length - 1).toBe(2);
+  expect((await show({}, TODAY, nothing)).split("No data yet").length - 1).toBe(2);
 });
 
 test("a day nobody counted isn't a quiet day", async () => {
-  const points = dayPoints([], { from: "2027-03-01", to: "2027-03-03" }).map((point, index) => ({ ...point, messages: 10, live: index === 2, readBack: index < 2, counted: "all" as const }));
+  const points = dayPoints([], { from: "2027-03-01", to: "2027-03-03" }).map((point, index) => ({ ...point, messages: index * 10, live: index === 2, counted: index < 1 ? ("not" as const) : ("all" as const) }));
   const messages = await read(<DayChart points={points} metric="messages" />);
   expect(messages).toContain("You were live");
   expect(messages).not.toContain("No data yet");
   const voice = await read(<DayChart points={points} metric="voice_seconds" />);
-  for (const text of ["No data yet", "Nobody talked together in a voice channel in this time. We count this since 3 Mar."]) expect(voice).toContain(text);
-  expect(await read(<DayChart points={points.map((point) => ({ ...point, voice_seconds: point.readBack ? 0 : 60 }))} metric="voice_seconds" />)).toContain("Not counted</li>");
+  for (const text of ["No data yet", "Nobody talked together in a voice channel in this time. We count this since 2 Mar."]) expect(voice).toContain(text);
+  expect(await read(<DayChart points={points.map((point) => ({ ...point, voice_seconds: point.counted === "not" ? 0 : 60 }))} metric="voice_seconds" />)).toContain("Not counted</li>");
 });
 
 test("says what stands out, who came, and how people talk", async () => {
@@ -160,26 +154,18 @@ test("today goes hour by hour, and the whole days are one click away", async () 
   expect(html).not.toContain("Busiest hours");
 });
 
-describe("the days from before the counting", () => {
-  const readBack = (changes: Partial<HistoryState> = {}): HistoryState => ({ ...done, since: "2027-03-07", sinceAt: "2027-03-07T12:00:00Z", ...changes });
-
-  test("the page is full while they are read, and doesn't draw conclusions yet", async () => {
-    const html = await show({}, range, readBack({ done: 3, total: 12, finished: false }));
-    for (const text of ["reading your last 30 days", "3 of 12 channels done.", "People sent 54 messages"]) expect(html).toContain(text);
-    for (const text of ["What stands out", "Nothing happened in"]) expect(html).not.toContain(text);
+describe("a server that just started", () => {
+  test("has only today until there is a whole day", async () => {
+    const html = await show({ firstDay: null, lastDay: null, rows: [], points: dayPoints([], period) });
+    expect(html).toContain("Today so far: 4 messages");
+    expect(html).not.toContain("?range=7d");
   });
 
-  test("never shows a zero for what nobody counted", async () => {
-    const stream = { stream_id: "s", title: "Old", started_at: "2027-03-02T19:00:00Z", ended_at: "2027-03-02T21:00:00Z", messages: 5, voice_seconds: 0, joins: 0 };
-    const html = await show({ rows: [{ ...rows[0]!, counted_seconds: 0, read_seconds: 86_400 }, rows[1]!], points: dayPoints([{ ...rows[0]!, counted_seconds: 0, read_seconds: 86_400 }], period), streams: [stream] }, range, readBack());
-    for (const text of ["since 7 Mar", "Counted since 7 Mar.", "Not counted", "Show your streams"]) expect(html).toContain(text);
-    expect(html).not.toContain("reading your last 30 days");
-  });
-
-  test("a server without a day before today shows today, also before the bot begins", async () => {
-    const html = await show({ firstDay: null, rows: [], points: dayPoints([], period) }, range, null);
-    for (const text of ["This starts in a moment.", "Today so far: 4 messages"]) expect(html).toContain(text);
-    for (const text of ["?range=7d", "tomorrow"]) expect(html).not.toContain(text);
+  test("never shows a zero for a day before the start", async () => {
+    const html = await show();
+    // 1 March: every number of a day nobody counted.
+    const [before = ""] = /<tr><th scope="row">Monday 1 March<\/th>.*?<\/tr>/.exec(html) ?? [];
+    expect(before.split("Not counted").length - 1).toBe(7);
   });
 });
 
@@ -189,6 +175,6 @@ test("says it when the counting stopped by itself", async () => {
 
 test("before it is on, it says what is saved", async () => {
   expect(await read(<StartAnalytics guildId="1" wasOn={false} />)).toContain("We don't save who wrote or talked");
-  expect(await read(<StartAnalytics guildId="1" wasOn={false} />)).toContain("we read the messages of your last 30 days once");
+  expect(await read(<StartAnalytics guildId="1" wasOn={false} />)).toContain("We count from the moment you start.");
   expect(await read(<StartAnalytics guildId="1" wasOn />)).toContain("comes back when you start again");
 });

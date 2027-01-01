@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AnalyticsDay } from "@repo/supabase/queries/discord/servers/analytics";
 import { changeOf, compareLive, dayPoints, gapsNote, headline, hourPoints, liveSentence, TIME_WORDS, todaySentence, totalsOf, voiceTime } from "./numbers";
-import { addDays, ANALYTICS_RANGES, analyticsRange, analyticsView, dayIn, longDay, periodOf, shortDay, TODAY } from "./periods";
+import { addDays, ANALYTICS_RANGES, analyticsRange, analyticsView, dayIn, hasPeriodBefore, longDay, periodOf, shortDay, TODAY } from "./periods";
 
 const DAY = 86_400;
 const row = (day: string, values: Partial<AnalyticsDay> = {}): AnalyticsDay => ({
@@ -13,9 +13,7 @@ const row = (day: string, values: Partial<AnalyticsDay> = {}): AnalyticsDay => (
   leaves: 0,
   members: null,
   counted_seconds: DAY,
-  read_seconds: 0,
   live_seconds: 0,
-  live_read_seconds: 0,
   live_messages: 0,
   live_voice_seconds: 0,
   left_early: 0,
@@ -44,6 +42,11 @@ describe("periods", () => {
     expect(dayIn("America/New_York", new Date("2027-01-01T03:00:00Z"))).toBe("2026-12-31");
   });
 
+  test("is compared only when the whole period before was counted, so not with the day it started", () => {
+    const period = periodOf(analyticsRange("7d"), "UTC", new Date("2027-03-08T12:00:00Z"));
+    expect(["2027-02-21", "2027-02-22", "2027-03-05", null].map((firstDay) => hasPeriodBefore(firstDay, period))).toEqual([true, false, false, false]);
+  });
+
   test("goes over the end of a month and a changing clock", () => {
     expect(addDays("2027-02-28", 1)).toBe("2027-03-01");
     expect(addDays("2027-03-29", -2)).toBe("2027-03-27");
@@ -63,16 +66,6 @@ describe("dayPoints", () => {
       ["2027-03-04", "not", false],
     ]);
     expect(totalsOf(rows).messages).toBe(5);
-  });
-
-  test("a day that was read back has all of its messages, and nobody counted the rest", () => {
-    const [read, both] = dayPoints(
-      [row("2027-03-01", { counted_seconds: 0, read_seconds: DAY, live_read_seconds: 60 }), row("2027-03-02", { counted_seconds: DAY / 2, read_seconds: DAY / 2 })],
-      { from: "2027-03-01", to: "2027-03-02" },
-    );
-    expect(read).toMatchObject({ counted: "all", readBack: true, live: true });
-    expect(both).toMatchObject({ counted: "all", readBack: false });
-    expect(gapsNote([read!, both!], "2027-02-01")).toBeNull();
   });
 
   test("the gaps are told, but not the start on the first day", () => {
@@ -129,13 +122,6 @@ describe("with and without a stream", () => {
     const comparison = compareLive([row("2027-03-01", { messages: 100, live_messages: 60, live_seconds: 2 * 3600, counted_seconds: 10 * 3600, voice_seconds: 36_000, live_voice_seconds: 21_600 })]);
     expect(comparison).toEqual({ messages: { live: 30, offline: 5 }, talking: { live: 3, offline: 0.5 } });
     expect(liveSentence(comparison!)).toBe("While you're live, people write 6 times as much.");
-  });
-
-  test("days that were read back say something about messages, and nothing about voice", () => {
-    const read = row("2027-03-01", { messages: 100, live_messages: 60, counted_seconds: 0, read_seconds: 10 * 3600, live_read_seconds: 2 * 3600 });
-    expect(compareLive([read])).toEqual({ messages: { live: 30, offline: 5 }, talking: null });
-    const counted = row("2027-03-02", { live_seconds: 3600, counted_seconds: 2 * 3600, live_voice_seconds: 7200, voice_seconds: 10_800 });
-    expect(compareLive([read, counted])).toMatchObject({ talking: { live: 2, offline: 1 } });
   });
 
   test("waits until there is an hour of both", () => {

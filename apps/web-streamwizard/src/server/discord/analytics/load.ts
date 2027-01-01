@@ -17,14 +17,12 @@ import {
   listTopChannels,
   listTopEmoji,
 } from "@repo/supabase/queries/discord/servers/analytics";
-import { getDiscordHistory } from "@repo/supabase/queries/discord/servers/analytics-history";
 import { getInviteStats, listInviteLinks } from "@repo/supabase/queries/discord/servers/invites";
 import { TtlCache } from "@repo/ttl-cache";
 import { zonedInstant } from "@repo/workflows/schedule/schedule";
-import type { HistoryState } from "@/lib/discord/analytics/history";
 import { type DayPoint, dayPoints, type HourPoint, hourPoints, type Totals, totalsOf, usualActive } from "@/lib/discord/analytics/numbers";
 import { type InviteOverview, inviteOverview, inviteTitle } from "@/lib/discord/invites/overview";
-import { addDays, type AnalyticsRange, dayIn, type Period, periodOf } from "@/lib/discord/analytics/periods";
+import { addDays, type AnalyticsRange, dayIn, hasPeriodBefore, type Period, periodOf } from "@/lib/discord/analytics/periods";
 
 export interface LoadedAnalytics {
   period: Period;
@@ -80,8 +78,6 @@ interface LoadOptions {
   timeZone: string;
   /** The invite tracker is on. */
   withInvites: boolean;
-  /** How many channels were read back: with every one of them the days are different. */
-  channelsRead: number;
 }
 
 async function read(guildId: string, range: AnalyticsRange, { timeZone, withInvites }: LoadOptions): Promise<LoadedAnalytics> {
@@ -97,7 +93,7 @@ async function read(guildId: string, range: AnalyticsRange, { timeZone, withInvi
     withInvites ? topInvites(guildId, from, timeZone) : null,
   ]);
   const rows = days.filter(({ day }) => day >= from && day <= to);
-  const rowsBefore = days.filter(({ day }) => day < from);
+  const rowsBefore = hasPeriodBefore(firstDay, period) ? days.filter(({ day }) => day < from) : null;
   return {
     period,
     firstDay,
@@ -105,9 +101,9 @@ async function read(guildId: string, range: AnalyticsRange, { timeZone, withInvi
     rows,
     points: dayPoints(rows, period),
     now: totalsOf(rows),
-    before: firstDay !== null && firstDay <= before ? totalsOf(rowsBefore) : null,
+    before: rowsBefore && totalsOf(rowsBefore),
     // Only when all of it was counted per member.
-    activeBefore: rowsBefore.length === range.days && rowsBefore.every(({ active_members }) => active_members !== null) ? usualActive(rowsBefore) : null,
+    activeBefore: rowsBefore?.length === range.days && rowsBefore.every(({ active_members }) => active_members !== null) ? usualActive(rowsBefore) : null,
     members: days.findLast(({ members }) => members !== null)?.members ?? null,
     channels,
     hours,
@@ -120,7 +116,7 @@ async function read(guildId: string, range: AnalyticsRange, { timeZone, withInvi
 /** The whole days of a range, and what goes with them. */
 export async function loadAnalytics(guildId: string, range: AnalyticsRange, options: LoadOptions): Promise<LoadedAnalytics> {
   const load = () => read(guildId, range, options);
-  return (await cache.fetch(`${guildId}:${range.key}:${options.timeZone}:${options.withInvites}:${options.channelsRead}`, load)) ?? load();
+  return (await cache.fetch(`${guildId}:${range.key}:${options.timeZone}:${options.withInvites}`, load)) ?? load();
 }
 
 export interface ChannelPoint {
@@ -162,20 +158,6 @@ export async function loadToday(guildId: string, timeZone: string): Promise<Toda
     listTopChannels(supabaseAdmin, guildId, { ...range, before: addDays(day, -1) }),
   ]);
   return { day, row: days[0] ?? null, now: totalsOf(days), members: days[0]?.members ?? null, active: days[0]?.active_members ?? null, hours: hourPoints(hours), channels };
-}
-
-/** How far the bot is with the messages from before the counting started. Null: it didn't begin. */
-export async function loadHistory(guildId: string, timeZone: string): Promise<HistoryState | null> {
-  const history = await getDiscordHistory(supabaseAdmin, guildId);
-  return (
-    history && {
-      since: dayIn(timeZone, new Date(history.until_at)),
-      sinceAt: history.until_at,
-      done: history.done_channels.length,
-      total: history.channels_total,
-      finished: history.finished_at !== null,
-    }
-  );
 }
 
 /** What the streamer chose about their channels, by id. */

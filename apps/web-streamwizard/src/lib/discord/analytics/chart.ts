@@ -8,12 +8,7 @@ export const LIVE_COLOR = "var(--chart-2)";
 export type DayMetric = "messages" | "voice_seconds" | "reactions" | "active_members" | "joins";
 
 /** Whether anybody counted this number on that day. A day without a count isn't a quiet day. */
-export function isKnown(point: DayPoint, metric: DayMetric): boolean {
-  if (metric === "active_members") return point.active_members !== null;
-  // Old messages say nothing about voice and members.
-  const onlyMessages = metric === "voice_seconds" || metric === "joins";
-  return point.counted !== "not" && !(onlyMessages && point.readBack);
-}
+export const isKnown = (point: DayPoint, metric: DayMetric): boolean => (metric === "active_members" ? point.active_members !== null : point.counted !== "not");
 
 /** The days at the start that nobody counted. Null when the first day was. */
 export function uncountedStart(points: readonly DayPoint[], metric: DayMetric): { from: string; to: string } | null {

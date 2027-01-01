@@ -105,7 +105,7 @@ describe("what counts", () => {
 describe("today, for a page that is open", () => {
   beforeEach(() => {
     listDays.mockResolvedValue([{ messages: 7, voice_seconds: 60, joins: 1, members: 30 }] as never);
-    getWeek.mockResolvedValue([{ weekday: 1, hour: 9, messages: 7, voice_seconds: 60, counted_seconds: 60, read_seconds: 0 }]);
+    getWeek.mockResolvedValue([{ weekday: 1, hour: 9, messages: 7, voice_seconds: 60, counted_seconds: 60 }]);
     listChannels.mockResolvedValue([]);
   });
 
