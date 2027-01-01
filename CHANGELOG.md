@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Dropped legacy app token columns from the database schema
 - IRL GPS fixes are only stored while the streamer is live. The overlay still shows the live position before going live, but nothing is saved off stream (SW-76)
 - Production sends errors and logs to Sentry, but no traces for now
+- Traces in Sentry no longer hold query strings, IP addresses or overlay addresses (SW-1179)
 - Errors in Sentry show how many people they hit, by account ID only (SW-1177)
 - Staging sends one in five traces to Sentry instead of all of them (SW-1178)
 - Analytics calls and browser error reports leave our server with only the headers PostHog and Sentry need (SW-807)
