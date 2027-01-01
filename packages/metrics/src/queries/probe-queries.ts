@@ -8,6 +8,8 @@ import { runFluxQuery } from "../query-client";
 export interface ProbeLatest {
   probe: string;
   ok: boolean;
+  /** Whether the service said it reaches what it needs. Left out when that run didn't say. */
+  ready?: boolean;
   latencyMs: number;
   checkedAt: string;
 }
@@ -16,18 +18,25 @@ export interface ProbeLatest {
 export async function queryProbeLatest(): Promise<ProbeLatest[]> {
   const query = `
     ${fluxFrom("probe_result", "-30d")}
-      |> filter(fn: (r) => r._measurement == "probe_result" and (r._field == "ok" or r._field == "latency_ms"))
+      |> filter(fn: (r) => r._measurement == "probe_result" and (r._field == "ok" or r._field == "latency_ms" or r._field == "ready"))
       |> last()
       |> toFloat()
       |> pivot(rowKey: ["_time", "probe"], columnKey: ["_field"], valueColumn: "_value")
       |> yield(name: "probe_latest")
   `;
-  return runFluxQuery(query, (row) => ({
-    probe: row.probe ?? "unknown",
-    ok: Number(row.ok) === 1,
-    latencyMs: Number(row.latency_ms),
-    checkedAt: row._time ?? "",
-  }));
+  const rows = await runFluxQuery(query, (row): ProbeLatest | null =>
+    // A run that didn't say `ready` leaves the last one that did in a row of its own, without `ok`. That one is old news.
+    row.ok == null
+      ? null
+      : {
+          probe: row.probe ?? "unknown",
+          ok: Number(row.ok) === 1,
+          ...(row.ready != null && { ready: Number(row.ready) === 1 }),
+          latencyMs: Number(row.latency_ms),
+          checkedAt: row._time ?? "",
+        },
+  );
+  return rows.filter((row) => row !== null);
 }
 
 /** The commit every service said it runs, the last time it said so. One that never does is left out. */

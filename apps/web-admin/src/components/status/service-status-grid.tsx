@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 
 const STATES: Record<ServiceState, { status: IndicatorStatus; label: string }> = {
   up: { status: "ok", label: "Up" },
+  "not-ready": { status: "warn", label: "Not ready" },
   down: { status: "crit", label: "Down" },
   unknown: { status: "muted", label: "Unknown" },
 };
@@ -71,11 +72,12 @@ function ServiceCard({ service }: { service: ServiceStatus }) {
             <UptimeBar key={period} label={name} uptime={service.uptime[period]} />
           ))}
         </div>
+        {service.state === "not-ready" && <p className="text-xs">It runs, but can&apos;t reach something it needs.</p>}
         <p className="text-xs text-muted-foreground tabular-nums">
           {/* An old answer time says nothing about now. */}
           {service.state !== "unknown" && <>{Math.round(service.latencyMs)} ms · </>}
           Last check <RelativeTime iso={service.checkedAt} />
-          {service.state !== "up" && (
+          {(service.state === "down" || service.state === "unknown") && (
             <>
               {" · "}
               {service.lastUpAt ? <>Last up <RelativeTime iso={service.lastUpAt} /></> : "Not up in the last 30 days"}

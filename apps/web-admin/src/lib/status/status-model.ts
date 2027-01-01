@@ -1,9 +1,9 @@
-import type { ProbeUptime, UptimePeriod } from "@repo/metrics";
+import type { ProbeLatest, ProbeUptime, UptimePeriod } from "@repo/metrics";
 
 // What the status page shows, safe in the browser: no queries in here.
 
-/** "unknown": it wasn't checked lately, so nobody knows how it is. */
-export type ServiceState = "up" | "down" | "unknown";
+/** "not-ready": it runs, but says it can't reach something it needs. "unknown": it wasn't checked lately, so nobody knows how it is. */
+export type ServiceState = "up" | "not-ready" | "down" | "unknown";
 export type ServiceGroup = "Services" | "Nodes" | "NetBird";
 
 export interface ServiceStatus {
@@ -30,10 +30,18 @@ export interface StatusAnswer {
 /** alert-worker checks at least once a minute, so this is many missed checks in a row. */
 export const STALE_AFTER_MS = 10 * 60_000;
 
-export function stateOf(ok: boolean, checkedAt: string, now: number): ServiceState {
-  // Not "up" either when the time can't be read.
-  if (!(now - Date.parse(checkedAt) <= STALE_AFTER_MS)) return "unknown";
-  return ok ? "up" : "down";
+/** False too when the time can't be read. */
+const isRecent = (checkedAt: string, now: number): boolean => now - Date.parse(checkedAt) <= STALE_AFTER_MS;
+
+/** `readiness` is the check that asks whether the service reaches what it needs. One that is old, or didn't say, changes nothing. */
+export function stateOf(
+  { ok, checkedAt }: Pick<ProbeLatest, "ok" | "checkedAt">,
+  now: number,
+  readiness?: Pick<ProbeLatest, "ready" | "checkedAt">,
+): ServiceState {
+  if (!isRecent(checkedAt, now)) return "unknown";
+  if (!ok) return "down";
+  return readiness?.ready === false && isRecent(readiness.checkedAt, now) ? "not-ready" : "up";
 }
 
 const NAMES: Record<string, string> = {

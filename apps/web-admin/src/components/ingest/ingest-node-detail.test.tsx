@@ -5,7 +5,9 @@ import type { IngestNode as RegisteredIngestNode } from "@repo/supabase/queries/
 import type { IngestNode } from "@/lib/nodes/ingest-nodes";
 
 const signals = spyOn(await import("@repo/metrics"), "queryActiveIngestSignals");
-const sessions = spyOn(await import("@repo/supabase/queries/ingest/node-sessions"), "getNodesOfOpenIngestSessions");
+const nodeSessions = await import("@repo/supabase/queries/ingest/node-sessions");
+const sessions = spyOn(nodeSessions, "getNodesOfOpenIngestSessions");
+const ended = spyOn(nodeSessions, "getEndedIngestSessionIds");
 spyOn(console, "warn").mockImplementation(() => {});
 const { readActiveSignals } = await import("@/lib/nodes/active-signals");
 const { IngestNodeDetail } = await import("./ingest-node-detail");
@@ -78,6 +80,22 @@ test("a stream that no open session places is counted, not left out silently", a
 
   sessions.mockRejectedValue(new Error("database down"));
   expect(await page()).toContain("2 more streams are live, but we couldn&#x27;t tell on which node.");
+});
+
+test("a stream that just stopped isn't live anymore, though its last samples are still there", async () => {
+  const stopped = { ...signal("stopped"), sessionId: "4e440000-0000-4000-8000-000000000062" };
+  signals.mockResolvedValue([signal("here"), stopped]);
+  ended.mockResolvedValue(new Set([stopped.sessionId]));
+  const html = await page();
+  expect(html).toContain(">here<");
+  expect(html).not.toContain("tell on which node");
+  expect(ended.mock.lastCall![1]).toEqual([stopped.sessionId]);
+
+  // Not known to have ended: it still counts.
+  ended.mockResolvedValue(new Set());
+  expect(await page()).toContain("1 more stream is live");
+  ended.mockRejectedValue(new Error("database down"));
+  expect(await page()).toContain("1 more stream is live");
 });
 
 test("a node without readings never reads as 0% CPU", async () => {
