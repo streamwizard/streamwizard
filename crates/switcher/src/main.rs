@@ -5,7 +5,8 @@
 //! `KMS_CLIENT_ID` and `KMS_CLIENT_SECRET` (secret), `NODE_ENV` (`staging` or `production` goes into each
 //! token), `SWITCHER_DRY_RUN` (default on),
 //! `SWITCHER_HEALTH_LISTEN` (default `127.0.0.1:8097`, `off` disables),
-//! `RUST_LOG`. `switcher health` probes `/health` (Docker's healthcheck).
+//! `RUST_LOG`, `SENTRY_DSN` (empty: no crash reports), `SENTRY_RELEASE`.
+//! `switcher health` probes `/health` (Docker's healthcheck).
 
 use std::net::SocketAddr;
 use std::process::ExitCode;
@@ -17,6 +18,7 @@ use switcher::kms::Kms;
 use switcher::token::Signer;
 use switcher::{Service, Timing, health, ws};
 use tracing::{error, info, warn};
+use tracing_subscriber::prelude::*;
 use zeroize::Zeroizing;
 
 const HEALTH_DEFAULT: &str = "127.0.0.1:8097";
@@ -67,11 +69,19 @@ fn main() -> ExitCode {
             }
         };
     }
+    // Dropped last, after the runtime: it sends what is waiting.
+    let reports = crash_reports::start(&crash_reports::Config::from_env("obs-auto-switcher"));
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
+        .finish()
+        .with(crash_reports::layer())
         .init();
+    match &reports {
+        Ok(r) => info!(on = r.on(), "crash reports"),
+        Err(e) => warn!("no crash reports: {e}"),
+    }
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -79,7 +89,7 @@ fn main() -> ExitCode {
     match rt.block_on(serve()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            error!("{e}");
+            error!(target: crash_reports::LOG_ONLY, "{e}");
             ExitCode::FAILURE
         }
     }
@@ -143,6 +153,7 @@ async fn serve() -> Result<(), String> {
         _ = tokio::signal::ctrl_c() => {}
         _ = term.recv() => {}
         task = running.ended() => {
+            error!(task, "a task of the switcher ended");
             return Err(format!("the {task} task ended; exiting so the container restarts"));
         }
     }

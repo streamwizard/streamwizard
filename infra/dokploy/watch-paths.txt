@@ -26,5 +26,5 @@ workflow-engine
 {apps/workflow-engine/**,apps/workflow-engine/**/.*/**,packages/commands/**,packages/discord-api/**,packages/discord-message/**,packages/metrics/**,packages/obs-command/**,packages/obs-node-contract/**,packages/posthog/**,packages/schemas/**,packages/sentry/**,packages/service-token/**,packages/supabase/**,packages/ttl-cache/**,packages/twitch-api/**,packages/types/**,packages/typescript-config/**,packages/user-state/**,packages/workflows/**,packages/ws-client/**,infra/workflow-engine/**,infra/docker/service.Dockerfile,package.json,bun.lock,bunfig.toml,.dockerignore,scripts/docker/source-commit.sh}
 
 obs-auto-switcher
-{infra/docker/switcher/**,crates/switcher/**,crates/switcher-core/**,Cargo.toml,Cargo.lock,scripts/docker/source-commit.sh}
+{infra/docker/switcher/**,crates/crash-reports/**,crates/switcher/**,crates/switcher-core/**,Cargo.toml,Cargo.lock,scripts/docker/source-commit.sh}
 

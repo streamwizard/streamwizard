@@ -40,6 +40,9 @@ services:
       SWL_NODE_API_KEY: ${NODE_API_KEY:?NODE_API_KEY must be set in .env}
       # Rust levels, lowercase (error, warn, info, debug, trace).
       RUST_LOG: ${RUST_LOG:-info}
+      # Crash reports (crates/crash-reports), off when SENTRY_DSN is empty.
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      NODE_ENV: ${NODE_ENV:-}
     ports:
       - "8888:8888/udp"   # public SRT ingest
       - "5000:5000/udp"   # public SRTLA ingest

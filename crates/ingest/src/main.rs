@@ -8,6 +8,7 @@ use ingest::health;
 use ingest::session::{SessionClient, SessionId};
 use ingest::{Server, ServerConfig};
 use time::format_description::well_known::Rfc3339;
+use tracing_subscriber::prelude::*;
 
 const USAGE: &str = "usage: ingest                         print the version banner
        ingest serve                   run the UDP receiver, the SRT output and
@@ -48,7 +49,10 @@ const USAGE: &str = "usage: ingest                         print the version ban
                                       SWL_SRT_KEYFRAME_GATE (1),
                                       SWL_HEALTH_LISTEN (127.0.0.1:8091, off;
                                         GET /health, plain HTTP: keep private),
-                                      RUST_LOG (info)
+                                      RUST_LOG (info),
+                                      SENTRY_DSN (off; crash reports), then
+                                        NODE_ENV (production, staging or
+                                        development)
        ingest health [--json]         GET /health of SWL_HEALTH_LISTEN (Docker
                                       healthcheck): exit 0 healthy, 1 hung or
                                       unreachable, 2 usage; --json prints the
@@ -88,18 +92,29 @@ fn main() -> ExitCode {
     }
 }
 
-fn init_logging() {
+/// Keep the result until the process ends: dropping it sends what is waiting.
+fn init_logging() -> Option<crash_reports::Reports> {
+    let reports = crash_reports::start(&crash_reports::Config {
+        release: ingest::VERSION.to_owned(),
+        ..crash_reports::Config::from_env("ingest")
+    });
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
     tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
+        .finish()
+        .with(crash_reports::layer())
         .init();
+    reports
+        .inspect(|r| tracing::info!(on = r.on(), "crash reports"))
+        .inspect_err(|e| tracing::warn!("no crash reports: {e}"))
+        .ok()
 }
 
 /// Runs the receiver until Ctrl-C, then flushes every session.
 fn serve() -> ExitCode {
-    init_logging();
+    let _reports = init_logging();
     tracing::info!(version = ingest::VERSION, "ingest starting");
     // Before any listener: a libsrt that is not 1.5.x is refused (the
     // bindings' struct layouts are for 1.5). The version alone does not show
@@ -198,7 +213,7 @@ fn serve() -> ExitCode {
         match server.run(shutdown).await {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
-                eprintln!("error: {}", error_chain(&e));
+                tracing::error!(error = %error_chain(&e), "the ingest stopped");
                 ExitCode::FAILURE
             }
         }

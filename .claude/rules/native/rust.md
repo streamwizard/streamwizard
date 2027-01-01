@@ -42,3 +42,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 - CI runs the tests with `cargo-nextest` (`.config/nextest.toml`): each test in its own
   process, four at once, spread over four runners. A test must not count on another test in
   the same binary, and one that measures time must hold with three others running.
+- `tracing::error!` in `ingest` and `switcher` is sent to Sentry (`crates/crash-reports`): use it
+  for what a person must look at, `warn!` for the rest. An error that ends the start gets the
+  target `crash_reports::LOG_ONLY`, because the container restarts in a loop. The crate takes out
+  keys, tokens and IP addresses, but don't log them in the first place.

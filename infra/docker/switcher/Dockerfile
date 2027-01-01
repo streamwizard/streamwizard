@@ -15,6 +15,7 @@
 #   SWITCHER_DRY_RUN         on unless 0/false/off/no; dry run never switches
 #   SWITCHER_HEALTH_LISTEN   /health, default 127.0.0.1:8097 (`off` disables)
 #   RUST_LOG                 default info
+#   SENTRY_DSN               crash reports (crates/crash-reports), off when empty
 
 # --- build -----------------------------------------------------------------
 # Same Rust version as rust-toolchain.toml; digest pins: docs/live/dev/build-pinning.md.
@@ -60,6 +61,9 @@ COPY --from=commit /commit /commit
 
 USER switcher
 ENV RUST_LOG=info
+# The commit on the errors in Sentry (app-images.yml); last, so it costs no cache.
+ARG SENTRY_RELEASE=
+ENV SENTRY_RELEASE=$SENTRY_RELEASE
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 CMD ["switcher", "health"]
 
