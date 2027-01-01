@@ -13,6 +13,7 @@ import { commandUsed } from "@repo/workflows/events/command";
 import { typedText } from "@repo/workflows/events/twitch";
 import type { NeutralEventOf } from "@repo/workflows/events/types";
 import { recordChatCommand } from "@/functions/trackChatCommand";
+import { createSeenMessages } from "@/lib/seen-messages";
 import { userStateService, viewerStateService } from "@/lib/user-state-service";
 import { queueDesk } from "@/modules/queue/queue";
 import { workflowIntake } from "@/modules/workflows/live";
@@ -25,15 +26,8 @@ import { workflowIntake } from "@/modules/workflows/live";
  */
 const COMMANDS_MS = 60_000;
 
-/**
- * Twitch can deliver a chat message more than once (after a reconnect, for
- * example) and asks receivers to ignore ids they have seen. Ten minutes is
- * the age past which it tells receivers to drop a notification anyway.
- */
-const SEEN_MS = 10 * 60_000;
-
 const commands = new TtlCache<Command[]>({ ttlMs: COMMANDS_MS });
-const seen = new TtlCache<true>({ ttlMs: SEEN_MS, maxEntries: 50_000 });
+const seen = createSeenMessages();
 // Twitch or the database being away goes wrong for every command at once.
 const mayReport = createReportThrottle({ intervalMs: 10 * 60_000 });
 
@@ -84,8 +78,7 @@ export async function handleChatCommand(message: ChannelChatMessageEvent, twitch
     if (!userId) return;
     const all = (await commands.fetch(userId, async () => commandsFromRows(await listChatCommands(supabase, userId)))) ?? [];
     command = findCommand(all, "twitch", typed.name);
-    if (!command || seen.get(message.message_id)) return;
-    seen.set(message.message_id, true);
+    if (!command || !seen.isFirst(message.message_id)) return;
 
     result = await run({
       command,

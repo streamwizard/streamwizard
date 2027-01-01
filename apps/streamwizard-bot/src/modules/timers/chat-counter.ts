@@ -1,4 +1,5 @@
 import { STREAMWIZARD_BOT_USER_ID } from "@repo/twitch-api";
+import { createSeenMessages } from "@/lib/seen-messages";
 import { workflowIntake } from "@/modules/workflows/live";
 
 /*
@@ -11,6 +12,7 @@ const EVERY_MS = 10_000;
 
 export function createChatCounter(hand: (messages: ReadonlyMap<string, number>) => Promise<void>) {
   let messages = new Map<string, number>();
+  const seen = createSeenMessages();
 
   async function flush(): Promise<void> {
     if (messages.size === 0) return;
@@ -21,8 +23,9 @@ export function createChatCounter(hand: (messages: ReadonlyMap<string, number>) 
 
   return {
     /** Our own bot doesn't make a chat active: its timers would keep each other going. */
-    count(broadcasterId: string, chatterId: string): void {
-      if (chatterId !== STREAMWIZARD_BOT_USER_ID) messages.set(broadcasterId, (messages.get(broadcasterId) ?? 0) + 1);
+    count(broadcasterId: string, chatterId: string, messageId: string): void {
+      if (chatterId === STREAMWIZARD_BOT_USER_ID || !seen.isFirst(`${broadcasterId}:${messageId}`)) return;
+      messages.set(broadcasterId, (messages.get(broadcasterId) ?? 0) + 1);
     },
     flush,
     /** unref'd: it must never be what keeps the process alive. */
