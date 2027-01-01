@@ -267,11 +267,19 @@ export function createErrorLimiter(options: ErrorLimiterOptions): (event: Event)
   };
 }
 
+// Production sends errors and logs, no traces: span attributes still hold
+// addresses with overlay slugs. Undefined, not 0: with 0 the SDK still follows a
+// caller that sampled its own trace. Staging sends one in five, because all of
+// them together are more spans than our Sentry plan includes.
+function tracesSampleRate(environment: string): number | undefined {
+  if (environment === "production") return undefined;
+  return environment === "staging" ? 0.2 : 1;
+}
+
 const errorLimiter = createErrorLimiter({ perKey: 20, total: 200, windowMs: 24 * 60 * 60_000 });
 
 export function getSentryOptions(config: SentryConfig) {
   const environment = sentryEnvironment();
-  const isProd = environment === "production";
   return {
     dsn: config.dsn,
     environment,
@@ -280,10 +288,7 @@ export function getSentryOptions(config: SentryConfig) {
     // every event would be tagged with a release that matches no uploaded
     // source map. Undefined lets the SDK fall back to what the bundler injected.
     release: process.env.SENTRY_RELEASE || undefined,
-    // Production sends errors and logs, no traces: span attributes still hold
-    // addresses with overlay slugs. Undefined, not 0: with 0 the SDK still
-    // follows a caller that sampled its own trace.
-    tracesSampleRate: isProd ? undefined : 1.0,
+    tracesSampleRate: tracesSampleRate(environment),
     enableLogs: true,
     sendDefaultPii: false,
     initialScope: {
