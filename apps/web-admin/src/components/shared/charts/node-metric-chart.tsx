@@ -215,6 +215,8 @@ export function NodeMetricChart({
           className="fill-muted-foreground"
         />
         <YAxis
+          // At the fixed default width a label like "12.0 Mbit/s" wraps, and the top one loses its first line.
+          width="auto"
           tick={AXIS_TICK}
           className="fill-muted-foreground"
           tickFormatter={(value: number) =>
