@@ -2,6 +2,12 @@
 
 - **Logs:** rejections at debug level, at most a few lines per second, and
   an info summary of rejection counts every 10 s.
+- **Crash reports** (SWIRL-518): with `SENTRY_DSN` and `NODE_ENV` set, every
+  panic and every error-level log line goes to Sentry, without keys, tokens
+  and IP addresses (`crates/crash-reports`; at most 20 a day of one error and
+  200 in all). A start that fails is only logged: the container starts again
+  at once, and every try would be one more report. A crash inside libsrt is
+  not a panic and is not reported.
 - **Container image** (SWIRL-18): `infra/docker/ingest/Dockerfile`, multi-stage
   (Debian trixie, `libsrt-openssl-dev` to build, `libsrt1.5-openssl` at
   runtime, non-root; `ingest serve` ends every session and flushes on

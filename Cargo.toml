@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/protocol", "crates/sender", "crates/feed-client", "crates/ingest", "crates/ffi", "crates/phone-ffi", "crates/srt", "crates/plugin-auth", "crates/srtla", "crates/switcher-core", "crates/switcher"]
+members = ["crates/protocol", "crates/sender", "crates/feed-client", "crates/ingest", "crates/ffi", "crates/phone-ffi", "crates/srt", "crates/plugin-auth", "crates/srtla", "crates/switcher-core", "crates/switcher", "crates/crash-reports"]
 
 [workspace.package]
 version = "0.1.1"

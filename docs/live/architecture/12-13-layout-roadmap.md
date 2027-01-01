@@ -11,6 +11,7 @@ streamwizard-live/
 ├─ crates/phone-ffi     ← phone side: JNI (Android, libphone_ffi.so) around sender; C ABI for iOS later
 ├─ crates/switcher-core ← auto scene switcher: decisions, no I/O (§17)
 ├─ crates/switcher      ← auto scene switcher: the service around it (§17)
+├─ crates/crash-reports ← panics and logged errors of ingest and switcher to Sentry, without keys (never in the plugin or the app)
 ├─ crates/srt           ← minimal safe bindings to the system libsrt (ingest only)
 ├─ mobile/android         ← Kotlin + Compose
 ├─ apps/ios             ← Swift + SwiftUI

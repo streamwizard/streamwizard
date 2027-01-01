@@ -229,7 +229,9 @@ What building `crates/switcher` settled:
   full stack on 2026-12-15, switching for real: 105 to 294 ms.
 - **Env:** `WS_SERVER_URL`, `REST_API_URL`, `WS_SERVICE_SIGNING_JWK`
   (secret, obs-auto-switcher's key), `SWITCHER_DRY_RUN`,
-  `SWITCHER_HEALTH_LISTEN` (default `127.0.0.1:8097`), `RUST_LOG`. Image
+  `SWITCHER_HEALTH_LISTEN` (default `127.0.0.1:8097`), `RUST_LOG`,
+  `SENTRY_DSN` (crash reports, off when empty; `NODE_ENV` names the
+  environment). Image
   `infra/docker/switcher/Dockerfile`; in the full stack as service `switcher`
   (profile `switcher`, which `up.sh` turns on only when it found the key).
 - **Shutdown** while a set is in flight does not wait for it: the set may
