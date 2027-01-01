@@ -77,6 +77,15 @@ describe("a request in Sentry", () => {
     expect(got).not.toMatch(SECRETS);
   });
 
+  it("sends the account id of a user, and nothing else about the person", async () => {
+    const id = "3f1c2b9e-5a77-4d0e-9a51-0c6b8d2f4e11";
+    const user = { id, email: "someone@example.com", username: "someone", ip_address: "192.0.2.1" };
+    const got = await send({ message: "clip sync failed", user });
+    expect(got).toContain(`"user":{"id":"${id}"}`);
+    expect(got).not.toMatch(/someone|192\.0\.2\.1/);
+    expect(await send({ message: "clip sync failed", user: { id: "123456789" } })).not.toContain("123456789");
+  });
+
   it("sends a trace without the headers and the credentials in the address of its spans", async () => {
     const data = {
       ...Sentry.httpHeadersToSpanAttributes(HEADERS, true),
