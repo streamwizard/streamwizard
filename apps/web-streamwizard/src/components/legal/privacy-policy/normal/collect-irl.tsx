@@ -72,7 +72,7 @@ export function PhoneDiagnostics() {
       </h3>
       <p className="text-muted-foreground leading-relaxed mb-4">
         If something goes wrong in the StreamWizard Live app, you can send us
-        diagnostics from your phone. Nothing is sent until you tap Send, and
+        diagnostics from your phone. They are only sent when you tap Send, and
         you choose which parts go along: the app version, phone model and
         Android version, what the app logged, crash reports and why the app
         stopped, your app settings, the state of the phone (such as battery,
@@ -82,7 +82,8 @@ export function PhoneDiagnostics() {
         sometimes the GPS route of a test stream, which show where you were.
         Our team reads this next to what our servers stored about your
         streams at that time, to find out what went wrong. We keep a log of
-        who on our team opened it.
+        who on our team opened it. This is separate from the crash reports
+        the app sends by itself: see Error &amp; Performance Data.
       </p>
     </>
   );

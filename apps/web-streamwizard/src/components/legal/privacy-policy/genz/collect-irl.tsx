@@ -68,7 +68,7 @@ export function GenZPhoneDiagnostics() {
       </h3>
       <p className="text-muted-foreground leading-relaxed mb-4">
         something broke in the StreamWizard Live app? u can send us
-        diagnostics from ur phone. nothing leaves it till u tap Send, and u
+        diagnostics from ur phone. those only go out when u tap Send, and u
         pick what goes in: app version, phone model + Android version, what
         the app logged, crash reports + why the app stopped, ur app
         settings, how the phone was doing (battery, heat, free storage), ur
@@ -77,7 +77,8 @@ export function GenZPhoneDiagnostics() {
         ids and sometimes the GPS route of a test stream, so yeah, where u
         were. our team reads it next to what our servers saved about ur
         streams at that time, to find out what went wrong. we log who on our
-        team opened it.
+        team opened it. not the same as the crash reports the app sends by
+        itself: those are under &quot;when things go wrong&quot;.
       </p>
     </>
   );

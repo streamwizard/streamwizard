@@ -176,7 +176,10 @@
     StreamWizard apps use; free plan), started in `SwirlApplication` only
     when the build has `swirl.sentryDsn` in `local.properties` (public DSN;
     one with a secret part fails the build, and so does a release without
-    one or without Sentry's native libraries, SW-876). Kotlin crashes, ANRs, native
+    one or without Sentry's native libraries, SW-876). The streamer can turn it off
+    under Settings > Account > Send crash reports (SW-1186, on by default, kept
+    by Reset settings): Sentry then stops, native part included, and reports not
+    sent yet are deleted. Kotlin crashes, ANRs, native
     crashes (Rust core included) and Rust panics: a panic hook in
     `crates/phone-ffi` (`jni_bridge/panic_report.rs`) hands every panic, on
     any thread, to `NativeSender.onRustPanic` as `Rust panic on thread '…'

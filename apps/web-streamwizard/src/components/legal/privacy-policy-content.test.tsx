@@ -6,7 +6,7 @@ import { PrivacyPolicyContent } from "./privacy-policy-content";
 // how long we keep it has to be in both.
 
 const { normal, genz } = PrivacyPolicyContent().props;
-const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").toLowerCase();
+const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").toLowerCase();
 const text = (version: React.ReactNode) => plain(renderToStaticMarkup(version));
 
 /** The text under the heading that has these words in it, up to the next heading. */
@@ -24,6 +24,18 @@ describe.each([["normal", text(normal)], ["Gen-Z", text(genz)]])("the %s privacy
 
   test("names how long they stay (docs/compliance-workflows.md 1.3 has the same period)", () => {
     expect(policy).toMatch(/diagnostics (you|u) send from the phone app: (deleted|gone) 30 days after (you|u) send them/);
+  });
+});
+
+describe.each([["normal", normal], ["Gen-Z", genz]])("the phone app's crash reports in the %s privacy policy", (name, version) => {
+  test("says that they go by themselves, what they hold and how to turn them off", () => {
+    const section = under(version, name === "normal" ? "error & performance data" : "when things go wrong");
+    // "Send crash reports" is the title of the switch (CrashReportsRow.kt).
+    for (const part of ["by itself", "phone model", "country", "random number", "stream keys", "settings, account, send crash reports"]) expect(section).toContain(part);
+  });
+
+  test("names Sentry as a company outside the EU", () => {
+    expect(under(version, "8. ")).toMatch(/sentry \(us\).*signed (data processing agreement|dpa)/);
   });
 });
 
