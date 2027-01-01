@@ -14,7 +14,7 @@ describe("inactivityWarningEmail", () => {
     expect(email.subject).toBe("Your StreamWizard account will be deleted on 15 January 2027");
     expect(email.text).toContain("since 20 December 2024");
     expect(email.text).toContain("https://streamwizard.org/login");
-    expect(email.html).toContain('<a href="https://streamwizard.org/login">');
+    expect(email.html).toContain('<a href="https://streamwizard.org/login"');
   });
 
   it("escapes text in the HTML version", () => {

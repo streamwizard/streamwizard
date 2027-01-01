@@ -64,6 +64,7 @@ describe("sendTransactionalEmail", () => {
       subject: email.subject,
       html: email.html,
       text: email.text,
+      tracking: false,
       distinct_id: "user-1",
     });
   });
