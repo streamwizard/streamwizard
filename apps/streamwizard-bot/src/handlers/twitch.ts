@@ -9,7 +9,7 @@ export const registerTwitchHandlers = (handlers: HandlerRegistry) => {
   handlers.registerTwitchHandler(
     "channel.chat.message",
     async (event, context) => {
-      timerChat.count(event.broadcaster_user_id, event.chatter_user_id);
+      timerChat.count(event.broadcaster_user_id, event.chatter_user_id, event.message_id);
       await handleChatCommand(event, context.twitchApi);
     },
     ChannelChatMessageEventSchema,

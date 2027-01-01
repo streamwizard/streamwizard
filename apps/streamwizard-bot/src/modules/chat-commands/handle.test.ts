@@ -32,10 +32,18 @@ mock.module("@/lib/user-state-service", () => ({
   viewerStateService: {},
 }));
 
-mock.module("@/modules/workflows/live", () => ({ workflowIntake: { handIn: async (userId: string, event: unknown) => (started.push({ userId, event }), engineTakes) } }));
+const counted: Record<string, number>[] = [];
+mock.module("@/modules/workflows/live", () => ({
+  workflowIntake: {
+    handIn: async (userId: string, event: unknown) => (started.push({ userId, event }), engineTakes),
+    countTimerChat: async (chats: ReadonlyMap<string, number>) => void counted.push(Object.fromEntries(chats)),
+  },
+}));
 
 const { handleChatCommand, resetChatCommands } = await import("./handle");
 const { createCommandChangesFeed } = await import("./changes-feed");
+const { registerTwitchHandlers } = await import("@/handlers/twitch");
+const { timerChat } = await import("@/modules/timers/chat-counter");
 
 const row = (patch: Partial<ChatCommandRow>): Partial<ChatCommandRow> => ({
   id: String(patch.names),
@@ -58,10 +66,10 @@ const row = (patch: Partial<ChatCommandRow>): Partial<ChatCommandRow> => ({
 let sent: { message: string; replyToMessageId?: string | null }[] = [];
 let messages = 0;
 const chat = { chat: { sendMessage: async (message: (typeof sent)[number]) => (sent.push(message), { data: [] }) } } as unknown as Parameters<typeof handleChatCommand>[1];
-const say = async (text: string, patch: Partial<ChannelChatMessageEvent> = {}) => {
+const say = async (text: string, patch: Partial<ChannelChatMessageEvent> = {}, handle = handleChatCommand) => {
   sent = [];
   const message = { broadcaster_user_id: CHANNEL, chatter_user_id: "7", chatter_user_login: "alex", chatter_user_name: "Alex", message_id: `m${++messages}`, message: { text, fragments: [] }, badges: [], ...patch };
-  await handleChatCommand(message as unknown as ChannelChatMessageEvent, chat);
+  await handle(message as unknown as ChannelChatMessageEvent, chat);
   return sent.map((one) => one.message);
 };
 
@@ -125,6 +133,19 @@ test("a message that comes in twice gets one answer", async () => {
   rows = [row({ names: ["death"], answer: "Deaths: {{ state.deaths }}" })];
   expect(await say("!death", { message_id: "same" })).toEqual(["Deaths: 3"]);
   expect(await say("!death", { message_id: "same" })).toEqual([]);
+});
+
+test("a command that comes in twice is answered once and counts once for the timers", async () => {
+  let handle = handleChatCommand;
+  registerTwitchHandlers({
+    registerTwitchHandler: (type: string, handler: unknown) => {
+      if (type === "channel.chat.message") handle = (message, twitchApi) => (handler as (...args: unknown[]) => Promise<void>)(message, { twitchApi });
+    },
+  } as unknown as Parameters<typeof registerTwitchHandlers>[0]);
+  expect(await say("!hi", { message_id: "same" }, handle)).toEqual(["Hi Alex"]);
+  expect(await say("!hi", { message_id: "same" }, handle)).toEqual([]);
+  await timerChat.flush();
+  expect(counted).toEqual([{ [CHANNEL]: 1 }]);
 });
 
 test("a database that is away is reported once, and the next message tries again", async () => {
