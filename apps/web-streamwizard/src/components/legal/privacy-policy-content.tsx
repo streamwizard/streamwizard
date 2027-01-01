@@ -3,8 +3,9 @@ import { LegalTabs } from "@/components/legal/legal-tabs";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 import { DiscordWorkflowsItem, GenZDiscordWorkflowsItem } from "./privacy-policy-discord-workflows";
+import { GenZSentryData, SentryData } from "./privacy-policy-sentry";
 
-const LAST_UPDATED = "31 December 2026";
+const LAST_UPDATED = "1 January 2027";
 const CONTACT_EMAIL = LEGAL_CONTACT_EMAIL;
 
 function NormalContent() {
@@ -481,18 +482,7 @@ function NormalContent() {
         <h3 className="text-lg font-medium mb-2">
           Error &amp; Performance Data
         </h3>
-        <p className="text-muted-foreground leading-relaxed mb-4">
-          We use Sentry to capture application errors. Error reports may contain
-          your account ID, browser type, operating system, and the URL where the
-          error occurred. No passwords or payment data are included in error
-          reports. Errors in our Discord bot, and in what our site and servers
-          do for it, can also hold the ID of a server, channel, message or
-          ticket and your Discord user ID, but not the text of your messages. If
-          you accept analytics, Sentry may also record a session replay of a
-          visit where an error occurs, so we can see what led up to a bug.
-          Replays mask all text and block images and video. If you decline, no
-          replay is recorded.
-        </p>
+        <SentryData />
 
         <h3 className="text-lg font-medium mb-2">Server Logs</h3>
         <p className="text-muted-foreground leading-relaxed">
@@ -1616,16 +1606,7 @@ function GenZContent() {
         </p>
 
         <h3 className="text-lg font-medium mb-2">when things go wrong 💀</h3>
-        <p className="text-muted-foreground leading-relaxed mb-4">
-          Sentry catches app errors. it might grab ur account ID, browser type,
-          OS, and the URL that caused the chaos. no passwords, no payment info.
-          just vibes and stack traces. errors in our Discord bot, and in what
-          our site and servers do for it, can also hold the ID of a server,
-          channel, message or ticket and ur Discord ID, but not the text of ur
-          messages. said yes to cookies? Sentry might also record a replay of a
-          visit where something breaks so we can see how the bug happened. all
-          text is masked, images + video blocked. said no? zero replays.
-        </p>
+        <GenZSentryData />
 
         <h3 className="text-lg font-medium mb-2">server logs</h3>
         <p className="text-muted-foreground leading-relaxed">

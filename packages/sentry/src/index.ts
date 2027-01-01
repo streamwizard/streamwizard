@@ -272,12 +272,15 @@ export function createErrorLimiter(options: ErrorLimiterOptions): (event: Event)
   };
 }
 
-// Production sends errors and logs, no traces: span attributes still hold
-// addresses with overlay slugs. Undefined, not 0: with 0 the SDK still follows a
-// caller that sampled its own trace. Staging sends one in five, because all of
-// them together are more spans than our Sentry plan includes.
-function tracesSampleRate(environment: string): number | undefined {
-  if (environment === "production") return undefined;
+// The apps that send traces from production: what a streamer waits for.
+const TRACED_IN_PRODUCTION = new Set(["rest-api", "web-streamwizard"]);
+
+// Our Sentry plan includes 5 million spans a month, for everything together.
+// So staging sends one trace in five, and production one in twenty of two apps.
+// Undefined, not 0, for the others: with 0 the SDK still follows a caller that
+// sampled its own trace.
+function tracesSampleRate(environment: string, service: string): number | undefined {
+  if (environment === "production") return TRACED_IN_PRODUCTION.has(service) ? 0.05 : undefined;
   return environment === "staging" ? 0.2 : 1;
 }
 
@@ -303,7 +306,7 @@ export function getSentryOptions(config: SentryConfig) {
     // every event would be tagged with a release that matches no uploaded
     // source map. Undefined lets the SDK fall back to what the bundler injected.
     release: process.env.SENTRY_RELEASE || undefined,
-    tracesSampleRate: tracesSampleRate(environment),
+    tracesSampleRate: tracesSampleRate(environment, config.service),
     enableLogs: true,
     sendDefaultPii: false,
     initialScope: {
