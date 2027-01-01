@@ -487,4 +487,23 @@ class LiveSessionApiTest {
         assertTrue(session.secret.all { it == 0.toByte() })
         assertEquals(32, session.secret.size)
     }
+
+    @Test
+    fun `the stream id and recovering are sent, and left out when there are none`() = runTest {
+        api { created(body()) }.createSession(null, streamId = "s-1", recovering = true)
+        assertEquals("""{"stream_id":"s-1","recovering":true}""", (requests.last().body as TextContent).text)
+        api { created(body()) }.createSession(null, streamId = "s-1")
+        assertEquals("""{"stream_id":"s-1"}""", (requests.last().body as TextContent).text)
+    }
+
+    @Test
+    fun `only 409 live_elsewhere means another phone, any other 409 and a 404 are failures`() = runTest {
+        val conflict = HttpStatusCode.Conflict
+        val elsewhere = """{"error":"Another phone is live with this stream key","code":"live_elsewhere"}"""
+        assertEquals(LiveSessionResult.LiveElsewhere, api { respond(elsewhere, conflict) }.createSession(null))
+        for (b in listOf("""{"code":"other"}""", "{}", "not json")) {
+            assertEquals(b, LiveSessionResult.Failure, api { respond(b, conflict) }.createSession(null))
+        }
+        assertEquals(LiveSessionResult.Failure, api { respond(elsewhere, HttpStatusCode.NotFound) }.createSession(null))
+    }
 }

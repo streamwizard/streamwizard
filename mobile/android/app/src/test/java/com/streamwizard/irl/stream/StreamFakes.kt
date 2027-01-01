@@ -232,6 +232,9 @@ class FakeSessionApi : LiveSessionClient {
     /** Every [createSession] call's asked auto-grow max (SWIRL-392; null: off). The answer grants it. */
     val createMaxes = CopyOnWriteArrayList<Int?>()
 
+    /** Every [createSession] call's stream id and whether the app asked by itself (SW-882). */
+    val createStreams = CopyOnWriteArrayList<Pair<String?, Boolean>>()
+
     /** The `stream_key_id` the created sessions answer with (SWIRL-400); by default the sent one. */
     @Volatile var answerKeyId: ((String?) -> String?) = { it }
 
@@ -243,7 +246,10 @@ class FakeSessionApi : LiveSessionClient {
 
     override suspend fun listRegions(): RegionsResult = regions
 
-    override suspend fun createSession(streamKeyId: String?, region: String?, latencyMs: Int?, latencyMaxMs: Int?): LiveSessionResult {
+    override suspend fun createSession(
+        streamKeyId: String?, region: String?, latencyMs: Int?, latencyMaxMs: Int?, streamId: String?, recovering: Boolean,
+    ): LiveSessionResult {
+        createStreams += streamId to recovering
         createKeys += streamKeyId
         createRegions += region
         createLatencies += latencyMs

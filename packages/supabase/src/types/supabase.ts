@@ -5693,6 +5693,7 @@ export type Database = {
           secret_ciphertext: string
           secret_iv: string
           secret_tag: string
+          stream_id: string | null
           user_id: string
           wire_id: string
         }
@@ -5711,6 +5712,7 @@ export type Database = {
           secret_ciphertext: string
           secret_iv: string
           secret_tag: string
+          stream_id?: string | null
           user_id: string
           wire_id: string
         }
@@ -5729,6 +5731,7 @@ export type Database = {
           secret_ciphertext?: string
           secret_iv?: string
           secret_tag?: string
+          stream_id?: string | null
           user_id?: string
           wire_id?: string
         }
@@ -9966,9 +9969,11 @@ export type Database = {
           p_lifetime_s?: number
           p_node_id?: string
           p_protocol_version: number
+          p_recovering?: boolean
           p_secret_ciphertext: string
           p_secret_iv: string
           p_secret_tag: string
+          p_stream_id?: string
           p_stream_key_hash: string
           p_user_id: string
           p_wire_id: string

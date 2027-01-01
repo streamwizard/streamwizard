@@ -17,6 +17,9 @@ enum class RecoveryState(val label: String?) {
 
     /** The request failed as not signed in; paused until the account token is fresh again. */
     LOGIN_EXPIRED("reconnect paused: login expired"),
+
+    /** Another phone went live with the same ingest key (SW-882); this one waits for the person. */
+    LIVE_ELSEWHERE("live on another phone"),
 }
 
 /**
@@ -53,6 +56,12 @@ enum class RecoveryState(val label: String?) {
  * signed in pauses recovery ([RecoveryState.LOGIN_EXPIRED]) until the token health is Ok with a
  * different value than at the failure, i.e. after a successful refresh or a new sign-in
  * (SWIRL-94's refresh logic does that; repeating 401s would get the IP blocked).
+ *
+ * A request refused because another phone is live with the key (SW-882) ends recovery
+ * ([RecoveryState.LIVE_ELSEWHERE]): asking on would take the stream from that phone, which would
+ * then take it back, and so on. Only a person takes it back ([takeOver]), and that counts for one
+ * request: a retry after a lost answer is the app asking by itself again, so it can't take the
+ * stream from a phone that went live in the meantime.
  *
  * Pure and single-threaded: the caller feeds the inputs and the time (milliseconds of one
  * monotonic clock; [NetworkStatus.sinceUs] is converted) and calls [poll].
@@ -94,6 +103,13 @@ class SessionRecovery(
     /** A request ended without a definite answer: request again even if the old sender connects. */
     private var committed = false
 
+    /** Another phone has the stream: no requests until [takeOver] or a new stream. */
+    private var elsewhere = false
+
+    /** A person wants the stream on this phone: the next request may end the other phone's. */
+    var takingOver = false
+        private set
+
     /** Token health when a request failed as not signed in; null while not paused for that. */
     private var loginPausedAt: TokenHealth? = null
 
@@ -113,6 +129,8 @@ class SessionRecovery(
         linksAlive = 0
         inFlight = false
         committed = false
+        elsewhere = false
+        takingOver = false
         recovering = false
         attempts = 0
         notBeforeMs = 0
@@ -127,13 +145,14 @@ class SessionRecovery(
     /**
      * The current sender's state at [nowMs]. A connected sender ends recovery (and a login pause),
      * unless a request is in flight or one ended without a definite answer: then the stream is
-     * committed to a new session.
+     * committed to a new session, or another phone has the stream (our session is revoked, the
+     * ingest just has not noticed yet).
      */
     fun onUplink(state: UplinkState, nowMs: Long) {
         uplinkState = state
         if (state != UplinkState.CONNECTED) return
         connectedAtMs = nowMs
-        if (!inFlight && !committed) {
+        if (!inFlight && !committed && !elsewhere && !takingOver) {
             recovering = false
             attempts = 0
             notBeforeMs = 0
@@ -186,13 +205,23 @@ class SessionRecovery(
     /** Whether a network has been usable, without a change, for [networkStableMs]. */
     fun networkStable(nowMs: Long): Boolean = network.usable && nowMs - network.sinceUs / 1_000 >= networkStableMs
 
+    /** The person chose to stream on this phone: ask once more, as soon as the network allows it. */
+    fun takeOver() {
+        if (!elsewhere) return
+        elsewhere = false
+        takingOver = true
+        recovering = true
+        attempts = 0
+        notBeforeMs = 0
+    }
+
     /**
      * True when a new session must be requested now; the request is then in flight (the caller
      * must report [onSwitched] or [onRequestFailed]). False while one is in flight.
      */
     fun poll(nowMs: Long): Boolean {
-        if (inFlight || loginPausedAt != null || nowMs < notBeforeMs || nowMs < retryAfterUntilMs) return false
-        if (!(committed || answerLost(nowMs)) || !networkStable(nowMs)) return false
+        if (inFlight || elsewhere || loginPausedAt != null || nowMs < notBeforeMs || nowMs < retryAfterUntilMs) return false
+        if (!(committed || takingOver || answerLost(nowMs)) || !networkStable(nowMs)) return false
         inFlight = true
         recovering = true
         attempts++
@@ -204,6 +233,7 @@ class SessionRecovery(
         check(inFlight) { "onSwitched without a request" }
         inFlight = false
         committed = false
+        takingOver = false
         switches++
         uplinkState = UplinkState.STARTING
         uplinkSinceMs = nowMs
@@ -216,16 +246,28 @@ class SessionRecovery(
     /**
      * The request failed at [nowMs]: no session ([loginExpired] when not signed in, [retryAfterMs]
      * from a 429, [unknown] without a definite answer: the server may have created a session and
-     * revoked ours, so the stream stays committed), or the new session's sender did not start.
+     * revoked ours, so the stream stays committed; [liveElsewhere]: another phone has the stream),
+     * or the new session's sender did not start.
      */
-    fun onRequestFailed(nowMs: Long, retryAfterMs: Long = 0, loginExpired: Boolean = false, unknown: Boolean = false) {
+    fun onRequestFailed(
+        nowMs: Long,
+        retryAfterMs: Long = 0,
+        loginExpired: Boolean = false,
+        unknown: Boolean = false,
+        liveElsewhere: Boolean = false,
+    ) {
         check(inFlight) { "onRequestFailed without a request" }
         inFlight = false
         failures++
         notBeforeMs = nowMs + backoffMs(attempts)
         retryAfterUntilMs = nowMs + retryAfterMs
         if (loginExpired) loginPausedAt = tokenHealth
+        takingOver = false
         if (unknown) committed = true
+        if (liveElsewhere) {
+            elsewhere = true
+            committed = false
+        }
         attemptEnded()
     }
 
@@ -246,6 +288,7 @@ class SessionRecovery(
     /** Never [RecoveryState.NONE] between a request and a connected sender. */
     fun state(nowMs: Long): RecoveryState = when {
         loginPausedAt != null -> RecoveryState.LOGIN_EXPIRED
+        elsewhere -> RecoveryState.LIVE_ELSEWHERE
         // Committed, but the stream is flowing: the next request goes out without alarming the streamer.
         committed && uplinkState == UplinkState.CONNECTED -> RecoveryState.NONE
         inFlight -> RecoveryState.NEW_SESSION

@@ -28,6 +28,7 @@ import com.streamwizard.irl.stream.setMicGainDb
 import com.streamwizard.irl.stream.setNoiseReduction
 import com.streamwizard.irl.stream.startPreview
 import com.streamwizard.irl.stream.stopPreview
+import com.streamwizard.irl.stream.streamHere
 import com.streamwizard.irl.stream.toggleStreamCover
 import com.streamwizard.irl.ui.screens.live.canvas.LayoutCanvasControl
 import com.streamwizard.irl.ui.screens.settings.OverlayEditor
@@ -225,6 +226,9 @@ class LiveViewModel(
 
     /** The link sheet's "Back to normal delay" (SWIRL-391). */
     fun resetDelay() = controller.resetDelay()
+
+    /** The live-on-another-phone banner's "Stream here instead" (SW-882). */
+    fun streamHere() = controller.streamHere()
 
     /** Mic level, gain and noise reduction (SWIRL-116). */
     val audio = LiveAudioActions(

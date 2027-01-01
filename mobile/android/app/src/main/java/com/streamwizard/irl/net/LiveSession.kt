@@ -60,6 +60,12 @@ class LiveSession(
     @Volatile var askedLatencyMaxMs: Int? = null
 
     /**
+     * The stream this session belongs to (SW-882): a random UUID made when a person goes live, the
+     * same for every session recovery moves the stream to. Null: none was sent.
+     */
+    @Volatile var streamId: String? = null
+
+    /**
      * Whether an unused session can still be streamed on with the saved [delayMs], [keyId] and
      * auto-grow [latencyMaxMs] (SWIRL-374, SWIRL-400, SWIRL-392: they may have changed since Get
      * session). Compared with what was asked, not the answer, so a capped answer does not recreate
@@ -129,6 +135,9 @@ sealed interface LiveSessionResult {
 
     /** 422 `key_required` (SWIRL-400): the account has several keys and none was sent. */
     data object KeyRequired : LiveSessionResult
+
+    /** 409 `live_elsewhere` (SW-882): a recovering stream asked while another phone is live with the key. */
+    data object LiveElsewhere : LiveSessionResult
     data class RateLimited(val retryAfterSeconds: Int?) : LiveSessionResult
     data object NotSignedIn : LiveSessionResult
     data object Unavailable : LiveSessionResult

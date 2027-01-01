@@ -89,6 +89,8 @@ liveSessionRoutes.post("/sessions", trackLiveFailures("create"), supabaseAuth(),
     region: body.region,
     latencyMs: body.latency_ms,
     latencyMaxMs: body.latency_max_ms,
+    streamId: body.stream_id,
+    recovering: body.recovering,
   });
   if (result.ok) return c.json(result.session, 201);
   return refuse(c, result, {
@@ -97,6 +99,8 @@ liveSessionRoutes.post("/sessions", trackLiveFailures("create"), supabaseAuth(),
     invalid_key: [{ error: "Invalid stream key", code: "invalid_key" }, 403],
     no_key: [{ error: "No ingest key on this account", code: "no_key" }, 422],
     key_required: [{ error: "Pick an ingest key", code: "key_required" }, 422],
+    // The app stops its recovery on this code.
+    live_elsewhere: [{ error: "Another phone is live with this stream key", code: "live_elsewhere" }, 409],
     failed: [{ error: "Could not start the session" }, 500],
   });
 });

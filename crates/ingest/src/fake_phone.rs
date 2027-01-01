@@ -87,7 +87,7 @@ pub use clip::{MediaError, MediaFrame, every_nth_audio, jitter_video_ts, load_av
 pub use driver::run;
 pub use session_api::{
     CreateError, FALLBACK_LATENCY_US, IssuedSession, RenewError, RenewedSession, SessionExpiry,
-    create_session, renew_session,
+    StreamClaim, create_session, random_stream_id, renew_session,
 };
 #[cfg(test)]
 use session_api::{WireIssued, parse_issued, parse_renewed};

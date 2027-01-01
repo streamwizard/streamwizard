@@ -12,6 +12,9 @@ pub struct SessionRequest {
     /// Wanted latency budget sent with each create (SWIRL-374); `None`
     /// sends none (the rest-api default).
     pub latency_ms: Option<u32>,
+    /// This stream's id ([`random_stream_id`]), sent with each create while
+    /// recovering (SW-882); `None` sends none, like an older app.
+    pub stream_id: Option<String>,
 }
 
 impl fmt::Debug for SessionRequest {
@@ -22,6 +25,7 @@ impl fmt::Debug for SessionRequest {
             .field("stream_key", &"[REDACTED]")
             .field("to_override", &self.to_override)
             .field("latency_ms", &self.latency_ms)
+            .field("stream_id", &self.stream_id)
             .finish()
     }
 }
@@ -266,6 +270,8 @@ pub struct FakePhoneReport {
     /// New sessions requested from rest-api (recovery).
     pub session_requests: u64,
     pub session_request_failures: u64,
+    /// Recovery ended because another phone is live with the stream key.
+    pub live_elsewhere: bool,
     /// Recovery switches to a new session (`sessions.len() - 1`).
     pub session_switches: u64,
     /// The session the run ended on.

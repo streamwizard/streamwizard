@@ -2,12 +2,14 @@ package com.streamwizard.irl.settings
 
 import android.content.Context
 import com.streamwizard.irl.net.IngestRegion
+import com.streamwizard.irl.net.LiveSession
 import com.streamwizard.irl.net.LiveSessionClient
 import com.streamwizard.irl.net.LiveSessionResult
 import com.streamwizard.irl.net.RegionPinger
 import com.streamwizard.irl.net.RegionsResult
 import com.streamwizard.irl.net.UdpEchoPinger
 import com.streamwizard.irl.net.fastestRegion
+import java.util.UUID
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
@@ -149,6 +151,7 @@ fun regionOptions(regions: List<IngestRegion>, savedId: String?, cached: List<In
  * it was changed meanwhile. A saved key id the server refuses (deleted key, other account) is
  * treated as not picked: asked once more without it, and dropped only when that answer is about the
  * account's keys (a session, no key, key required); otherwise the id is kept and the 403 returned.
+ * For a person who goes live: every call is a new stream (SW-882, [LiveSession.streamId]).
  */
 suspend fun LiveSessionClient.createSessionIn(
     store: IngestRegionStore,
@@ -159,9 +162,10 @@ suspend fun LiveSessionClient.createSessionIn(
     val delayMs = store.loadStreamDelayMs()
     val maxMs = store.autoGrowMaxMs()
     var keyId = store.loadKeyId()
-    var result = createSession(keyId, region, delayMs, maxMs)
+    val streamId = UUID.randomUUID().toString()
+    var result = createSession(keyId, region, delayMs, maxMs, streamId)
     if (keyId != null && result == LiveSessionResult.InvalidStreamKey) {
-        val retry = createSession(null, region, delayMs, maxMs)
+        val retry = createSession(null, region, delayMs, maxMs, streamId)
         // Only an answer about the account's keys proves the id was the problem; 429, 503 or a network error prove nothing.
         if (retry is LiveSessionResult.Success || retry == LiveSessionResult.NoKey || retry == LiveSessionResult.KeyRequired) {
             if (store.loadKeyId() == keyId) store.saveKeyId(null)
@@ -173,6 +177,7 @@ suspend fun LiveSessionClient.createSessionIn(
         it.askedLatencyMs = delayMs
         it.askedLatencyMaxMs = maxMs
         it.askedKeyId = keyId
+        it.streamId = streamId
         // The server names the key it used (also an auto-picked one); an older one does not.
         if (it.keyId == null) it.keyId = keyId
     }

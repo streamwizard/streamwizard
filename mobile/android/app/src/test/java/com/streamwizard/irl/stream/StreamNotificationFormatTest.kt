@@ -77,6 +77,7 @@ class StreamNotificationFormatTest {
         assertEquals("reconnecting: new session · 12:34", streamNotificationText(st.copy(recovery = RecoveryState.NEW_SESSION)))
         assertEquals("waiting for network · 12:34", streamNotificationText(st.copy(recovery = RecoveryState.WAITING_FOR_NETWORK)))
         assertEquals("reconnect paused: login expired · 12:34", streamNotificationText(st.copy(recovery = RecoveryState.LOGIN_EXPIRED)))
+        assertEquals("live on another phone · 12:34", streamNotificationText(st.copy(recovery = RecoveryState.LIVE_ELSEWHERE)))
         for (r in RecoveryState.entries.filter { it != RecoveryState.NONE }) {
             assertFalse(streamNotificationText(st.copy(recovery = r)).contains("connected"))
             assertTrue("posted at once", streamNotificationKey(st) != streamNotificationKey(st.copy(recovery = r)))

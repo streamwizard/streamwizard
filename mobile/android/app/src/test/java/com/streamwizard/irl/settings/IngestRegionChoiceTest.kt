@@ -14,6 +14,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -199,15 +201,30 @@ class IngestRegionChoiceTest {
     fun `a refused saved key id is asked once more without it and dropped`() = runTest {
         val api = FakeSessionApi()
         val refusing = object : LiveSessionClient by api {
-            override suspend fun createSession(streamKeyId: String?, region: String?, latencyMs: Int?, latencyMaxMs: Int?) =
+            override suspend fun createSession(streamKeyId: String?, region: String?, latencyMs: Int?, latencyMaxMs: Int?, streamId: String?, recovering: Boolean) =
                 if (streamKeyId != null) LiveSessionResult.InvalidStreamKey.also { api.createKeys += streamKeyId }
-                else api.createSession(null, region, latencyMs, latencyMaxMs)
+                else api.createSession(null, region, latencyMs, latencyMaxMs, streamId, recovering)
         }
         val store = InMemoryIngestRegions(keyId = "gone")
         val r = refusing.createSessionIn(store) as LiveSessionResult.Success
         assertEquals(listOf<String?>("gone", null), api.createKeys)
         assertNull(store.loadKeyId())
         assertNull(r.session.keyId)
+    }
+
+    @Test
+    fun `every go live is a new stream, also its second try without the key id`() = runTest {
+        val api = FakeSessionApi()
+        val first = (api.createSessionIn(InMemoryIngestRegions()) as LiveSessionResult.Success).session
+        val second = (api.createSessionIn(InMemoryIngestRegions()) as LiveSessionResult.Success).session
+        assertEquals(listOf(first.streamId to false, second.streamId to false), api.createStreams)
+        assertNotNull(first.streamId)
+        assertNotEquals(first.streamId, second.streamId)
+
+        val refused = FakeSessionApi().apply { createResult = LiveSessionResult.InvalidStreamKey }
+        refused.createSessionIn(InMemoryIngestRegions(keyId = "gone"))
+        assertEquals(2, refused.createStreams.size)
+        assertEquals(1, refused.createStreams.toSet().size)
     }
 
     @Test
@@ -223,7 +240,7 @@ class IngestRegionChoiceTest {
     fun `a 403 key id whose retry says nothing about keys (429) is kept and the 403 returned`() = runTest {
         val api = FakeSessionApi()
         val refusing = object : LiveSessionClient by api {
-            override suspend fun createSession(streamKeyId: String?, region: String?, latencyMs: Int?, latencyMaxMs: Int?): LiveSessionResult {
+            override suspend fun createSession(streamKeyId: String?, region: String?, latencyMs: Int?, latencyMaxMs: Int?, streamId: String?, recovering: Boolean): LiveSessionResult {
                 api.createKeys += streamKeyId
                 return if (streamKeyId != null) LiveSessionResult.InvalidStreamKey else LiveSessionResult.RateLimited(30)
             }
@@ -238,7 +255,7 @@ class IngestRegionChoiceTest {
     fun `a retry that says the account needs a pick drops the refused id`() = runTest {
         val api = FakeSessionApi()
         val refusing = object : LiveSessionClient by api {
-            override suspend fun createSession(streamKeyId: String?, region: String?, latencyMs: Int?, latencyMaxMs: Int?) =
+            override suspend fun createSession(streamKeyId: String?, region: String?, latencyMs: Int?, latencyMaxMs: Int?, streamId: String?, recovering: Boolean) =
                 if (streamKeyId != null) LiveSessionResult.InvalidStreamKey else LiveSessionResult.KeyRequired
         }
         val store = InMemoryIngestRegions(keyId = "gone")

@@ -159,6 +159,13 @@ class LiveFormatTest {
     }
 
     @Test
+    fun `live on another phone has a button to stream here`() {
+        val banner = troubleBanner(live(wifi, recovery = RecoveryState.LIVE_ELSEWHERE))!!
+        assertEquals("You're live on another phone", banner.title)
+        assertEquals("Stream here instead", banner.action?.label)
+    }
+
+    @Test
     fun `other recovery says it in plain words, never the raw error, and has no button`() {
         val reconnecting = TroubleBanner("Reconnecting", "Connection to the server dropped. Reconnecting…", tone = NoticeTone.ERROR)
         val switching = live(wifi, recovery = RecoveryState.NEW_SESSION).copy(recoveryMessage = "HTTP 503: upstream connect error")

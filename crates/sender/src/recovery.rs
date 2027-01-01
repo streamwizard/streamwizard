@@ -45,6 +45,11 @@
 //!   again, until a new session is started.
 //! - "Not signed in" (the access token was refused) pauses recovery until
 //!   the login is refreshed ([`Recovery::pause`], [`Recovery::resume`]).
+//! - "Live on another phone" ([`Recovery::live_elsewhere`]: another stream
+//!   has the stream key's open session, SW-882) ends recovery. Asking again
+//!   would only take the stream from the other phone, which would then take
+//!   it back, and so on. In the app a person can still take the stream over
+//!   with a button; this copy of the policy has no such call.
 //!
 //! The switch itself (the caller's job): get the new session (id, secret,
 //! ingest address) exactly as at stream start, stop the old sender (its
@@ -123,6 +128,8 @@ pub struct Recovery {
     /// A request's outcome is unknown (our session may be revoked): request
     /// again even if the old sender answers, until a session is started.
     committed: bool,
+    /// Another stream has the key's open session: no more requests.
+    elsewhere: bool,
 }
 
 fn us(d: Duration) -> u64 {
@@ -148,6 +155,7 @@ impl Recovery {
             requests: 0,
             paused: false,
             committed: false,
+            elsewhere: false,
         }
     }
 
@@ -214,6 +222,7 @@ impl Recovery {
     pub fn should_request(&self, now_us: u64) -> bool {
         !self.in_flight
             && !self.paused
+            && !self.elsewhere
             && now_us >= self.next_attempt_us
             && now_us >= self.retry_after_until_us
             && (self.committed || self.no_answer(now_us))
@@ -224,7 +233,7 @@ impl Recovery {
     /// new report, for a timer; `None` while it waits for a report (a state
     /// or network change) or a request is in flight.
     pub fn next_check_us(&self) -> Option<u64> {
-        if self.in_flight || self.paused {
+        if self.in_flight || self.paused || self.elsewhere {
             return None;
         }
         let answer_at = match self.state {
@@ -295,6 +304,18 @@ impl Recovery {
 
     pub fn paused(&self) -> bool {
         self.paused
+    }
+
+    /// The request was refused because another stream has the key's open
+    /// session: no more requests, whatever the old sender reports.
+    pub fn live_elsewhere(&mut self) {
+        self.in_flight = false;
+        self.committed = false;
+        self.elsewhere = true;
+    }
+
+    pub fn is_live_elsewhere(&self) -> bool {
+        self.elsewhere
     }
 
     /// The new session's sender started at `now_us` (the old one is

@@ -76,6 +76,12 @@ internal class SessionSwitcher(
         publish()
     }
 
+    /** The person wants the stream on this phone, not on the other one (SW-882); the next [tick] asks. */
+    fun streamHere() {
+        policy.takeOver()
+        publish()
+    }
+
     /**
      * [current] stops. A switch is not cancelled: after its next step it sees that the stream is
      * gone, and wipes and ends a session it got. Once its new stream took over, that is [current]
@@ -95,17 +101,26 @@ internal class SessionSwitcher(
      */
     private suspend fun switch(old: Stream) {
         // The old session's key, region, delay and auto-grow max, not the saved choices: a choice changed while live applies from the next stream.
-        val result = api.createSession(old.session.keyId, old.session.region, old.session.latencyMs, old.session.latencyMaxMs)
+        val streamId = old.session.streamId
+        val takingOver = policy.takingOver
+        val result = api.createSession(
+            old.session.keyId, old.session.region, old.session.latencyMs, old.session.latencyMaxMs,
+            streamId, recovering = streamId != null && !takingOver,
+        )
         if (result !is LiveSessionResult.Success) {
             if (owner.stream !== old) return
             val why = describeSessionResult(result)
             val retryAfterMs = (result as? LiveSessionResult.RateLimited)?.retryAfterSeconds?.let { it * 1_000L } ?: 0
             // Failure: network error, timeout, 5xx or bad body; the server may have created a session and revoked ours.
-            failed(why, retryAfterMs, loginExpired = result == LiveSessionResult.NotSignedIn, unknown = result == LiveSessionResult.Failure)
+            val unknown = result == LiveSessionResult.Failure
+            // A refused take-over changed nothing on the server: the other phone still has the stream, and the button comes back.
+            val elsewhere = result == LiveSessionResult.LiveElsewhere || (takingOver && !unknown)
+            failed(why, retryAfterMs, loginExpired = result == LiveSessionResult.NotSignedIn, unknown, elsewhere)
             return
         }
         val s = result.session
         if (s.keyId == null) s.keyId = old.session.keyId
+        s.streamId = streamId
         val answer = SessionAnswer.now(s, context)
         if (owner.stream !== old) {
             owner.abandon(s)
@@ -151,7 +166,7 @@ internal class SessionSwitcher(
         if (owner.stream !== next) return // stopped: next is torn down and its session ended there
         if (!started) {
             // The secret is spent: the next attempt needs yet another session.
-            failed(uplink.status.value.error ?: "sender did not start", 0, loginExpired = false, unknown = false)
+            failed(uplink.status.value.error ?: "sender did not start", 0, loginExpired = false, unknown = false, liveElsewhere = false)
             return
         }
         owner.onUplinkStarted(uplink)
@@ -169,9 +184,9 @@ internal class SessionSwitcher(
         publish()
     }
 
-    private fun failed(why: String, retryAfterMs: Long, loginExpired: Boolean, unknown: Boolean) {
+    private fun failed(why: String, retryAfterMs: Long, loginExpired: Boolean, unknown: Boolean, liveElsewhere: Boolean) {
         replacing = null
-        policy.onRequestFailed(context.nowMs, retryAfterMs, loginExpired, unknown)
+        policy.onRequestFailed(context.nowMs, retryAfterMs, loginExpired, unknown, liveElsewhere)
         context.log("new session failed: $why")
         context.state.update { it.copy(recoveryMessage = why) }
         publish()
@@ -189,3 +204,6 @@ internal class SessionSwitcher(
         }
     }
 }
+
+/** "Stream here instead" while another phone is live with the ingest key (SW-882). Main thread. */
+fun StreamController.streamHere() = switcher.streamHere()

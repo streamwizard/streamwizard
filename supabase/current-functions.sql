@@ -4755,7 +4755,7 @@ AS $function$BEGIN
 END;$function$
 ;
 
-CREATE OR REPLACE FUNCTION public.create_live_session(p_user_id uuid, p_key_id uuid, p_stream_key_hash text, p_wire_id text, p_secret_ciphertext text, p_secret_iv text, p_secret_tag text, p_protocol_version smallint, p_created_ip inet DEFAULT NULL::inet, p_lifetime_s integer DEFAULT 86400, p_latency_ms integer DEFAULT NULL::integer, p_node_id uuid DEFAULT NULL::uuid, p_latency_max_ms integer DEFAULT NULL::integer)
+CREATE OR REPLACE FUNCTION public.create_live_session(p_user_id uuid, p_key_id uuid, p_stream_key_hash text, p_wire_id text, p_secret_ciphertext text, p_secret_iv text, p_secret_tag text, p_protocol_version smallint, p_created_ip inet DEFAULT NULL::inet, p_lifetime_s integer DEFAULT 86400, p_latency_ms integer DEFAULT NULL::integer, p_node_id uuid DEFAULT NULL::uuid, p_latency_max_ms integer DEFAULT NULL::integer, p_stream_id uuid DEFAULT NULL::uuid, p_recovering boolean DEFAULT false)
  RETURNS TABLE(wire_id text, expires_at timestamp with time zone, latency_ms integer, latency_max_ms integer)
  LANGUAGE plpgsql
  SET search_path TO ''
@@ -4771,6 +4771,9 @@ BEGIN
      AND (p_latency_ms IS NULL OR p_latency_max_ms < p_latency_ms OR p_latency_max_ms > 10000) THEN
     RAISE EXCEPTION 'p_latency_max_ms must be p_latency_ms..10000 ms' USING ERRCODE = '22023';
   END IF;
+  IF p_recovering AND p_stream_id IS NULL THEN
+    RAISE EXCEPTION 'p_recovering needs p_stream_id' USING ERRCODE = '22023';
+  END IF;
 
   PERFORM 1
   FROM public.ingest_stream_keys k
@@ -4783,6 +4786,19 @@ BEGIN
     RETURN;
   END IF;
 
+  -- A session without a stream id is another stream's too: this one sends its id.
+  IF p_recovering AND EXISTS (
+    SELECT 1
+    FROM public.live_sessions s
+    WHERE s.key_id = p_key_id
+      AND s.revoked_at IS NULL
+      AND s.ended_at IS NULL
+      AND s.expires_at > now()
+      AND s.stream_id IS DISTINCT FROM p_stream_id
+  ) THEN
+    RAISE EXCEPTION 'another stream has the open session of this key' USING ERRCODE = 'LS409';
+  END IF;
+
   UPDATE public.live_sessions s
   SET revoked_at = now()
   WHERE s.key_id = p_key_id
@@ -4792,10 +4808,10 @@ BEGIN
   RETURN QUERY
   INSERT INTO public.live_sessions AS s
     (wire_id, user_id, key_id, secret_ciphertext, secret_iv, secret_tag, protocol_version, created_ip,
-     expires_at, latency_ms, node_id, latency_max_ms)
+     expires_at, latency_ms, node_id, latency_max_ms, stream_id)
   VALUES
     (p_wire_id, p_user_id, p_key_id, p_secret_ciphertext, p_secret_iv, p_secret_tag, p_protocol_version, p_created_ip,
-     now() + p_lifetime_s * interval '1 second', p_latency_ms, p_node_id, p_latency_max_ms)
+     now() + p_lifetime_s * interval '1 second', p_latency_ms, p_node_id, p_latency_max_ms, p_stream_id)
   RETURNING s.wire_id, s.expires_at, s.latency_ms, s.latency_max_ms;
 END;
 $function$

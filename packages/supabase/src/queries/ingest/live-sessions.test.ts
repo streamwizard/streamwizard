@@ -27,11 +27,13 @@ const insert = {
   latency_ms: 2000,
   latency_max_ms: null,
   node_id: null,
+  stream_id: null,
+  recovering: false,
 };
 const created = { wire_id: WIRE, expires_at: "2026-12-09T10:00:00+00:00", latency_ms: 2000, latency_max_ms: null };
 
 describe("createLiveSession", () => {
-  const send = async (extra: Partial<typeof insert> | { node_id: string } | { latency_max_ms: number } = {}) => {
+  const send = async (extra: Partial<typeof insert> | { node_id: string } | { latency_max_ms: number } | { stream_id: string } = {}) => {
     const { client, requests } = createAnsweringClient([{ data: [created] }]);
     expect(await createLiveSession(client, { ...insert, ...extra })).toEqual(created);
     expect(requests).toHaveLength(1);
@@ -39,7 +41,7 @@ describe("createLiveSession", () => {
     return requests[0]!.body as Record<string, unknown>;
   };
 
-  test("sends the key's hash, and no node or ceiling when there is none", async () => {
+  test("sends the key's hash, and no node, ceiling or stream when there is none", async () => {
     expect(await send()).toEqual({
       p_user_id: USER,
       p_key_id: insert.key_id,
@@ -52,12 +54,20 @@ describe("createLiveSession", () => {
       p_created_ip: null,
       p_lifetime_s: 600,
       p_latency_ms: 2000,
+      p_recovering: false,
     });
   });
 
   test("passes the node id as p_node_id and the ceiling as p_latency_max_ms", async () => {
     expect((await send({ node_id: NODE })).p_node_id).toBe(NODE);
     expect((await send({ latency_max_ms: 8000 })).p_latency_max_ms).toBe(8000);
+  });
+
+  test("passes the phone's stream id, and says when another stream is live", async () => {
+    expect((await send({ stream_id: NODE })).p_stream_id).toBe(NODE);
+    const { client, requests } = createAnsweringClient([{ error: { code: "LS409" } }]);
+    expect(await createLiveSession(client, { ...insert, stream_id: NODE, recovering: true })).toBe("live_elsewhere");
+    expect(requests[0]!.body).toMatchObject({ p_stream_id: NODE, p_recovering: true });
   });
 
   test("null when the key changed meanwhile, and says when the wire id is taken", async () => {

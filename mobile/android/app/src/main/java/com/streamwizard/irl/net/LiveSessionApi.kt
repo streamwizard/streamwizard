@@ -28,6 +28,10 @@ private data class CreateSessionRequest(
     @SerialName("latency_ms") val latencyMs: Int? = null,
     /** Auto-grow delay on (SWIRL-392): the most the delay may grow to. Null (off) stays out of the body. */
     @SerialName("latency_max_ms") val latencyMaxMs: Int? = null,
+    /** Which stream asks (SW-882). */
+    @SerialName("stream_id") val streamId: String? = null,
+    /** True when the app asks by itself; false stays out of the body. */
+    val recovering: Boolean = false,
 )
 
 @Serializable
@@ -105,8 +109,19 @@ interface LiveSessionClient {
      * [region]: an id from `GET /api/live/regions`, or null for Auto (the server's default).
      * [latencyMs]: the wanted stream delay (SWIRL-374), null for the server's default.
      * [latencyMaxMs]: auto-grow delay on (SWIRL-392), the most the delay may grow to; null: off.
+     * [streamId]: the stream that asks (SW-882, [LiveSession.streamId]).
+     * [recovering]: the app asks by itself, not a person; needs [streamId]. It is then refused
+     * ([LiveSessionResult.LiveElsewhere]) while another stream has the key's open session, which any
+     * other create revokes.
      */
-    suspend fun createSession(streamKeyId: String?, region: String? = null, latencyMs: Int? = null, latencyMaxMs: Int? = null): LiveSessionResult
+    suspend fun createSession(
+        streamKeyId: String?,
+        region: String? = null,
+        latencyMs: Int? = null,
+        latencyMaxMs: Int? = null,
+        streamId: String? = null,
+        recovering: Boolean = false,
+    ): LiveSessionResult
 
     /** Ends [sessionId] (one request, or none without an access token). */
     suspend fun endSession(sessionId: String): EndSessionResult
@@ -151,17 +166,27 @@ class LiveSessionApi(
     private val keysUrl = "${restApiUrl.trimEnd('/')}/api/live/keys"
     private val cloudObsUrl = "${restApiUrl.trimEnd('/')}/api/live/cloud-obs"
 
-    override suspend fun createSession(streamKeyId: String?, region: String?, latencyMs: Int?, latencyMaxMs: Int?): LiveSessionResult = try {
+    override suspend fun createSession(
+        streamKeyId: String?,
+        region: String?,
+        latencyMs: Int?,
+        latencyMaxMs: Int?,
+        streamId: String?,
+        recovering: Boolean,
+    ): LiveSessionResult = try {
         if (!hasAccessToken()) return LiveSessionResult.NotSignedIn
         val response = client.post(baseUrl) {
             contentType(ContentType.Application.Json)
-            setBody(json.encodeToString(CreateSessionRequest.serializer(), CreateSessionRequest(streamKeyId, region, latencyMs, latencyMaxMs)))
+            val body = CreateSessionRequest(streamKeyId, region, latencyMs, latencyMaxMs, streamId, recovering)
+            setBody(json.encodeToString(CreateSessionRequest.serializer(), body))
         }
         when (response.status.value) {
             201, 200 -> parseSession(response.bodyAsText())?.let { LiveSessionResult.Success(it) }
                 ?: LiveSessionResult.Failure
             401 -> LiveSessionResult.NotSignedIn
             403 -> LiveSessionResult.InvalidStreamKey
+            // Only this code ends recovery; any other 409 is tried again.
+            409 -> if (errorCode(response.bodyAsText()) == "live_elsewhere") LiveSessionResult.LiveElsewhere else LiveSessionResult.Failure
             422 -> keyProblem(response.bodyAsText())
             429 -> LiveSessionResult.RateLimited(response.retryAfterSeconds())
             503 -> LiveSessionResult.Unavailable
