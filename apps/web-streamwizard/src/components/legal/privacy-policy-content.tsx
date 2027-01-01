@@ -4,7 +4,7 @@ import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 import { DiscordWorkflowsItem, GenZDiscordWorkflowsItem } from "./privacy-policy-discord-workflows";
 
-const LAST_UPDATED = "31 December 2026";
+const LAST_UPDATED = "1 January 2027";
 const CONTACT_EMAIL = LEGAL_CONTACT_EMAIL;
 
 function NormalContent() {
@@ -492,6 +492,11 @@ function NormalContent() {
           visit where an error occurs, so we can see what led up to a bug.
           Replays mask all text and block images and video. If you decline, no
           replay is recorded.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          For a small share of visits Sentry also measures how long our pages
+          and requests take. Such a measurement holds the page, the time it took
+          and the browser type, not your IP address or what you searched for.
         </p>
 
         <h3 className="text-lg font-medium mb-2">Server Logs</h3>
@@ -1625,6 +1630,11 @@ function GenZContent() {
           messages. said yes to cookies? Sentry might also record a replay of a
           visit where something breaks so we can see how the bug happened. all
           text is masked, images + video blocked. said no? zero replays.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          for a small share of visits Sentry also times how long our pages and
+          requests take. that holds the page, the time and ur browser type. not
+          ur IP, not what u searched for.
         </p>
 
         <h3 className="text-lg font-medium mb-2">server logs</h3>

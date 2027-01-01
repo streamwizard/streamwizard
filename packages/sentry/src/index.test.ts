@@ -324,9 +324,15 @@ describe("getSentryOptions", () => {
     expect(beforeSend(event)?.message).toBe("boom");
   });
 
-  it("sends no traces from production", () => {
-    expect(options("production", "web-overlay").tracesSampleRate).toBeUndefined();
-    expect(options("production", "rest-api").tracesSampleRate).toBeUndefined();
+  it("sends one in twenty traces from the dashboard and its API in production", () => {
+    expect(options("production", "rest-api").tracesSampleRate).toBe(0.05);
+    expect(options("production", "web-streamwizard").tracesSampleRate).toBe(0.05);
+  });
+
+  it("sends no traces from the other apps in production", () => {
+    for (const service of ["web-overlay", "web-admin", "ws-server", "discord-bot"]) {
+      expect(options("production", service).tracesSampleRate).toBeUndefined();
+    }
   });
 
   it("sends one in five traces from staging", () => {
