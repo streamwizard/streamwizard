@@ -1,6 +1,7 @@
 import { initPostHog } from "@repo/posthog";
 import { listenForBack } from "@/lib/back-guard";
 import { replayIntegrations, stopReplayBefore } from "@/lib/tracking/sentry-replay";
+import { startSentryUser } from "@/lib/tracking/sentry-user";
 import { rememberLanding } from "@/lib/tracking/signup-source";
 
 // Before anything can navigate: the page this tab opened on, with its UTM
@@ -54,6 +55,7 @@ if (process.env.NODE_ENV !== "development") {
       replaysSessionSampleRate: 0,
       replaysOnErrorSampleRate: 1.0,
     });
+    startSentryUser(Sentry);
   }));
 }
 

@@ -2,6 +2,7 @@
 
 import { User } from "@supabase/supabase-js";
 import { hasGrantedConsent, identifyUser, isInternalEmail, onConsentGranted } from "@repo/posthog";
+import { setSentryUser } from "@/lib/tracking/sentry-user";
 import React, { createContext, useContext, useEffect } from "react";
 
 export const SessionContext = createContext<User | null>(null);
@@ -34,6 +35,14 @@ export const SessionProvider = ({ children, session }: Props) => {
     if (hasGrantedConsent()) identify();
     return onConsentGranted(identify);
   }, [session]);
+
+  // Leaving the signed-in pages takes the user off again. That covers every way
+  // out: logging out, an expired session and a deleted account.
+  const userId = session?.id ?? null;
+  useEffect(() => {
+    setSentryUser(userId);
+    return () => setSentryUser(null);
+  }, [userId]);
 
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;
 };

@@ -36,3 +36,17 @@ export function stripIdentityKeys(extra: Record<string, unknown> | undefined): R
   if (!extra || !Object.keys(extra).some(isIdentityKey)) return extra;
   return Object.fromEntries(Object.entries(extra).filter(([key]) => !isIdentityKey(key)));
 }
+
+// A StreamWizard user id is a uuid. Twitch and Discord ids are numbers, so one
+// that ends up under `userId` by mistake is not taken for a user.
+const USER_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** The user of an event with nothing but the StreamWizard user id, or undefined without one. */
+export function onlyUserId(user: { id?: unknown }): { id: string } | undefined {
+  return typeof user.id === "string" && USER_ID.test(user.id) ? { id: user.id } : undefined;
+}
+
+/** Who an error was about, from the `userId` (or `user_id`) its caller reports. */
+export function reportedUser(extra: Record<string, unknown> | undefined): { id: string } | undefined {
+  return extra && onlyUserId({ id: extra.userId ?? extra.user_id });
+}

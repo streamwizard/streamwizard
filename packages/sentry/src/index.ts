@@ -8,7 +8,7 @@ import {
   type TransactionEvent,
 } from "@sentry/core";
 import { failureKey } from "./failure-key";
-import { stripIdentityKeys } from "./identity";
+import { onlyUserId, reportedUser, stripIdentityKeys } from "./identity";
 import { toSafeError } from "./safe-error";
 import { redactRestQuery, restQueryAttributes } from "./supabase";
 
@@ -108,6 +108,7 @@ function scrubEvent<T extends Event>(event: T): T {
 // it before it sends the event, so it is left alone.
 function maskEvent<T extends Event>(event: T): T {
   dropRequestSecrets(event);
+  if (event.user) event.user = onlyUserId(event.user);
   for (const key of Object.keys(event)) {
     if (key !== "sdkProcessingMetadata") assignMasked(event, key, 0);
   }
@@ -316,13 +317,14 @@ export function getSentryOptions(config: SentryConfig) {
 // whole, they carry the request config, params and headers.
 //
 // Identify a person only by their StreamWizard user id (`userId`). Twitch and
-// Discord identities, names and emails are dropped (see ./identity).
+// Discord identities, names and emails are dropped (see ./identity). The id is
+// also set as the user of the event, so an issue counts how many people it hit.
 export function reportError(error: unknown, context: string, rawExtra?: Record<string, unknown>): void {
   const safe = toSafeError(error);
   const extra = stripIdentityKeys(rawExtra);
   if (extra) console.error(`[${context}]`, extra, safe);
   else console.error(`[${context}]`, safe);
-  captureException(safe, { tags: { context }, extra });
+  captureException(safe, { tags: { context }, extra, user: reportedUser(extra) });
 }
 
 // Sentry batches events and sends them in the background, so a process that
