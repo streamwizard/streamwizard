@@ -164,7 +164,7 @@ const memory = (app: string) => ({ key: `prod:${app}`, app, env: "prod", service
 const beat = (minutesAgo: number, over = {}) => ({ service: "bot", shardId: "3", connected: true, time: ago(minutesAgo), ...over });
 
 const H = 3600;
-const backups = (snapshots: { id: string; hoursAgo: number }[], over: { pbs?: boolean; alsoInJob?: number[] } = {}): BackupPollData => {
+const backups = (snapshots: { id: string; hoursAgo: number; sizeBytes?: number | null }[], over: { pbs?: boolean; alsoInJob?: number[] } = {}): BackupPollData => {
   const health = { okAt: ago(1), attemptAt: ago(1), error: null, failingSince: null };
   const nowSec = NOW.getTime() / 1000;
   return {
@@ -178,7 +178,7 @@ const backups = (snapshots: { id: string; hoursAgo: number }[], over: { pbs?: bo
           ? null
           : {
               datastore: { totalBytes: 100, usedBytes: 10, availBytes: 90 },
-              snapshots: snapshots.map((s) => ({ type: "vm", id: s.id, time: nowSec - s.hoursAgo * H, sizeBytes: 1, comment: null, verification: "ok" as const, protected: false })),
+              snapshots: snapshots.map((s) => ({ type: "vm", id: s.id, time: nowSec - s.hoursAgo * H, sizeBytes: s.sizeBytes === undefined ? 1 : s.sizeBytes, comment: null, verification: "ok" as const, protected: false })),
               gc: { id: "nas", kind: "gc", state: "ok", stateText: "OK", lastRunAt: nowSec - H, nextRunAt: null, schedule: null },
               verifyJobs: [],
               pruneJobs: [],
@@ -416,6 +416,17 @@ const CASES: Case[] = [
   },
   backupVmCase("backup.vm_failed", noBackupsLeft),
   backupVmCase("backup.verify_failed", noBackupsLeft),
+  {
+    rule: "backup.size_drop",
+    entity: "100",
+    missing: {
+      "PBS was never read": { backups: backups([], { pbs: false }) },
+      "the newest backup has no size": { backups: backups([{ id: "100", hoursAgo: 2, sizeBytes: null }, ...[26, 50, 74].map((hoursAgo) => ({ id: "100", hoursAgo }))]) },
+      "too few earlier backups are left": { backups: backups([2, 26, 50].map((hoursAgo) => ({ id: "100", hoursAgo }))) },
+      ...noBackupsLeft,
+    },
+    good: { backups: backups([2, 26, 50, 74].map((hoursAgo) => ({ id: "100", hoursAgo }))) },
+  },
   backupVmCase("backup.job_disabled"),
   // The job is on again, whatever is left of the backups.
   { rule: "backup.job_disabled", entity: "100", missing: {}, good: noBackupsLeft["its last backup is gone"] },
