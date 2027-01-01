@@ -27,7 +27,8 @@ import type { LiveIngestEndpoint } from "@/schemas/env";
 // The sessions of the StreamWizard Live phone app. The phone names one of the
 // account's stream keys by id, never by its value, and gets a session id, a
 // secret and the address to stream to. A new session replaces the key's open
-// one.
+// one, unless the app asks by itself (recovering) and another stream has that one:
+// two phones on one key would otherwise take the stream from each other for ever.
 //
 // A session lasts LIVE_SESSION_LIFETIME_S. The phone renews it in time, which
 // moves expires_at to now plus the lifetime. The ingest node sees that the next
@@ -82,6 +83,10 @@ export interface LiveSessionRequest {
   region?: string;
   latencyMs?: number;
   latencyMaxMs?: number;
+  /** The phone's id for the stream. */
+  streamId?: string;
+  /** The app asks by itself. Needs streamId. */
+  recovering?: boolean;
 }
 
 /** What the phone gets for a new session. The app reads these names. */
@@ -101,7 +106,7 @@ interface CreatedLiveSession extends LiveSessionExpiry {
 
 export type CreateLiveSessionResult =
   | { ok: true; session: CreatedLiveSession }
-  | { ok: false; reason: "unavailable" | "invalid_key" | "no_key" | "key_required" | "failed" }
+  | { ok: false; reason: "unavailable" | "invalid_key" | "no_key" | "key_required" | "live_elsewhere" | "failed" }
   | RateLimited;
 
 /**
@@ -138,7 +143,7 @@ async function findKey(userId: string, streamKeyId: string | undefined): Promise
 const MAX_WIRE_ID_ATTEMPTS = 3;
 
 async function openSession(
-  { userId, ip, latencyMs, latencyMaxMs }: LiveSessionRequest,
+  { userId, ip, latencyMs, latencyMaxMs, streamId, recovering = false }: LiveSessionRequest,
   key: ActiveIngestKey,
   target: IngestTarget,
 ): Promise<CreateLiveSessionResult> {
@@ -160,8 +165,11 @@ async function openSession(
       latency_ms: latency,
       latency_max_ms: chooseLatencyMaxMs(latencyMaxMs, latency),
       node_id: target.node_id,
+      stream_id: streamId ?? null,
+      recovering,
     });
     if (session === "wire_id_taken") continue;
+    if (session === "live_elsewhere") return { ok: false, reason: "live_elsewhere" };
     // The key was changed or turned off after findKey() read it.
     if (!session) return { ok: false, reason: "invalid_key" };
     return {

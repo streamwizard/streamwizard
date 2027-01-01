@@ -306,7 +306,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
     column: "user_id",
     owner: "user",
     columns:
-      "id, key_id, node_id, protocol_version, latency_ms, latency_max_ms, created_ip, created_at, expires_at, ended_at, revoked_at",
+      "id, key_id, node_id, protocol_version, latency_ms, latency_max_ms, stream_id, created_ip, created_at, expires_at, ended_at, revoked_at",
     orderBy: ["id"],
   },
   {

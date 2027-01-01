@@ -30,7 +30,23 @@ fn request(mock: &MockServer) -> SessionRequest {
         stream_key: SecretString::from(STREAM_KEY),
         to_override: None,
         latency_ms: None,
+        stream_id: None,
     }
+}
+
+const STREAM_A: &str = "0b6ff6a4-5a0e-4c0c-9d5b-0f3b7a1c0a01";
+const STREAM_B: &str = "0b6ff6a4-5a0e-4c0c-9d5b-0f3b7a1c0b02";
+
+/// The body of the phone's first create request.
+async fn create_request(mock: &MockServer) -> serde_json::Value {
+    let create = mock
+        .received_requests()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .find(|r| r.method == wiremock::http::Method::POST && r.url.path() == "/api/live/sessions")
+        .expect("the create request");
+    serde_json::from_slice(&create.body).unwrap()
 }
 
 /// Packet trace files in `dir` whose name starts with `id`.
@@ -104,7 +120,7 @@ async fn phone_recovers_from_an_ingest_restart() {
     let ingest1 = TestIngest::start("recovery-restart-1", &mock, |_| {}).await;
     let addr = ingest1.addr;
     let api = MockRestApi::mount(&mock, addr).await;
-    let (a, key_a) = api.insert(OffsetDateTime::now_utc());
+    let (a, key_a) = api.insert_for(OffsetDateTime::now_utc(), Some(STREAM_A));
 
     // Long enough for the switch: it comes after 10 s of silence
     // (SWIRL-496): the sender's 3 s idle timeout, then 7 s after its last
@@ -116,6 +132,7 @@ async fn phone_recovers_from_an_ingest_restart() {
     // answers without latency_ms, so the budget stays the 2 s fallback.
     config.recovery = Some(SessionRequest {
         latency_ms: Some(7_500),
+        stream_id: Some(STREAM_A.to_owned()),
         ..request(&mock)
     });
     let phone = tokio::spawn(fake_phone::run(config));
@@ -147,14 +164,9 @@ async fn phone_recovers_from_an_ingest_restart() {
     assert_eq!(report.session_requests, 1);
     assert_eq!(report.session_request_failures, 0);
     assert_eq!(creates(&mock).await, 1);
-    let create = mock
-        .received_requests()
-        .await
-        .unwrap_or_default()
-        .into_iter()
-        .find(|r| r.method == wiremock::http::Method::POST && r.url.path() == "/api/live/sessions")
-        .expect("the create request");
-    let body: serde_json::Value = serde_json::from_slice(&create.body).unwrap();
+    let body = create_request(&mock).await;
+    assert_eq!(body["stream_id"], STREAM_A);
+    assert_eq!(body["recovering"], true);
     assert_eq!(
         body["latency_ms"], 7_500,
         "the create carries the wanted delay"
@@ -195,6 +207,44 @@ async fn phone_recovers_from_an_ingest_restart() {
     assert!(s2.frames_released > 60, "{s2:?}");
     assert_eq!(s2.frames_lost, 0, "{s2:?}");
     assert_eq!(s2.frames_late, 0, "{s2:?}");
+}
+
+/// SW-882: phone B goes live with the key phone A streams on. A asks once,
+/// hears that another phone is live and leaves B's session alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn phone_does_not_take_the_stream_back_from_another_phone() {
+    let mock = MockServer::start().await;
+    let ingest1 = TestIngest::start("recovery-elsewhere-1", &mock, |_| {}).await;
+    let addr = ingest1.addr;
+    let api = MockRestApi::mount(&mock, addr).await;
+    let (a, key_a) = api.insert_for(OffsetDateTime::now_utc(), Some(STREAM_A));
+    let mut config = phone(addr, a, key_a, 4);
+    config.recovery = Some(SessionRequest {
+        stream_id: Some(STREAM_A.to_owned()),
+        ..request(&mock)
+    });
+    let phone = tokio::spawn(fake_phone::run(config));
+    assert!(
+        wait_for(Duration::from_secs(10), || ingest1.snap().frames_released
+            > 30)
+        .await,
+        "streaming"
+    );
+
+    let (b, _) = api.insert_for(OffsetDateTime::now_utc(), Some(STREAM_B));
+    // A new ingest process looks A up again and finds it revoked.
+    ingest1.stop().await;
+    let ingest2 = TestIngest::start("recovery-elsewhere-2", &mock, |c| c.listen = addr).await;
+
+    let report: FakePhoneReport = phone.await.unwrap().expect("fake phone runs");
+    ingest2.stop().await;
+    assert!(report.live_elsewhere, "{report:?}");
+    // About 5 s of stream are left after the answer: time for a second
+    // request, whose backoff is 3 s.
+    assert_eq!(report.session_requests, 1, "{report:?}");
+    assert_eq!(creates(&mock).await, 1);
+    assert_eq!(report.sessions.len(), 1, "{report:?}");
+    assert_eq!(api.open(), [b], "B keeps the stream");
 }
 
 /// A 10 s network outage, both ways, does not cause a new session: when

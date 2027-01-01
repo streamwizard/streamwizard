@@ -139,6 +139,10 @@ fake(liveSessions, "createLiveSession", (row) => {
   }
   const key = db.keys.get(row.key_id);
   if (!key?.is_active || key.user_id !== row.user_id || key.hash !== row.stream_key_hash) return null;
+  const open = [...db.sessions.values()].filter((s) => s.key_id === row.key_id && !s.ended_at && Date.parse(s.expires_at) > Date.now());
+  if (row.recovering && open.some((s) => s.stream_id !== row.stream_id)) return "live_elsewhere";
+  // A revoked session, as far as these routes can tell.
+  for (const session of open) session.ended_at = inSeconds(0);
   const expires_at = inSeconds(row.lifetime_s);
   db.sessions.set(row.wire_id, { ...row, expires_at, ended_at: null });
   return { wire_id: row.wire_id, expires_at, latency_ms: row.latency_ms, latency_max_ms: row.latency_max_ms };

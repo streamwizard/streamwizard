@@ -21,7 +21,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use ingest::error_chain;
-use ingest::fake_phone::{self, FakePhoneConfig, SessionRequest};
+use ingest::fake_phone::{self, FakePhoneConfig, SessionRequest, StreamClaim};
 use secrecy::SecretString;
 use zeroize::Zeroizing;
 
@@ -324,7 +324,12 @@ async fn run(args: Args) -> Result<(), String> {
     let base = std::env::var("SWL_REST_API_URL").map_err(|_| "SWL_REST_API_URL is not set")?;
     let token = secret_env("SWL_ACCESS_TOKEN")?;
     let key = secret_env("SWL_STREAM_KEY")?;
-    let session = fake_phone::create_session(&base, &token, &key, args.latency_ms)
+    let stream_id = fake_phone::random_stream_id().ok_or("no random source for the stream id")?;
+    let go_live = StreamClaim {
+        stream_id: &stream_id,
+        recovering: false,
+    };
+    let session = fake_phone::create_session(&base, &token, &key, args.latency_ms, Some(go_live))
         .await
         .map_err(|e| format!("session: {}", error_chain(&e)))?;
     let latency = match session.latency_ms {
@@ -383,6 +388,7 @@ async fn run(args: Args) -> Result<(), String> {
         stream_key: key,
         to_override: args.to,
         latency_ms: args.latency_ms,
+        stream_id: Some(stream_id),
     });
     config.renew = args.renew;
     let n = config.frames.len();
@@ -462,6 +468,9 @@ async fn run(args: Args) -> Result<(), String> {
             report.session_request_failures,
             report.frames_dropped,
         );
+        if report.live_elsewhere {
+            println!("recovery ended: another phone is live with this stream key");
+        }
         for s in &report.sessions {
             println!(
                 "  session {}: latency {} ms, handshake {} ms, frames {}, received {}, NACKs {}, \

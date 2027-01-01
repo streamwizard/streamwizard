@@ -287,11 +287,50 @@ async fn renew_session_request_and_errors_keep_the_token_out() {
 #[test]
 fn create_body_carries_the_wanted_latency() {
     let key = SecretString::from("k");
-    let b = session_api::create_body(&key, None);
+    let b = session_api::create_body(&key, None, None);
     assert_eq!(b, serde_json::json!({ "stream_key": "k" }));
-    let b = session_api::create_body(&key, Some(7500));
+    let b = session_api::create_body(&key, Some(7500), None);
     assert_eq!(
         b,
         serde_json::json!({ "stream_key": "k", "latency_ms": 7500 })
     );
+}
+
+#[test]
+fn create_body_carries_the_stream() {
+    let key = SecretString::from("k");
+    let b = session_api::create_body(&key, None, None);
+    assert!(b.get("stream_id").is_none() && b.get("recovering").is_none());
+    let claim = StreamClaim {
+        stream_id: "s-1",
+        recovering: true,
+    };
+    let b = session_api::create_body(&key, None, Some(claim));
+    assert_eq!(b["stream_id"], "s-1");
+    assert_eq!(b["recovering"], true);
+}
+
+#[test]
+fn only_the_live_elsewhere_code_means_another_phone() {
+    let says = session_api::says_live_elsewhere;
+    assert!(says(br#"{"error":"no","code":"live_elsewhere"}"#));
+    for other in [
+        &br#"{"error":"Conflict"}"#[..],
+        br#"{"code":"other"}"#,
+        b"[]",
+        b"<html>",
+        b"",
+    ] {
+        assert!(!says(other), "{other:?}");
+    }
+}
+
+#[test]
+fn random_stream_ids_are_v4_uuids() {
+    let a = random_stream_id().unwrap();
+    let parts: Vec<usize> = a.split('-').map(str::len).collect();
+    assert_eq!(parts, [8, 4, 4, 4, 12], "{a}");
+    assert_eq!(&a[14..15], "4");
+    assert!("89ab".contains(&a[19..20]), "{a}");
+    assert_ne!(a, random_stream_id().unwrap());
 }

@@ -25,6 +25,7 @@ fn request(mock: &MockServer) -> SessionRequest {
         stream_key: SecretString::from(STREAM_KEY),
         to_override: None,
         latency_ms: None,
+        stream_id: None,
     }
 }
 
@@ -71,6 +72,7 @@ async fn run(
         &mock.uri(),
         &SecretString::from(ACCESS_TOKEN),
         &SecretString::from(STREAM_KEY),
+        None,
         None,
     )
     .await

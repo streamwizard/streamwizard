@@ -31,10 +31,15 @@ export const createLiveSessionSchema = z
     latency_ms: latencyMs(LATENCY_MS_ERROR).optional(),
     /** How far the ingest may let the delay grow by itself. Absent: not at all. */
     latency_max_ms: latencyMs(LATENCY_MAX_MS_ERROR).optional(),
+    /** The phone's own id for this stream, made when a person presses "Go live". Absent: an older app. */
+    stream_id: guidSchema.optional(),
+    /** The app asks by itself, for a stream it lost. Then it doesn't take the key from another stream. */
+    recovering: z.boolean().optional(),
   })
   .refine(
     ({ latency_ms, latency_max_ms }) =>
       latency_max_ms === undefined || latency_ms === undefined || latency_max_ms >= latency_ms,
     { message: LATENCY_MAX_MS_ERROR, path: ["latency_max_ms"] },
-  );
+  )
+  .refine(({ stream_id, recovering }) => !recovering || stream_id !== undefined, { path: ["stream_id"] });
 export type CreateLiveSessionInput = z.infer<typeof createLiveSessionSchema>;

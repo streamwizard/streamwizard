@@ -53,6 +53,13 @@ Endpoints (SWIRL-46, in rest-api):
   stream key and IP (429 with `Retry-After`). An app build below
   `LIVE_MIN_APP_VERSION` gets 426 with a "please update" `message` the app
   shows (SWIRL-149, §4.10).
+  Two more optional fields say which stream asks (SW-882): `stream_id`, a
+  random UUID the app makes when a person goes live and sends with every
+  session of that stream, and `recovering: true` when the app asks by itself
+  (refused with 400 without a `stream_id`). While another stream has the
+  key's open session, a recovering request gets 409 with code
+  `live_elsewhere` and changes nothing (§6). A request without them works as
+  before.
 - `POST /api/live/sessions/:session_id/end` ends the session (owner only).
 - `POST /api/live/sessions/:session_id/renew` (SWIRL-140, owner only)
   moves `expires_at` to now + the session lifetime and returns
@@ -90,7 +97,8 @@ Sessions live in the `live_sessions` table, with the secret encrypted at rest
 (`TOKEN_ENCRYPTION_KEY`). A session expires 24 h after it was created or
 last renewed; a running stream renews it (§6), so a stream has no length
 limit (SWIRL-140; before it, a stream stopped at 24 h). A new session for a
-stream key revokes the key's open ones, and rotating or deactivating the key
+stream key revokes the key's open ones (unless it is refused with
+`live_elsewhere`, above), and rotating or deactivating the key
 revokes them too. The phone keeps the secret in memory only. The secret is
 the input key material for HKDF (§4.3); the endpoint does no derivation.
 

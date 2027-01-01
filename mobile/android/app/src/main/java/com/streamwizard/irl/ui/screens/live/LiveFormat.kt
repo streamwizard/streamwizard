@@ -77,7 +77,7 @@ fun bitrateLine(state: StreamState): BitrateLine? {
 }
 
 /** A button on the banner (SWIRL-371); [label] is its text. */
-enum class BannerAction(val label: String) { SIGN_IN("Sign in") }
+enum class BannerAction(val label: String) { SIGN_IN("Sign in"), STREAM_HERE("Stream here instead") }
 
 /** How a notice looks (SWIRL-377): colour and icon, the words say it too. */
 enum class NoticeTone { INFO, WARN, ERROR }
@@ -103,6 +103,13 @@ val LOGIN_EXPIRED_BANNER = TroubleBanner(
 )
 
 val WAITING_FOR_NETWORK_BANNER = TroubleBanner("Waiting for network", "Your phone has no internet. The stream comes back when it does.", tone = NoticeTone.ERROR)
+
+/** Another phone went live with the same ingest key (SW-882); only the button brings the stream back here. */
+val LIVE_ELSEWHERE_BANNER = TroubleBanner(
+    "You're live on another phone",
+    "Viewers see that phone now, not this one.",
+    BannerAction.STREAM_HERE,
+)
 
 val RECONNECTING_BANNER = TroubleBanner("Reconnecting", "Connection to the server dropped. Reconnecting…", tone = NoticeTone.ERROR)
 
@@ -151,6 +158,7 @@ fun troubleBanner(state: StreamState, micNotice: String? = null, recording: Reco
     when (state.recovery) {
         RecoveryState.NONE -> Unit
         RecoveryState.LOGIN_EXPIRED -> return LOGIN_EXPIRED_BANNER
+        RecoveryState.LIVE_ELSEWHERE -> return LIVE_ELSEWHERE_BANNER
         RecoveryState.WAITING_FOR_NETWORK -> return WAITING_FOR_NETWORK_BANNER
         RecoveryState.NEW_SESSION -> return RECONNECTING_BANNER
     }

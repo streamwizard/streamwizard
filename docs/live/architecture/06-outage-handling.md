@@ -102,6 +102,18 @@ app implements the same policy (§3.4):
   return never clears it; a "not signed
   in" failure (401) pauses recovery until the login is refreshed (the fake
   phone stops with an error).
+- **Another phone is live** (409 `live_elsewhere`, §4.2, SW-882): recovery
+  ends. Before, two phones on one stream key took the stream from each other
+  for as long as both ran: each one's new session revoked the other's. Now
+  the phone where a person pressed Go live last keeps it. The other one
+  shows "You're live on another phone" with "Stream here instead", which
+  asks once as a person (without `recovering`). If that request fails
+  without a definite answer, the retries are `recovering` again, so they
+  can't take the stream from a phone that went live in the meantime. Every
+  other answer, a plain 404 or 409 too, is retried as above. The phone that
+  lost the stream only notices once the ingest drops its revoked session
+  (re-check every 60 s), so it can show LIVE that much longer. The fake
+  phone has no button: it reports `live_elsewhere` and asks no more.
 - The switch: the new session (id, secret, ingest address) comes from the
   session endpoint exactly as at stream start; the old sender is stopped
   and its secret dropped, never reused (§4.3); a new sender starts on the

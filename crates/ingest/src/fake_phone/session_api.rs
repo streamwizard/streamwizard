@@ -81,6 +81,10 @@ pub enum CreateError {
     Request(#[source] reqwest::Error),
     #[error("rest-api answered HTTP {0}")]
     Status(StatusCode),
+    /// HTTP 409 with code `live_elsewhere`: a recovering stream asked while
+    /// another stream has the key's open session (SW-882).
+    #[error("another phone is live with this stream key")]
+    LiveElsewhere,
     /// HTTP 429; wait `retry_after` before the next request.
     #[error("rest-api rate limited the session request")]
     RateLimited { retry_after: Option<Duration> },
@@ -179,30 +183,78 @@ pub(super) fn sessions_url(base_url: &str, extra: &[&str]) -> Option<Url> {
     Some(url)
 }
 
+/// Which stream asks for a session (SW-882).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StreamClaim<'a> {
+    /// One UUID per go-live, the same for all its sessions.
+    pub stream_id: &'a str,
+    /// The phone asks by itself, not a person: refused with
+    /// [`CreateError::LiveElsewhere`] when another stream has the key's open
+    /// session.
+    pub recovering: bool,
+}
+
+/// A random (v4) UUID for [`StreamClaim::stream_id`]; `None` without a
+/// random source.
+pub fn random_stream_id() -> Option<String> {
+    let mut bytes = [0u8; 16];
+    rustls::crypto::aws_lc_rs::default_provider()
+        .secure_random
+        .fill(&mut bytes)
+        .ok()?;
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex = format!("{:032x}", u128::from_be_bytes(bytes));
+    Some(format!(
+        "{}-{}-{}-{}-{}",
+        &hex[..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..]
+    ))
+}
+
 /// The create-session request body: `{"stream_key": …}`, plus the wanted
-/// `latency_ms` when set (SWIRL-374; the rest-api may answer a lower one).
-pub(super) fn create_body(stream_key: &SecretString, latency_ms: Option<u32>) -> serde_json::Value {
+/// `latency_ms` when set (SWIRL-374; the rest-api may answer a lower one)
+/// and the stream's `stream_id` and `recovering` (SW-882).
+pub(super) fn create_body(
+    stream_key: &SecretString,
+    latency_ms: Option<u32>,
+    stream: Option<StreamClaim<'_>>,
+) -> serde_json::Value {
     let mut body = serde_json::json!({ "stream_key": stream_key.expose_secret() });
     if let Some(ms) = latency_ms {
         body["latency_ms"] = ms.into();
     }
+    if let Some(s) = stream {
+        body["stream_id"] = s.stream_id.into();
+        body["recovering"] = s.recovering.into();
+    }
     body
+}
+
+/// Whether a 409's body says another phone is live. Any other 409 is an
+/// ordinary failure, which recovery tries again.
+pub(super) fn says_live_elsewhere(body: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(body).is_ok_and(|b| b["code"] == "live_elsewhere")
 }
 
 /// Creates a session like the app: `POST {base}/api/live/sessions` with
 /// the Supabase access token as Bearer and `{"stream_key": …}` (plus the
-/// wanted `latency_ms`, if any). The token and key are never logged or put
+/// wanted `latency_ms` and the stream, if any). The token and key are never logged or put
 /// in a URL.
 pub async fn create_session(
     base_url: &str,
     access_token: &SecretString,
     stream_key: &SecretString,
     latency_ms: Option<u32>,
+    stream: Option<StreamClaim<'_>>,
 ) -> Result<IssuedSession, CreateError> {
     let url = sessions_url(base_url, &[]).ok_or(CreateError::BadUrl)?;
     let auth = bearer(access_token).ok_or(CreateError::BadCredential)?;
     let body = Zeroizing::new(
-        serde_json::to_vec(&create_body(stream_key, latency_ms))
+        serde_json::to_vec(&create_body(stream_key, latency_ms, stream))
             .map_err(|_| CreateError::BadCredential)?,
     );
     let http = session_http().map_err(CreateError::Request)?;
@@ -219,6 +271,15 @@ pub async fn create_session(
     if status == StatusCode::TOO_MANY_REQUESTS {
         return Err(CreateError::RateLimited {
             retry_after: retry_after(&response),
+        });
+    }
+    if status == StatusCode::CONFLICT {
+        // Without its body the answer is just a 409.
+        let body = response.bytes().await.unwrap_or_default();
+        return Err(if says_live_elsewhere(&body) {
+            CreateError::LiveElsewhere
+        } else {
+            CreateError::Status(status)
         });
     }
     if status != StatusCode::CREATED && status != StatusCode::OK {

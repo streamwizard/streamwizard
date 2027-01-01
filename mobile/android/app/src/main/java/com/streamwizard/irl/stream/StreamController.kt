@@ -182,7 +182,7 @@ class StreamController(
     private var audioActive: Boolean? by mainThread.field(null)
     internal val videoLane = VideoLane(mainThread)
     private val renewer = SessionRenewer(api, context)
-    private val switcher = SessionSwitcher(api, pipeline, links, newUplink, controlDispatcher, context, SwitchOwner())
+    internal val switcher = SessionSwitcher(api, pipeline, links, newUplink, controlDispatcher, context, SwitchOwner())
     internal val watchdog = MediaWatchdog()
     internal val privacyBackup = PrivacyBackup(privacyScene)
     internal val netTestChoice = NetTestChoice(mainThread)

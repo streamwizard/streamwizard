@@ -31,6 +31,10 @@ export interface LiveSessionInsert {
   latency_max_ms: number | null;
   /** The ingest node the session is bound to; null: any node may serve it. */
   node_id: string | null;
+  /** The phone's id for the stream, the same for all its sessions; null: the app sent none. */
+  stream_id: string | null;
+  /** The app asks by itself: refused while another stream has the key's open session. */
+  recovering: boolean;
 }
 
 export type CreatedLiveSession = Pick<LiveSessionRow, "wire_id" | "expires_at" | "latency_ms" | "latency_max_ms">;
@@ -50,6 +54,8 @@ const callCreateLiveSession = withMetrics("live_sessions", "insert", async (clie
     p_latency_ms: row.latency_ms,
     p_node_id: row.node_id ?? undefined,
     p_latency_max_ms: row.latency_max_ms ?? undefined,
+    p_stream_id: row.stream_id ?? undefined,
+    p_recovering: row.recovering,
   }),
 );
 
@@ -57,16 +63,18 @@ const callCreateLiveSession = withMetrics("live_sessions", "insert", async (clie
  * Opens a live session for a stream key and revokes the key's open ones, in
  * one transaction (`create_live_session`). null when the key was rotated,
  * turned off or changed owner after the caller checked it. "wire_id_taken":
- * nothing was stored, try again with another wire id. Throws on any other
- * error, with its code only.
+ * nothing was stored, try again with another wire id. "live_elsewhere": the row
+ * is `recovering` and another stream has the key's open session; nothing
+ * changed. Throws on any other error, with its code only.
  */
 export async function createLiveSession(
   client: DBClient,
   row: LiveSessionInsert,
-): Promise<CreatedLiveSession | "wire_id_taken" | null> {
+): Promise<CreatedLiveSession | "wire_id_taken" | "live_elsewhere" | null> {
   const { data, error } = await callCreateLiveSession(client, row);
   // unique_violation: wire_id is the only unique value a caller picks.
   if (error?.code === "23505") return "wire_id_taken";
+  if (error?.code === "LS409") return "live_elsewhere";
   if (error) throw codeOnlyError(error);
   return data?.[0] ?? null;
 }
