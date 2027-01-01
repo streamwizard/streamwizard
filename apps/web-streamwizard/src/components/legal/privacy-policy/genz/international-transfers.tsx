@@ -5,7 +5,7 @@ export function GenZInternationalTransfers() {
         8. data leaving the EU 🌍
       </h2>
       <p className="text-muted-foreground leading-relaxed mb-4">
-        mostly ur data stays in the EU. but four companies process stuff in the
+        mostly ur data stays in the EU. but five companies process stuff in the
         US:
       </p>
       <ul className="space-y-2 text-muted-foreground leading-relaxed list-disc list-inside mb-4">
@@ -19,6 +19,12 @@ export function GenZInternationalTransfers() {
           <span className="text-foreground font-medium">Cloudflare (US)</span>{" "}
           — covered by their Data Processing Addendum + EU Standard
           Contractual Clauses.
+        </li>
+        <li>
+          <span className="text-foreground font-medium">Sentry (US)</span> —
+          our error reports sit in their EU region. signed DPA + EU-US Data
+          Privacy Framework, with the EU Standard Contractual Clauses as
+          backup.
         </li>
         <li>
           <span className="text-foreground font-medium">Twitch (US)</span> —

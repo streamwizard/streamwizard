@@ -407,6 +407,8 @@ For high-volume erasure, use the [Sentry Data Privacy API](https://docs.sentry.i
 
 Twitch ID may appear in breadcrumbs; search `twitch_user_id` if needed.
 
+Crash reports of the phone app (project `streamwizard-live-android`) hold no account ID, only a random number per installation. Without that number we can't tell whose they are. They go after 90 days.
+
 ---
 
 ## 5. Request checklist (30-day SLA)

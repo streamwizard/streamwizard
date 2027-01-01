@@ -1,10 +1,13 @@
 package com.streamwizard.irl.ui.screens.settings
 
+import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -13,6 +16,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import com.streamwizard.irl.crash.CrashReportSettings
 import com.streamwizard.irl.ui.DevScreens
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -69,6 +74,16 @@ class AccountTabTest {
     }
 
     private fun confirmButton() = rule.onNode(hasText("Log out") and hasClickAction() and hasAnyAncestor(isDialog()))
+
+    /** SW-1186. */
+    @Test
+    fun theCrashReportSwitchIsSaved() {
+        show(developer = null)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        rule.onNodeWithText("Send crash reports").performScrollTo().assertIsOn().performClick()
+        rule.onNodeWithText("Send crash reports").assertIsOff()
+        assertEquals(false, CrashReportSettings.isOn(context))
+    }
 
     /** SWIRL-370: log out asks first; Cancel keeps the session. */
     @Test

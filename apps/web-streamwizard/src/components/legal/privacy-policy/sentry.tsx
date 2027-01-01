@@ -19,6 +19,19 @@ export function SentryData() {
         and requests take. Such a measurement holds the page, the time it took
         and the browser type, not your IP address or what you searched for.
       </p>
+      <p className="text-muted-foreground leading-relaxed mb-4">
+        The StreamWizard Live app for Android sends a report to Sentry by
+        itself when it crashes or stops responding. It also counts how often
+        the app is opened, so we know how many people a crash hits. A report
+        holds what went wrong in the code and what the app did just before,
+        the app version, phone model and Android version, your language, time
+        zone and country, the state of the phone (such as battery, memory and
+        type of network), which permissions the app has, and a random number
+        for that installation. We don&apos;t add your name, email address or
+        account, and the app takes out stream keys and locations before it
+        sends a report. You can turn this off in the app, under Settings,
+        Account, Send crash reports.
+      </p>
     </>
   );
 }
@@ -40,6 +53,18 @@ export function GenZSentryData() {
         for a small share of visits Sentry also times how long our pages and
         requests take. that holds the page, the time and ur browser type. not
         ur IP, not what u searched for.
+      </p>
+      <p className="text-muted-foreground leading-relaxed mb-4">
+        the StreamWizard Live app for Android tells Sentry by itself when it
+        crashes or freezes. it also counts how often the app is opened, so we
+        know how many ppl a crash hits. what&apos;s in there: what broke in
+        the code + what the app did just before, app version, phone model +
+        Android version, ur language, time zone and country, how the phone
+        was doing (battery, memory, type of network), which permissions the
+        app has, and a random number for that install. we don&apos;t add ur
+        name, email or account, and the app takes out stream keys + locations
+        before it sends anything. not ur thing? turn it off in the app:
+        Settings, Account, Send crash reports.
       </p>
     </>
   );

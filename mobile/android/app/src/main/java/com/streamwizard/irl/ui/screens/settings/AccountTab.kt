@@ -142,6 +142,8 @@ internal fun AccountTab(
             actions.onOpenSendDiagnostics,
             supporting = "You see and choose what is sent first.",
         )
+        SettingsDivider()
+        CrashReportsRow()
     }
     SettingsFileGroup(onExport, onImport)
     SettingsGroup(
@@ -312,6 +314,6 @@ private fun ResetList(developer: Boolean) {
         Text("These go back to the defaults:")
         for (item in RESET_ITEMS + if (developer) listOf("Developer settings") else emptyList()) Text("•  $item")
         Spacer(Modifier.size(Spacing.space2))
-        Text("You stay signed in. Your stream key and overlays are kept.")
+        Text("You stay signed in. Your stream key, overlays and choice about crash reports are kept.")
     }
 }

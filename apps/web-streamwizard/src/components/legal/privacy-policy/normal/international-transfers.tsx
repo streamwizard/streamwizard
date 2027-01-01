@@ -26,6 +26,12 @@ export function InternationalTransfers() {
           includes the EU Standard Contractual Clauses.
         </li>
         <li>
+          <span className="text-foreground font-medium">Sentry (US)</span> —
+          our error reports are stored in Sentry&apos;s EU region. Covered by
+          a signed Data Processing Agreement, the EU-US Data Privacy
+          Framework and, if that ends, the EU Standard Contractual Clauses.
+        </li>
+        <li>
           <span className="text-foreground font-medium">
             Twitch Interactive, Inc. (US)
           </span>{" "}
