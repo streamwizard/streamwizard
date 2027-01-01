@@ -151,10 +151,6 @@ export const envSchema = z.object({
   // (jobs/banned-accounts.ts). Off unless "true". Set it on the deployment
   // itself, never in a config environments share.
   BANNED_ACCOUNT_DELETION_ENABLED: z.enum(["true", "false"]).optional(),
-  // Turns on the job that warns and then deletes accounts without activity for
-  // 24 months (jobs/inactive-accounts.ts). Off unless "true". Set it on the
-  // deployment itself, never in a config environments share.
-  INACTIVE_ACCOUNT_DELETION_ENABLED: z.enum(["true", "false"]).optional(),
   // PostHog's REST API (@repo/posthog/messaging), for the emails to an inactive
   // account and after a Twitch disconnect. The key needs
   // transactional_email:write. Without the project id and key the

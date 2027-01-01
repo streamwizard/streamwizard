@@ -65,7 +65,7 @@ describe("the background jobs at the start", () => {
       "[cms-content-stats] off: needs POSTHOG_READ_API_KEY",
       "[obs-storage-sweeper] off: needs OBS_STORAGE_SWEEP_ENABLED=true",
       "[banned-accounts] off: needs BANNED_ACCOUNT_DELETION_ENABLED=true",
-      "[inactive-accounts] off: needs INACTIVE_ACCOUNT_DELETION_ENABLED=true, POSTHOG_MESSAGING_API_KEY",
+      "[inactive-accounts] off: needs POSTHOG_MESSAGING_API_KEY",
       "[twitch-disconnects] off: needs POSTHOG_MESSAGING_API_KEY",
       "[analytics-retention] off: needs POSTHOG_DELETE_API_KEY",
       "[app-subscriptions] off: needs STREAMWIZARD_API_URL=https://...",
