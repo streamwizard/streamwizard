@@ -74,6 +74,8 @@ A failed backup goes to Discord. When the whole machine stops, only something ou
 1. Make a check at [healthchecks.io](https://healthchecks.io) with a period of 1 day and a grace time of 2 hours, and let it notify you.
 2. Put its ping address in `HEALTHCHECKS_PING_URL`. A good backup pings it, a failed one pings `/fail`. No ping within a day also alerts. Without the setting everything works, and the daily message says that the monitor is missing.
 
+A backup that is under half of its usual size is kept, and its message in Discord turns into a warning: see [Much smaller than usual](#much-smaller-than-usual).
+
 With CheckMK on this machine, add the local check too. Install it as a link, so it looks in the same `BACKUP_HOST_DIR` as the backup:
 
 ```bash
@@ -175,6 +177,14 @@ When a backup fails with `certificate verify failed`:
 2. In the dashboard, open Database > Settings > SSL configuration and download the certificate. If it isn't one of those in `supabase-ca.crt`, Supabase has a new one: add it to that file with a pull request, and update the backup (see [Update](#6-update)).
 
 `server certificate ... does not match host name` means that `SUPABASE_URL` has an IP address or another name in it. Use the address from the dashboard.
+
+## Much smaller than usual
+
+The backup warns when it is under 50% of the median size of the backups from the 7 days before. It needs at least 3 of those, so a new machine stays quiet for the first days. The backup itself worked and is kept.
+
+1. Was a lot of data removed on purpose? Then nothing is wrong. The warning stops by itself after a few days, when the smaller size is the usual one.
+2. If not, look at what is in it with [a copy](#a-copy-to-look-at-with-dbeaver), and compare it with the backup of a day earlier.
+3. Older backups are removed by the normal [retention](#retention). If data is missing, first copy the last good backup to another folder.
 
 ## Tests
 
