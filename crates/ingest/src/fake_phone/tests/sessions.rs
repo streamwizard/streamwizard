@@ -314,7 +314,13 @@ fn create_body_carries_the_stream() {
 fn only_the_live_elsewhere_code_means_another_phone() {
     let says = session_api::says_live_elsewhere;
     assert!(says(br#"{"error":"no","code":"live_elsewhere"}"#));
-    for other in [&br#"{"error":"Conflict"}"#[..], br#"{"code":"other"}"#, b"[]", b"<html>", b""] {
+    for other in [
+        &br#"{"error":"Conflict"}"#[..],
+        br#"{"code":"other"}"#,
+        b"[]",
+        b"<html>",
+        b"",
+    ] {
         assert!(!says(other), "{other:?}");
     }
 }
