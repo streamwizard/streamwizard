@@ -1,7 +1,7 @@
 import { Button, Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@repo/ui";
 import { SearchX } from "lucide-react";
 
-// The search and the filters above a list of commands: on the page and in the window with the ready-made ones.
+// The search and the filters above a table: on a page and in a window with ready-made ones.
 
 type SearchFieldProps = { label: string; value: string; onChange(value: string): void };
 
@@ -28,20 +28,29 @@ export function FilterSelect<Value extends string>({ label, options, value, onCh
   );
 }
 
-export function NoCommandFound({ onShowAll }: { onShowAll(): void }) {
+/** `what`: one of them, like "command". */
+export function NothingFound({ what, onShowAll }: { what: string; onShowAll(): void }) {
   return (
     <Empty>
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <SearchX aria-hidden />
         </EmptyMedia>
-        <EmptyTitle>No command found</EmptyTitle>
+        <EmptyTitle>No {what} found</EmptyTitle>
       </EmptyHeader>
       <EmptyContent>
         <Button variant="outline" className="h-11 md:h-9" onClick={onShowAll}>
-          Show all commands
+          Show all {what}s
         </Button>
       </EmptyContent>
     </Empty>
   );
+}
+
+export const ALL_TYPES = "all";
+
+/** By the words in the Type column, with only those that are in the table. */
+export function TypeFilter({ types, value, onChange }: { types: readonly string[]; value: string; onChange(value: string): void }) {
+  const options = { [ALL_TYPES]: "All types", ...Object.fromEntries(types.map((type) => [type, type])) };
+  return <FilterSelect label="Which type to show" options={options} value={value in options ? value : ALL_TYPES} onChange={onChange} />;
 }

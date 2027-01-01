@@ -5,12 +5,12 @@ import { Check, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { FilterSelect, NothingFound, SearchField } from "@/components/shared/table/filters";
 import { useAddReadyMade } from "@/hooks/commands/use-add-ready-made";
 import { commandType, platformsText, shownName, whoText } from "@/lib/commands/describe";
 import { worksAsIs } from "@/lib/commands/draft";
 import { findTemplates, NO_TEMPLATE_FILTERS, type TemplateFilters, templateGroups, templateText } from "@/lib/commands/templates";
 import type { CommandTemplate } from "@/server/commands/load";
-import { FilterSelect, NoCommandFound, SearchField } from "./filters";
 import { TypeLabel } from "./type-label";
 
 const TYPES: Record<TemplateFilters["type"], string> = { all: "All types", Message: "Messages", Workflow: "Workflows" };
@@ -132,7 +132,7 @@ export function TemplatesDialog({ templates, hasDiscord, taken, onWrite, onClose
                   </Table>
                 </div>
               ) : (
-                <NoCommandFound onShowAll={() => setFilters(NO_TEMPLATE_FILTERS)} />
+                <NothingFound what="command" onShowAll={() => setFilters(NO_TEMPLATE_FILTERS)} />
               )}
             </div>
           </TabsContent>

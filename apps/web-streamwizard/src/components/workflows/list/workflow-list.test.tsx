@@ -1,7 +1,7 @@
 import { afterAll, afterEach, expect, mock, spyOn, test } from "bun:test";
-import type { WorkflowListItem } from "@repo/supabase/queries/workflows/manage";
 import { Window } from "happy-dom";
 import { act } from "react";
+import type { ListedWorkflow } from "@/lib/workflows/table";
 
 // The switch of a row in "My workflows": it shows what the server says, also
 // when that changes while the list is open.
@@ -14,6 +14,9 @@ const before = GLOBALS.map((name) => [name, Object.getOwnPropertyDescriptor(scop
 for (const name of GLOBALS) Object.defineProperty(scope, name, { value: name === "window" ? window : window[name], configurable: true, writable: true });
 scope.IS_REACT_ACT_ENVIRONMENT = true;
 
+// Spread the real exports: bun shares module mocks across test files.
+const realNavigation = await import("next/navigation");
+mock.module("next/navigation", () => ({ ...realNavigation, useRouter: () => ({ push: () => {} }) }));
 const setEnabled = spyOn(await import("@/actions/workflows/manage"), "setWorkflowEnabled");
 const toastError = spyOn((await import("sonner")).toast, "error").mockReturnValue(1);
 const { createRoot } = await import("react-dom/client");
@@ -21,8 +24,8 @@ const { WorkflowList } = await import("./workflow-list");
 
 let root: ReturnType<typeof createRoot> | null = null;
 
-async function show(changes: Partial<WorkflowListItem>) {
-  const workflow: WorkflowListItem = {
+async function show(changes: Partial<ListedWorkflow>) {
+  const workflow: ListedWorkflow = {
     id: "w1",
     name: "Raid thanks",
     enabled: true,
@@ -32,6 +35,7 @@ async function show(changes: Partial<WorkflowListItem>) {
     triggerType: "twitch.raid",
     triggerConfig: {},
     lastRun: null,
+    command: null,
     ...changes,
   };
   await act(async () => {

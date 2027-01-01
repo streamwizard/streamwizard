@@ -31,11 +31,11 @@ function DiscordHead({ bot }: { bot: BotState }) {
   );
 }
 
-/** The template gallery. Cards for a streamer who has no workflow yet, otherwise quiet rows next to their own. */
-export function RecipeList({ look, bot }: { look: "card" | "row"; bot: BotState }) {
+/** The template gallery, for a streamer who has no workflow yet. */
+export function RecipeList({ bot }: { bot: BotState }) {
   return (
     <TemplateLists
-      look={look}
+      look="card"
       groups={[{ templates: templateCards(STREAM_TEMPLATES) }, { templates: templateCards(DISCORD_TEMPLATES), head: <DiscordHead bot={bot} />, off: bot !== "ready" }]}
     />
   );

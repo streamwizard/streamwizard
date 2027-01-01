@@ -1,11 +1,12 @@
 import type { CommandSettings } from "@repo/commands/schema";
 import type { AudienceRole } from "@repo/workflows/audience/schema";
+import { type Sort as SortBy, sortRows } from "@/lib/sort-rows";
 import { platformsText } from "./describe";
 import { isIncomplete } from "./draft";
 import { entryType, type TableEntry } from "./table";
 
 export type SortColumn = "name" | "type" | "uses" | "who" | "platforms" | "status";
-export type Sort = { by: SortColumn; isReversed: boolean };
+export type Sort = SortBy<SortColumn>;
 
 export const BY_NAME: Sort = { by: "name", isReversed: false };
 
@@ -49,20 +50,14 @@ function valueOf(entry: TableEntry, by: SortColumn): string | number | null {
   return isIncomplete(command, workflow) ? null : Number(!command.enabled);
 }
 
-const compare = (a: string | number, b: string | number): number => (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b)));
-const needsYou = ({ kind }: TableEntry): number => Number(kind === "broken" || kind === "unnamed");
-
 /**
  * The rows by one column: names from A to Z, the most used first, everyone
- * before mods, on before off. What needs the streamer is always on top, and a
- * row with nothing in that column always last. Equal ones are by name.
+ * before mods, on before off.
  */
-export function sortEntries(entries: readonly TableEntry[], { by, isReversed }: Sort): TableEntry[] {
-  const byName = (a: TableEntry, b: TableEntry) => compare(valueOf(a, "name") ?? "", valueOf(b, "name") ?? "");
-  return entries.toSorted((a, b) => {
-    const [first, second] = [valueOf(a, by), valueOf(b, by)];
-    const missing = Number(first === null) - Number(second === null);
-    const order = first === null || second === null ? 0 : compare(first, second);
-    return needsYou(b) - needsYou(a) || missing || (isReversed ? -order : order) || byName(a, b);
+export const sortEntries = (entries: readonly TableEntry[], { by, isReversed }: Sort): TableEntry[] =>
+  sortRows(entries, {
+    isReversed,
+    valueOf: (entry) => valueOf(entry, by),
+    nameOf: (entry) => entry.name.replace(/^[!/]/, ""),
+    needsYou: ({ kind }) => kind === "broken" || kind === "unnamed",
   });
-}

@@ -16,7 +16,7 @@ import {
   DropdownMenuTrigger,
   IconButton,
 } from "@repo/ui";
-import { EllipsisVertical, Pencil, Trash2, Workflow } from "lucide-react";
+import { EllipsisVertical, Pencil, Share2, Trash2, Workflow } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -26,12 +26,14 @@ type RowMenuProps = {
   onEdit?(): void;
   /** The workflow behind the row, when there is one to open. */
   workflowHref?: string;
+  /** Where the workflow is shared with other streamers. */
+  shareHref?: string;
   /** Left out when there is nothing to delete. It asks first: `title` is the question, `text` says what is lost. */
   remove?: { label: string; title: string; text: string; onConfirm(): void };
 };
 
 /** The menu at the end of a row in a list: Edit, its workflow, and Delete behind a question. */
-export function RowMenu({ name, onEdit, workflowHref, remove }: RowMenuProps) {
+export function RowMenu({ name, onEdit, workflowHref, shareHref, remove }: RowMenuProps) {
   const [confirming, setConfirming] = useState(false);
   return (
     <>
@@ -53,6 +55,14 @@ export function RowMenu({ name, onEdit, workflowHref, remove }: RowMenuProps) {
               <Link href={workflowHref}>
                 <Workflow aria-hidden />
                 Open workflow
+              </Link>
+            </DropdownMenuItem>
+          )}
+          {shareHref && (
+            <DropdownMenuItem asChild className="min-h-11 md:min-h-0">
+              <Link href={shareHref}>
+                <Share2 aria-hidden />
+                Share
               </Link>
             </DropdownMenuItem>
           )}

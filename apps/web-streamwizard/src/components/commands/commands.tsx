@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { makeReadyMade } from "@/actions/commands/ready-made";
 import { CommandWindow } from "@/components/shared/commands/command-window";
 import { PermissionBanner } from "@/components/shared/commands/permission-banner";
+import { FilterSelect, NothingFound, SearchField } from "@/components/shared/table/filters";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { type CommandDraft, newDraft, toDraft } from "@/lib/commands/draft";
 import { type CommandFilter, findEntries, tableEntries, takenNames } from "@/lib/commands/table";
@@ -17,7 +18,6 @@ import { browserTimeZone } from "@/lib/workflows/time-zone";
 import type { CommandItem, CommandsPageData } from "@/server/commands/load";
 import { BasicsDialog } from "./basics-dialog";
 import { CommandsTable } from "./commands-table";
-import { FilterSelect, NoCommandFound, SearchField } from "./filters";
 import { TemplatesDialog } from "./templates-dialog";
 
 type OpenWindow = { kind: "edit"; id: string | null; updatedAt: string | null; draft: CommandDraft } | { kind: "templates" } | { kind: "basics" };
@@ -127,7 +127,7 @@ export function Commands(props: CommandsPageData) {
             <CommandsTable entries={found} hasDiscord={bot === "ready"} values={props.values} onEdit={edit} onName={nameWorkflow} />
           ) : (
             <Card className="py-0">
-              <NoCommandFound onShowAll={showAll} />
+              <NothingFound what="command" onShowAll={showAll} />
             </Card>
           )}
         </div>

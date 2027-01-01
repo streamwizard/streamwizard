@@ -12,7 +12,7 @@ afterAll(() => mock.restore());
 const { RecipeList } = await import("./recipe-list");
 const { ChannelForm, pickedDiscord } = await import("@/components/shared/workflows/template-channel-dialog");
 
-const gallery = (bot: "none" | "add" | "ready") => renderToStaticMarkup(<RecipeList look="card" bot={bot} />);
+const gallery = (bot: "none" | "add" | "ready") => renderToStaticMarkup(<RecipeList bot={bot} />);
 const buttonsOff = (html: string) => (html.match(/<button[^>]* disabled=""/g) ?? []).length;
 
 test("the Discord templates have a group of their own, and every template is there once", () => {

@@ -1,17 +1,24 @@
 import { Button, cn, IconButton, TableHead } from "@repo/ui";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Sort, SortColumn } from "@/lib/commands/sort";
+import type { Sort } from "@/lib/sort-rows";
 import { FilterSelect } from "./filters";
 
-type SortProps = { sort: Sort; onSort(sort: Sort): void };
+type SortProps<Column extends string> = { sort: Sort<Column>; onSort(sort: Sort<Column>): void };
+
+type SortHeadProps<Column extends string> = SortProps<Column> & {
+  by: Column;
+  /** The first press gives the most or the newest first. */
+  isMostFirst?: boolean;
+  className?: string;
+  children: ReactNode;
+};
 
 /** The head of a column. Press it to sort by that column, and again to turn it around. */
-export function SortHead({ by, sort, onSort, className, children }: SortProps & { by: SortColumn; className?: string; children: ReactNode }) {
+export function SortHead<Column extends string>({ by, sort, onSort, isMostFirst = false, className, children }: SortHeadProps<Column>) {
   const isActive = sort.by === by;
   const Arrow = isActive && sort.isReversed ? ArrowUp : ArrowDown;
-  // The most used comes first, so there the first way is down.
-  const isDown = (by === "uses") !== sort.isReversed;
+  const isDown = isMostFirst !== sort.isReversed;
   return (
     <TableHead className={className} aria-sort={isActive ? (isDown ? "descending" : "ascending") : "none"}>
       <Button
@@ -27,16 +34,12 @@ export function SortHead({ by, sort, onSort, className, children }: SortProps & 
   );
 }
 
-const LABELS: Record<SortColumn, string> = { name: "Name", type: "Type", uses: "Most used", who: "Who can use it", platforms: "Works in", status: "On or off" };
-
 /** Where the table has no heads: on a phone. */
-export function SortMenu({ sort, onSort, hasDiscord }: SortProps & { hasDiscord: boolean }) {
-  const { platforms, ...others } = LABELS;
-  const options: Partial<Record<SortColumn, string>> = hasDiscord ? { ...others, platforms } : others;
+export function SortMenu<Column extends string>({ sort, onSort, options }: SortProps<Column> & { options: Partial<Record<Column, string>> }) {
   return (
     <div className="flex items-center gap-2 border-b py-2 pr-2 pl-4 @4xl:hidden">
       <span className="text-muted-foreground mr-auto text-sm">Sort by</span>
-      <FilterSelect label="Sort by" options={options as Record<SortColumn, string>} value={sort.by} onChange={(by) => onSort({ by, isReversed: false })} />
+      <FilterSelect label="Sort by" options={options as Record<Column, string>} value={sort.by} onChange={(by) => onSort({ by, isReversed: false })} />
       <IconButton variant="ghost" label="Turn the order around" aria-pressed={sort.isReversed} onClick={() => onSort({ ...sort, isReversed: !sort.isReversed })}>
         {sort.isReversed ? <ArrowUp /> : <ArrowDown />}
       </IconButton>

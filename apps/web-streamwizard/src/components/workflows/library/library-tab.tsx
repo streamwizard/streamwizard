@@ -3,12 +3,6 @@
 import {
   Button,
   cn,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -23,12 +17,6 @@ import { CopyWorkflowButton } from "@/components/workflows/library/copy-workflow
 import { LibraryCards, LibraryFacts } from "@/components/workflows/library/library-cards";
 import { WorkflowSteps } from "@/components/workflows/library/workflow-steps";
 import { useLoad } from "@/hooks/workflows/use-load";
-
-type LibraryDialogProps = {
-  /** Open from the start, on this workflow or ("") on the list. Null: closed. */
-  startsOn: string | null;
-  atLimit: boolean;
-};
 
 const BODY = "min-h-0 flex-1 overflow-y-auto px-4 pb-4 sm:px-6 sm:pb-6";
 
@@ -114,40 +102,19 @@ function SharedWorkflow({ slug, atLimit }: { slug: string; atLimit: boolean }) {
   );
 }
 
-/** Workflows other streamers shared, in a window over the overview: the list, and one workflow with its steps. */
-export function LibraryDialog({ startsOn, atLimit }: LibraryDialogProps) {
-  const [open, setOpen] = useState(startsOn !== null);
-  const [slug, setSlug] = useState(startsOn || null);
-
-  function onOpenChange(next: boolean) {
-    setOpen(next);
-    if (next) setSlug(null);
-    // A link that opened the window did its job: a refresh shouldn't open it again.
-    else if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
-  }
-
+/** Workflows other streamers shared: the list, and one workflow with its steps. `startsOn`: the one that is open first. */
+export function LibraryTab({ startsOn, atLimit }: { startsOn: string | null; atLimit: boolean }) {
+  const [slug, setSlug] = useState(startsOn);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>
-        <Button variant="outline" className="h-11 md:h-9">
-          Workflow library
+    <>
+      {slug !== null && (
+        <Button type="button" variant="ghost" size="sm" className="mx-1 h-11 w-fit sm:mx-3 md:h-8" onClick={() => setSlug(null)}>
+          <ArrowLeft aria-hidden />
+          All workflows
         </Button>
-      </DialogTrigger>
-      {/* One height for the list and a workflow, so the window doesn't jump. A phone gets all of the screen. */}
-      <DialogContent className="flex h-dvh max-w-none flex-col gap-4 rounded-none border-0 p-0 sm:h-[min(42rem,85dvh)] sm:max-w-3xl sm:rounded-lg sm:border">
-        <DialogHeader className="px-4 pt-4 pr-12 text-left sm:px-6 sm:pt-6">
-          <DialogTitle>Workflow library</DialogTitle>
-          <DialogDescription>Made and shared by other streamers. Pick one to see what it does.</DialogDescription>
-          {slug !== null && (
-            <Button type="button" variant="ghost" size="sm" className="-ml-3 h-11 w-fit md:h-8" onClick={() => setSlug(null)}>
-              <ArrowLeft aria-hidden />
-              All workflows
-            </Button>
-          )}
-        </DialogHeader>
-        <SharedList hidden={slug !== null} onPick={setSlug} />
-        {slug !== null && <SharedWorkflow key={slug} slug={slug} atLimit={atLimit} />}
-      </DialogContent>
-    </Dialog>
+      )}
+      <SharedList hidden={slug !== null} onPick={setSlug} />
+      {slug !== null && <SharedWorkflow key={slug} slug={slug} atLimit={atLimit} />}
+    </>
   );
 }

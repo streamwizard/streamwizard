@@ -13,6 +13,9 @@ export const saveWorkflowSchema = z.object({
 });
 export type SaveWorkflowInput = z.infer<typeof saveWorkflowSchema>;
 
+/** The workflows ticked in the table, to delete them. */
+export const workflowIdsSchema = z.array(guidSchema).min(1).max(200);
+
 export const setWorkflowEnabledSchema = z.object({ workflowId: guidSchema, enabled: z.boolean() });
 
 /** The server and channel a streamer picked before a Discord template is made. */

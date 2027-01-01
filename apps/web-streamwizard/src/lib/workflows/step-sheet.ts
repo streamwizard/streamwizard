@@ -29,7 +29,7 @@ const GROUP_LABELS: Partial<Record<StepProvider, string>> = {
 };
 
 /** The name of the group a step is in. The one logic step that starts a workflow is the clock. */
-function groupLabel(step: StepDef): string {
+export function groupLabel(step: StepDef): string {
   if (step.provider === "flow" && step.kind === "trigger") return "Time";
   return GROUP_LABELS[step.provider] ?? step.provider;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Card, Checkbox, Table, TableBody, TableHead, TableHeader, TableRow } from "@repo/ui";
+import { Button, Card, Table, TableBody, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { builtinOf } from "@repo/commands/builtins";
 import { answerOf, needsLink, type StartedWorkflow } from "@repo/commands/schema";
 import type { KnownValues } from "@repo/workflows/definition/saved-values";
@@ -8,21 +8,27 @@ import { TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { deleteCommand } from "@/actions/commands/commands";
+import { deleteCommands } from "@/actions/commands/remove";
 import { CommandMenu } from "@/components/shared/commands/command-menu";
 import { CommandSwitch } from "@/components/shared/commands/command-switch";
 import { ValueText } from "@/components/shared/fields/value-pill";
 import { RowMenu } from "@/components/shared/row-menu";
-import { useSlideRows } from "@/hooks/commands/use-slide-rows";
+import { SelectAllHead } from "@/components/shared/table/rows";
+import { SelectionBar } from "@/components/shared/table/selection-bar";
+import { SortHead, SortMenu } from "@/components/shared/table/sort-controls";
 import { useActionTransition } from "@/hooks/use-action-transition";
+import { useSelection } from "@/hooks/use-selection";
+import { useSlideRows } from "@/hooks/use-slide-rows";
 import { offeredValues, platformsText, whoText } from "@/lib/commands/describe";
 import { isIncomplete } from "@/lib/commands/draft";
-import { BY_NAME, sortEntries } from "@/lib/commands/sort";
-import { entryType, isRemovable, type TableEntry } from "@/lib/commands/table";
+import { BY_NAME, type SortColumn, sortEntries } from "@/lib/commands/sort";
+import { entryType, isRemovable, removeId, removeText, type TableEntry } from "@/lib/commands/table";
 import type { AddedCommand } from "@/server/commands/load";
 import { CommandTableRow as Row, type RowProps } from "./commands-table-row";
-import { RemoveBar } from "./remove-bar";
-import { SortHead, SortMenu } from "./sort-controls";
 import { UnnamedRow, WorkflowLink, workflowPath, WorkflowRow } from "./workflow-rows";
+
+const SORTS: Record<SortColumn, string> = { name: "Name", type: "Type", uses: "Most used", who: "Who can use it", platforms: "Works in", status: "On or off" };
+const { platforms: _, ...WITHOUT_DISCORD } = SORTS;
 
 const NO_SLASH = {
   reserved: "Not in Discord: the bot has its own command with this name.",
@@ -130,32 +136,19 @@ type CommandsTableProps = {
 
 export function CommandsTable({ entries, hasDiscord, values, onEdit, onName }: CommandsTableProps) {
   const [sort, setSort] = useState(BY_NAME);
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const rows = sortEntries(entries, sort);
   const body = useSlideRows(rows.map(({ key }) => key));
-  // Only of what is on screen: a search never leaves something selected that you can't see.
   const removable = entries.filter(isRemovable);
-  const selected = removable.filter(({ key }) => picked.has(key));
-  const isAll = removable.length > 0 && selected.length === removable.length;
-  const selectAll = () => setPicked(new Set(removable.map(({ key }) => key)));
-  const clear = () => setPicked(new Set());
-  const selectionOf = (entry: TableEntry): RowProps["selection"] => {
-    if (!isRemovable(entry)) return undefined;
-    const others = selected.filter(({ key }) => key !== entry.key).map(({ key }) => key);
-    return { isSelected: picked.has(entry.key), onChange: (isSelected) => setPicked(new Set(isSelected ? [...others, entry.key] : others)) };
-  };
+  const { selected, isAll, selectAll, clear, of } = useSelection(removable, ({ key }) => key);
+  const selectionOf = (entry: TableEntry) => (isRemovable(entry) ? of(entry) : undefined);
   return (
     <>
       <Card className="@container gap-0 overflow-hidden py-0">
-        <SortMenu sort={sort} onSort={setSort} hasDiscord={hasDiscord} />
+        <SortMenu sort={sort} onSort={setSort} options={hasDiscord ? SORTS : WITHOUT_DISCORD} />
         <Table className="block @4xl:table">
           <TableHeader className="hidden @4xl:table-header-group [&_th]:text-muted-foreground">
             <TableRow className="hover:bg-transparent">
-              <TableHead className="w-11 p-0">
-                <label className="flex size-11 cursor-pointer items-center justify-center">
-                  <Checkbox className="border-muted-foreground/60" checked={isAll || (selected.length > 0 && "indeterminate")} disabled={removable.length === 0} onCheckedChange={isAll ? clear : selectAll} aria-label="Select all commands" />
-                </label>
-              </TableHead>
+              <SelectAllHead label="Select all commands" isAll={isAll} isSome={selected.length > 0} disabled={removable.length === 0} onPress={isAll ? clear : selectAll} />
               <SortHead by="name" sort={sort} onSort={setSort} className="pl-0">
                 Command
               </SortHead>
@@ -163,7 +156,7 @@ export function CommandsTable({ entries, hasDiscord, values, onEdit, onName }: C
                 Type
               </SortHead>
               <TableHead className="w-full">What it does</TableHead>
-              <SortHead by="uses" sort={sort} onSort={setSort} className="text-right">
+              <SortHead by="uses" isMostFirst sort={sort} onSort={setSort} className="text-right">
                 Used
               </SortHead>
               <SortHead by="who" sort={sort} onSort={setSort} className="min-w-24">
@@ -192,7 +185,17 @@ export function CommandsTable({ entries, hasDiscord, values, onEdit, onName }: C
           </TableBody>
         </Table>
       </Card>
-      {selected.length > 0 && <RemoveBar entries={selected} onSelectAll={isAll ? null : selectAll} onClear={clear} />}
+      {selected.length > 0 && (
+        <SelectionBar
+          count={selected.length}
+          what="command"
+          action={{ label: "Remove", done: "removed" }}
+          text={removeText(selected)}
+          onRemove={() => deleteCommands(selected.map(removeId))}
+          onSelectAll={isAll ? null : selectAll}
+          onClear={clear}
+        />
+      )}
     </>
   );
 }

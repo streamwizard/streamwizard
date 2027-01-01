@@ -1,14 +1,11 @@
 "use client";
 
 import { cn } from "@repo/ui";
-import type { TemplateCard, TemplateDiscord } from "@repo/workflows/templates/template";
+import type { TemplateCard } from "@repo/workflows/templates/template";
 import type { ReactNode } from "react";
-import { useState } from "react";
-import { createWorkflowFromTemplate } from "@/actions/workflows/manage";
 import { CreateButton } from "@/components/shared/workflows/create-button";
 import { TemplateChannelDialog } from "@/components/shared/workflows/template-channel-dialog";
-import { useCreateWorkflow } from "@/hooks/workflows/use-create-workflow";
-import { browserTimeZone } from "@/lib/workflows/time-zone";
+import { usePickTemplate } from "@/hooks/workflows/use-pick-template";
 
 export type TemplateGroup = {
   templates: readonly TemplateCard[];
@@ -26,15 +23,9 @@ type TemplateListsProps = {
   serverId?: string;
 };
 
-/** What was picked, and the server of the page it was picked on. */
-export const templateDiscord = (picked: TemplateDiscord, serverId?: string): TemplateDiscord => (serverId ? { ...picked, serverId } : picked);
-
 /** Ready-made workflows. A click makes one and opens it in the builder; one that posts in Discord asks for a channel first. */
 export function TemplateLists({ groups, look, serverId }: TemplateListsProps) {
-  const { creating, create } = useCreateWorkflow();
-  const [asking, setAsking] = useState<TemplateCard | null>(null);
-  const make = ({ slug }: TemplateCard, discord: TemplateDiscord) =>
-    create(slug, () => createWorkflowFromTemplate(slug, browserTimeZone(), templateDiscord(discord, serverId)));
+  const { creating, pick, channelDialog } = usePickTemplate(serverId);
 
   return (
     <div className="space-y-6">
@@ -51,20 +42,14 @@ export function TemplateLists({ groups, look, serverId }: TemplateListsProps) {
                   look={look}
                   busy={creating === template.slug}
                   disabled={off || creating !== null}
-                  onClick={() => (template.needsDiscordChannel ? setAsking(template) : make(template, {}))}
+                  onClick={() => pick(template)}
                 />
               </li>
             ))}
           </ul>
         </div>
       ))}
-      <TemplateChannelDialog
-        template={asking}
-        serverId={serverId}
-        busy={creating !== null}
-        onClose={() => setAsking(null)}
-        onMake={(discord) => asking && make(asking, discord)}
-      />
+      <TemplateChannelDialog {...channelDialog} />
     </div>
   );
 }

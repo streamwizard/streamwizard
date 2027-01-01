@@ -29,7 +29,7 @@ Workflows let a streamer chain a trigger, conditions and actions ("on a raid ove
 | `@repo/supabase/queries/workflows/*` | Every read and write of those tables |
 | web-streamwizard `/dashboard/workflows` | The list, the template gallery and the builder (`components/workflows/`, `actions/workflows/`, `lib/workflows/persist.ts`) |
 | web-admin `/users/[id]/workflows` | Support view: a streamer's workflows and their runs with the full step log (`queries/workflows/support`). Read only |
-| web-streamwizard `/workflows`, and the library window on `/dashboard/workflows` | The public library of workflows streamers share (`lib/workflows/library.ts`). `/dashboard/workflows?library=<slug>` opens the window on one; the old `/dashboard/workflows/library/<slug>` goes there |
+| web-streamwizard `/workflows`, and the Community tab of the ready-made window on `/dashboard/workflows` | The public library of workflows streamers share (`lib/workflows/library.ts`). `/dashboard/workflows?library=<slug>` opens the window on one; the old `/dashboard/workflows/library/<slug>` goes there |
 | web-admin `/workflow-library` | Approving, refusing and taking out shared workflows |
 
 ## Rules

@@ -59,6 +59,7 @@ How a page of the streamer dashboard looks and behaves. Brand values (tokens, ty
 - **No card in a card.** Split the inside with `divide-y` or space.
 - **Cards are the `Card` component.** Never a `div` with its own border, background and shadow. A light mode fix goes in `globals.css`, not on one card.
 - **Things of the same kind:** a list of rows (`divide-y`) for things you open or switch, a `Table` to compare columns, a grid only when the picture matters (clips, overlays).
+- **A table of things the streamer made** is built from `components/shared/table/`: search and filter above it, sorting on every column, a row that opens when you press it, and a bar to delete the ticked ones. Under `@4xl` each row is a small block. Commands and Workflows are the examples.
 
 ## Text
 
@@ -104,7 +105,7 @@ How a page of the streamer dashboard looks and behaves. Brand values (tokens, ty
 - **The pages of a product are in the sidebar,** each with its icon in the group of that product, like the Discord bot (`components/layout/sidebar-discord.tsx`). There is never a second list of pages or a long row of tabs beside it. The exception is Commands, whose few short lists (`components/layout/commands-tabs.tsx`) share one item in the sidebar. What those pages are about, like a Discord server, is the first button of that group, with a dropdown when there is more than one to pick from (`sidebar-discord-server.tsx`). The page has no second picker.
 - **Group by job, and keep each page small.** What somebody sets up for one job is one entry in the sidebar. With more than one part it is a button that opens a menu, with a page for each part. That button is no page itself, and there is no page in between that only lists the parts: the overview says how each part is now. A job with one short form is one page.
 - **A menu is for a few short choices.** A long list, or one that needs a line of explanation each, gets its own page with a search box, like "New workflow" (`workflows/new/page.tsx`).
-- **Something to look through and then leave opens in a window over the page,** like the workflow library (`components/workflows/library/library-dialog.tsx`). It fills the screen on a phone, keeps one height, and has an address that opens it (`?library`), so links to it work.
+- **Something to look through and then leave opens in a window over the page,** like the ready-made workflows (`components/workflows/library/ready-made-dialog.tsx`). It fills the screen on a phone, keeps one height, and has an address that opens it (`?library`), so links to it work.
 - **Deleting or ending something asks first,** with an `AlertDialog` that names the thing and says what is lost. Never `window.confirm`. The `destructive` button is in that dialog; the button that opens it is `outline` or `ghost`.
 - **What ends a whole product or server is in a red "Danger zone":** last in the sub menu when the product has one, else last on its page (`components/discord/remove-server.tsx`): a red heading, a `border-destructive/40` card and one row for each thing, with a red `outline` button that asks first.
 - **While an action runs,** its button is disabled, keeps its width and shows a `Spinner`.

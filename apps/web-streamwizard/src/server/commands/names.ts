@@ -29,6 +29,17 @@ export async function listWorkflowCommands({ supabase, user }: Pick<AuthContext,
  */
 export const isShown = ({ workflow }: Pick<Command, "workflow">): boolean => workflow?.state !== "other_trigger";
 
+/** What people type to start each workflow, like "!death", by the workflow's id. */
+export async function commandsByWorkflow({ supabase, user }: Pick<AuthContext, "supabase" | "user">): Promise<Map<string, string>> {
+  const found = new Map<string, string>();
+  for (const { workflowId, names } of commandsFromRows(await listChatCommands(supabase, user.id)).filter(isShown)) {
+    if (!workflowId) continue;
+    const others = found.get(workflowId);
+    found.set(workflowId, `${others ? `${others} or ` : ""}!${names[0]}`);
+  }
+  return found;
+}
+
 type Named = Pick<CommandSettings, "names" | "onTwitch" | "onDiscord">;
 
 /** Whether this command and this workflow would both answer. In Discord a workflow only has the "/", which is a command's first name. */

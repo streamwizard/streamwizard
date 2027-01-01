@@ -1,181 +1,118 @@
 "use client";
 
-import Link from "next/link";
-import { useOptimistic, useState } from "react";
-import { useActionTransition } from "@/hooks/use-action-transition";
-import { toast } from "sonner";
-import { EllipsisVertical, Pencil, Share2, Trash2, TriangleAlert } from "lucide-react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  Badge,
-  Card,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  IconButton,
-  Switch,
-} from "@repo/ui";
-import { savedAgo } from "@repo/ui/components/restore-changes-dialog";
-import type { WorkflowListItem } from "@repo/supabase/queries/workflows/manage";
-import { commandUsed } from "@repo/workflows/catalog/command";
-import { getStep } from "@repo/workflows/catalog/registry";
-import { deleteWorkflow, setWorkflowEnabled } from "@/actions/workflows/manage";
+import { Card, Table, TableBody, TableHead, TableHeader, TableRow } from "@repo/ui";
+import { type ReactNode, useState } from "react";
+import { deleteWorkflows } from "@/actions/workflows/delete-many";
+import { ALL_TYPES, NothingFound, SearchField, TypeFilter } from "@/components/shared/table/filters";
+import { SelectAllHead } from "@/components/shared/table/rows";
+import { SelectionBar } from "@/components/shared/table/selection-bar";
+import { SortHead, SortMenu } from "@/components/shared/table/sort-controls";
+import { useSelection } from "@/hooks/use-selection";
+import { useSlideRows } from "@/hooks/use-slide-rows";
 import { requestOrFail } from "@/lib/actions/guard-request";
-import { SHARE_STATUS_TEXT, type ShareStatus } from "@/lib/workflows/share-status";
-import { stepSummary } from "@/components/workflows/step-summary";
-import { StepTile } from "@/components/shared/workflows/step-tile";
+import type { ShareStatus } from "@/lib/workflows/share-status";
+import { BY_NAME, deleteText, findWorkflows, type ListedWorkflow, type SortColumn, sortWorkflows, startType, typesIn } from "@/lib/workflows/table";
+import { WorkflowRow } from "./workflow-row";
 
-/** "Last ran 2 hours ago", and where it stands in the library. The time is this browser's, so the server's can be a minute off. */
-function Facts({ run, shareStatus }: { run: WorkflowListItem["lastRun"]; shareStatus: ShareStatus | null }) {
-  const facts = [
-    run === null && "Hasn't run yet",
-    run && run.status !== "failed" && `${run.status === "running" ? "Running since" : "Last ran"} ${savedAgo(run.startedAt)}`,
-    shareStatus && SHARE_STATUS_TEXT[shareStatus],
-  ].filter(Boolean);
-  if (facts.length === 0) return null;
+type WorkflowListProps = {
+  workflows: ListedWorkflow[];
+  sharing: Record<string, ShareStatus | null>;
+  /** Next to the search: how many the plan has room for. */
+  room?: ReactNode;
+};
+
+const SORTS: Record<SortColumn, string> = { name: "Name", type: "Type", lastRun: "Last run", status: "On or off" };
+/** With fewer than this, everything is on screen already. */
+const SEARCH_FROM = 6;
+
+function WorkflowsTable({ workflows, sharing }: Omit<WorkflowListProps, "room">) {
+  const [sort, setSort] = useState(BY_NAME);
+  const rows = sortWorkflows(workflows, sort);
+  const body = useSlideRows(rows.map(({ id }) => id));
+  const { selected, isAll, selectAll, clear, of } = useSelection(workflows, ({ id }) => id);
+  const remove = () =>
+    requestOrFail(
+      () => deleteWorkflows(selected.map(({ id }) => id)),
+      (error) => ({ success: false, error }),
+      "StreamWizard didn't answer. Refresh the page to see what's gone before you try again.",
+    );
   return (
-    <p className="text-muted-foreground text-xs" suppressHydrationWarning>
-      {facts.join(" · ")}
-    </p>
-  );
-}
-
-function WorkflowRow({ workflow, shareStatus }: { workflow: WorkflowListItem; shareStatus: ShareStatus | null }) {
-  const [enabled, setEnabled] = useOptimistic(workflow.enabled);
-  const [pending, startTransition] = useActionTransition();
-  const [confirming, setConfirming] = useState(false);
-  const trigger = workflow.triggerType ? getStep(workflow.triggerType) : undefined;
-
-  function toggle(next: boolean) {
-    startTransition(async () => {
-      setEnabled(next);
-      const { error } = await requestOrFail(
-        () => setWorkflowEnabled(workflow.id, next),
-        (error) => ({ success: false, error }),
-        `Couldn't switch it ${next ? "on" : "off"}: StreamWizard didn't answer. Check your connection and try again.`,
-      );
-      if (error) toast.error(error);
-    });
-  }
-
-  function remove() {
-    startTransition(async () => {
-      const { error } = await requestOrFail(
-        () => deleteWorkflow(workflow.id),
-        (error) => ({ success: false, error }),
-        "StreamWizard didn't answer. Refresh the page to see if it's gone before you try again.",
-      );
-      if (error) toast.error(error);
-      else toast.success("Workflow deleted");
-      setConfirming(false);
-    });
-  }
-
-  return (
-    <li className="hover:bg-accent/50 relative flex items-center gap-3 p-4 transition-colors sm:gap-4">
-      <StepTile name={trigger?.icon ?? ""} />
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <div className="flex items-center gap-2">
-          {/* The link covers the whole row; the controls lie on top of it. */}
-          <Link
-            href={`/dashboard/workflows/${workflow.id}`}
-            className="focus-visible:after:ring-ring/50 truncate text-sm font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-inset"
-          >
-            {workflow.name}
-          </Link>
-          {workflow.isReadyMade && <Badge variant="secondary" className="shrink-0">Ready-made command</Badge>}
-        </div>
-        <p className="text-muted-foreground line-clamp-2 text-sm">{workflow.triggerType ? stepSummary(workflow.triggerType, workflow.triggerConfig) : "Pick what starts it"}</p>
-        <Facts run={workflow.lastRun} shareStatus={shareStatus} />
-        {workflow.lastRun?.status === "failed" && (
-          <p className="text-destructive flex items-start gap-1.5 text-sm" suppressHydrationWarning>
-            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-            Failed {savedAgo(workflow.lastRun.startedAt)}. Open its History to see why.
-          </p>
-        )}
-        {workflow.offByPlan && !enabled && (
-          <p className="flex items-start gap-1.5 text-sm text-amber-800 dark:text-amber-400" data-record="true">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-            Your plan allows fewer workflows now. Switch another one off to use this one.
-          </p>
-        )}
-      </div>
-      <div className="relative flex shrink-0 items-center gap-2 sm:gap-3">
-        <span className="text-muted-foreground hidden w-6 text-right text-sm sm:inline" aria-hidden>
-          {enabled ? "On" : "Off"}
-        </span>
-        {/* The after: part makes it 44 px to a finger. */}
-        <Switch
-          className="relative after:absolute after:-inset-x-1.5 after:-inset-y-3.5"
-          checked={enabled}
-          disabled={pending}
-          onCheckedChange={toggle}
-          aria-label={`${workflow.name}, on or off`}
+    <>
+      <Card className="@container gap-0 overflow-hidden py-0">
+        <SortMenu sort={sort} onSort={setSort} options={SORTS} />
+        <Table className="block @4xl:table">
+          <TableHeader className="hidden @4xl:table-header-group [&_th]:text-muted-foreground">
+            <TableRow className="hover:bg-transparent">
+              <SelectAllHead label="Select all workflows" isAll={isAll} isSome={selected.length > 0} disabled={false} onPress={isAll ? clear : selectAll} />
+              <SortHead by="name" sort={sort} onSort={setSort} className="pl-0">
+                Workflow
+              </SortHead>
+              <SortHead by="type" sort={sort} onSort={setSort} className="min-w-32">
+                Type
+              </SortHead>
+              <TableHead className="w-full">What starts it</TableHead>
+              <SortHead by="lastRun" isMostFirst sort={sort} onSort={setSort} className="min-w-36">
+                Last run
+              </SortHead>
+              <SortHead by="status" sort={sort} onSort={setSort}>
+                Status
+              </SortHead>
+              <TableHead>
+                <span className="sr-only">More</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody ref={body} className="block @4xl:table-row-group">
+            {rows.map((workflow) => (
+              <WorkflowRow key={workflow.id} workflow={workflow} shareStatus={sharing[workflow.id] ?? null} selection={of(workflow)} />
+            ))}
+          </TableBody>
+        </Table>
+      </Card>
+      {selected.length > 0 && (
+        <SelectionBar
+          count={selected.length}
+          what="workflow"
+          action={{ label: "Delete", done: "deleted" }}
+          text={deleteText(selected, sharing)}
+          onRemove={remove}
+          onSelectAll={isAll ? null : selectAll}
+          onClear={clear}
         />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <IconButton label={`More for ${workflow.name}`} variant="ghost" disabled={pending}>
-              <EllipsisVertical />
-            </IconButton>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem asChild className="min-h-11 md:min-h-0">
-              <Link href={`/dashboard/workflows/${workflow.id}`}>
-                <Pencil aria-hidden />
-                Edit
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild className="min-h-11 md:min-h-0">
-              <Link href={`/dashboard/workflows/${workflow.id}/share`}>
-                <Share2 aria-hidden />
-                Share
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" className="min-h-11 md:min-h-0" onSelect={() => setConfirming(true)}>
-              <Trash2 aria-hidden />
-              Delete
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete {workflow.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              It stops right away, and its history goes with it.{shareStatus && shareStatus !== "refused" && " It also leaves the library. Copies others made keep working."}
-              {workflow.triggerType === commandUsed.type && ` Its command goes too.${workflow.isReadyMade ? " You can add it again on the Commands page." : ""}`} This can't be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep it</AlertDialogCancel>
-            <AlertDialogAction onClick={remove}>Delete</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </li>
+      )}
+    </>
   );
 }
 
-/** "My workflows": each row opens the builder and has its own on/off switch. */
-export function WorkflowList({ workflows, sharing }: { workflows: WorkflowListItem[]; sharing: Record<string, ShareStatus | null> }) {
+/** The streamer's own workflows: each row opens the builder and has its own on/off switch. */
+export function WorkflowList({ workflows, sharing, room }: WorkflowListProps) {
+  const [search, setSearch] = useState("");
+  const [type, setType] = useState(ALL_TYPES);
+  const canSearch = workflows.length >= SEARCH_FROM;
+  const types = typesIn(workflows.map(({ triggerType }) => startType(triggerType)));
+  const found = canSearch ? findWorkflows(workflows, search, types.includes(type) ? type : null) : workflows;
+  const showAll = () => {
+    setSearch("");
+    setType(ALL_TYPES);
+  };
   return (
-    <Card className="gap-0 overflow-hidden py-0">
-      <ul className="divide-y">
-        {workflows.map((workflow) => (
-          <WorkflowRow key={workflow.id} workflow={workflow} shareStatus={sharing[workflow.id] ?? null} />
-        ))}
-      </ul>
-    </Card>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        {canSearch && (
+          <>
+            <SearchField label="Search your workflows" value={search} onChange={setSearch} />
+            <TypeFilter types={types} value={type} onChange={setType} />
+          </>
+        )}
+        {room}
+      </div>
+      {found.length > 0 ? (
+        <WorkflowsTable workflows={found} sharing={sharing} />
+      ) : (
+        <Card className="py-0">
+          <NothingFound what="workflow" onShowAll={showAll} />
+        </Card>
+      )}
+    </div>
   );
 }

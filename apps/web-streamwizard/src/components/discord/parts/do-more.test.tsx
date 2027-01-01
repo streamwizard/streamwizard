@@ -7,7 +7,7 @@ mock.module("next/navigation", () => ({ ...realNavigation, useRouter: () => ({ p
 afterAll(() => mock.restore());
 
 const { DoMore } = await import("./do-more");
-const { templateDiscord } = await import("@/components/shared/workflows/template-lists");
+const { templateDiscord } = await import("@/hooks/workflows/use-pick-template");
 
 const block = (page: "welcome" | "messages") => renderToStaticMarkup(<DoMore guildId="300000000000000001" page={page} />);
 
