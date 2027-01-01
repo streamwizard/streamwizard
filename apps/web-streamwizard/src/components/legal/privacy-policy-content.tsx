@@ -703,7 +703,9 @@ function NormalContent() {
             — network and file storage. Traffic to StreamWizard passes through
             Cloudflare, so it sees your IP address. The files you upload
             and images from tickets, in our Discord server and in those of
-            streamers, are stored there.{" "}
+            streamers, are stored there. Before we change our database for an
+            update, we also store an encrypted backup of it there, in the EU. It
+            is deleted after 14 days, and Cloudflare can&apos;t read it.{" "}
             <Link
               href="https://www.cloudflare.com/privacypolicy/"
               target="_blank"
@@ -1807,7 +1809,9 @@ function GenZContent() {
             </span>{" "}
             — sits in front of our site, so it sees ur IP. also stores the
             files u upload + images from tickets, in our Discord and in
-            streamers&apos; servers.{" "}
+            streamers&apos; servers. before we change our database for an
+            update, a locked (encrypted) backup goes there too, in the EU. gone
+            after 14 days, and Cloudflare can&apos;t read it.{" "}
             <Link
               href="https://www.cloudflare.com/privacypolicy/"
               target="_blank"
