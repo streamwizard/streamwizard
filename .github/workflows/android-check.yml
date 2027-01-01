@@ -141,3 +141,7 @@ jobs:
       - name: Build the release
         working-directory: mobile/android
         run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION" ./gradlew --no-daemon :app:assembleRelease
+
+      # A library without symbols or a build ID makes a crash in it unreadable.
+      - name: The symbols are fit for Sentry
+        run: scripts/android/upload-symbols.sh --check
