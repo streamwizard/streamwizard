@@ -6,6 +6,7 @@ import {
   deleteClipRule,
   failClipPost,
   getClipOf,
+  getClipToPost,
   listActiveClipRules,
   listClipsShortOfViews,
   listClipsToPost,
@@ -43,6 +44,7 @@ const clip = (id: string, madeAt: string, values: TestRow = {}): TestRow => ({
   twitch_clip_id: id,
   user_id: "ann",
   view_count: 10,
+  gone_from_twitch: false,
   created_at_twitch: madeAt,
   ...values,
 });
@@ -110,6 +112,15 @@ describe("clips a rule has to post", () => {
     });
     expect(ids(await listClipsToPost(client, active()))).toEqual(["early", "late"]);
     expect(ids(await listClipsToPost(client, active(), 1))).toEqual(["early"]);
+  });
+
+  it("aren't the ones that were deleted on Twitch", async () => {
+    const madeAt = "2027-03-09T10:00:00.000Z";
+    const { client } = createServerTestClient({ clips: [clip("there", madeAt), clip("deleted", madeAt, { gone_from_twitch: true })] });
+    expect(ids(await listClipsToPost(client, active()))).toEqual(["there"]);
+    expect(await listClipsShortOfViews(client, active({ min_views: 50 }))).toEqual(["there"]);
+    expect((await getClipToPost(client, "there"))?.twitch_clip_id).toBe("there");
+    expect(await getClipToPost(client, "deleted")).toBeNull();
   });
 
   it("are never more than a week old, however long the rule has been on", async () => {
@@ -224,7 +235,7 @@ describe("posts", () => {
         post("refused", "2027-03-10T02:00:00Z", { state: "failed", message_id: null }),
         post("elsewhere", "2027-03-10T03:00:00Z", { guild_id: "two" }),
       ],
-      clips: [clip("a", OLD, { title: "First" }), clip("b", OLD, { title: "Second" })],
+      clips: [clip("a", OLD, { title: "First" }), clip("b", OLD, { title: "Second", gone_from_twitch: true })],
     });
     const posted = await listPostedClips(client, "one");
     expect(posted.map((row) => [row.twitch_clip_id, row.message_id, row.clip?.title ?? null])).toEqual([
@@ -243,6 +254,7 @@ describe("finding a clip to share", () => {
       clip("many", OLD, { title: "The FALL", view_count: 90 }),
       clip("percent", OLD, { title: "100% done", view_count: 50 }),
       clip("bens", OLD, { title: "Fall of Ben", view_count: 999, user_id: "ben" }),
+      clip("deleted", OLD, { title: "A deleted fall", view_count: 500, gone_from_twitch: true }),
     ],
   });
 
@@ -263,5 +275,6 @@ describe("finding a clip to share", () => {
   it("gives a clip by its id only to its own account", async () => {
     expect((await getClipOf(client, "ann", "few"))?.title).toBe("A fall");
     expect(await getClipOf(client, "ann", "bens")).toBeNull();
+    expect(await getClipOf(client, "ann", "deleted")).toBeNull();
   });
 });

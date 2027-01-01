@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import type { TwitchApi } from "@repo/twitch-api";
 
 // syncTwitch only fans out over Helix when claimClipSync grants the sync
@@ -11,6 +11,7 @@ let claimCalls: { userId: string; cooldownMs: number }[];
 let statusUpdates: { status: string; count?: number; error?: string | null }[];
 let helixCalls: number;
 let helixFails: boolean;
+let upserted: { twitch_clip_id: string; gone_from_twitch?: boolean; twitch_checked_at?: string }[] = [];
 
 mock.module("@repo/sentry", () => ({ reportError: () => {} }));
 mock.module("@repo/supabase", () => ({ supabase: {} }));
@@ -32,7 +33,10 @@ mock.module("@repo/supabase/queries/clips/sync", () => ({
   },
 }));
 const realClips = await import("@repo/supabase/queries/clips/clips");
-mock.module("@repo/supabase/queries/clips/clips", () => ({ ...realClips, upsertClips: async () => {} }));
+mock.module("@repo/supabase/queries/clips/clips", () => ({ ...realClips, upsertClips: async (_c: unknown, rows: typeof upserted) => void upserted.push(...rows) }));
+const goneClips = await import("./gone-clips");
+const checkMissing = spyOn(goneClips, "checkMissingClips").mockImplementation(async () => {});
+afterAll(() => void mock.restore());
 const realVods = await import("@repo/supabase/queries/stream/vods");
 mock.module("@repo/supabase/queries/stream/vods", () => ({ ...realVods, getVodsByVideoIds: async () => new Set<string>() }));
 
@@ -54,6 +58,8 @@ beforeEach(() => {
   statusUpdates = [];
   helixCalls = 0;
   helixFails = false;
+  upserted = [];
+  checkMissing.mockClear();
 });
 
 describe("syncTwitch", () => {
@@ -84,6 +90,7 @@ describe("syncTwitch", () => {
   test("a failed sync is marked failed and rethrown", async () => {
     helixFails = true;
     await expect(syncTwitch("user-1", twitch)).rejects.toThrow("helix down");
+    expect(checkMissing).not.toHaveBeenCalled();
     expect(statusUpdates).toEqual([{ status: "failed", count: undefined, error: "helix down" }]);
   });
 
@@ -95,6 +102,15 @@ describe("syncTwitch", () => {
 });
 
 describe("syncTwitchClips", () => {
+  test("a clip that Twitch gives shows again, and the rest is looked up once the list is in", async () => {
+    await syncTwitchClips("user-1", twitch, new AbortController().signal);
+    expect(upserted.map((row) => [row.twitch_clip_id, row.gone_from_twitch])).toEqual([["c1", false], ["c2", false]]);
+
+    const [userId, , { startedAt, knownClipId }] = checkMissing.mock.lastCall!;
+    expect([userId, knownClipId]).toEqual(["user-1", "c1"]);
+    for (const row of upserted) expect(Date.parse(row.twitch_checked_at!)).toBeGreaterThanOrEqual(startedAt.getTime());
+  });
+
   test("ends between two pages when the process is stopping", async () => {
     const stopping = new AbortController();
     let pages = 0;

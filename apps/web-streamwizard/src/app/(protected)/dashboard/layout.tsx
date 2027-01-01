@@ -35,7 +35,7 @@ export default async function layout({
       hasDiscordBotAccess: () => checkProductAccess(supabase, DISCORD_BOT_PRODUCT),
       listDiscordServers: (userId) => listServersOfUser(supabaseAdmin, userId),
       getFolders: async (userId) => (await getClipFolders(supabase, userId)).data,
-      getFolderClipCounts: (userId) => getClipFolderClipCounts(supabase, userId),
+      getFolderClipCounts: () => getClipFolderClipCounts(supabase),
       countClips: (userId) =>
         countClipsByUserId(supabase, userId).catch((error: unknown) => {
           reportError(error, "dashboard-layout.clip-count", { userId });

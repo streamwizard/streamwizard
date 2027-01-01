@@ -1836,7 +1836,8 @@ AS $function$
        FROM public.clip_folder_junction j
       WHERE j.user_id = p_user_id
         AND j.folder_id = ANY (p_folder_ids)
-   );
+   )
+     AND NOT c.gone_from_twitch;
 $function$
 ;
 
@@ -6121,6 +6122,21 @@ END;
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.get_clip_folder_clip_counts()
+ RETURNS TABLE(folder_id uuid, clip_count bigint)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  SELECT f.id, count(c.id)
+    FROM public.clip_folders f
+    LEFT JOIN public.clip_folder_junction j ON j.folder_id = f.id AND j.user_id = f.user_id
+    LEFT JOIN public.clips c ON c.twitch_clip_id = j.clip_id AND NOT c.gone_from_twitch
+   WHERE f.user_id = (SELECT auth.uid())
+   GROUP BY f.id;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.get_clips_by_folder(folder_href text)
  RETURNS TABLE(id uuid, title text, twitch_clip_id text, creator_name text, game_name text, url text, thumbnail_url text, created_at timestamp with time zone, view_count integer, duration numeric, broadcaster_name text, created_at_twitch timestamp with time zone, user_id uuid, embed_url text, broadcaster_id text, creator_id text, video_id text, game_id text, language text, vod_offset integer, is_featured boolean, folders jsonb)
  LANGUAGE plpgsql
@@ -6173,6 +6189,7 @@ BEGIN
                 AND cf_sub.user_id = v_uid
                 AND cfj_sub.user_id = v_uid
         )
+        AND NOT c.gone_from_twitch
     GROUP BY
         c.id;
 END;
@@ -6220,6 +6237,7 @@ BEGIN
             FROM public.clips s
             WHERE p_broadcaster_id IS NOT NULL
               AND s.broadcaster_id = p_broadcaster_id
+              AND NOT s.gone_from_twitch
             ORDER BY s.created_at_twitch DESC, s.id DESC
             LIMIT p_limit
         )
@@ -6229,6 +6247,7 @@ BEGIN
             FROM public.clips s
             WHERE p_broadcaster_id IS NULL
               AND s.user_id = v_uid
+              AND NOT s.gone_from_twitch
             ORDER BY s.created_at_twitch DESC, s.id DESC
             LIMIT p_limit
         )
@@ -6380,6 +6399,7 @@ AS $function$
       ) as rn
     from public.clips c
     where c.thumbnail_url is not null
+      and not c.gone_from_twitch
       and c.view_count >= 5
       and pg_catalog.length(pg_catalog.btrim(c.title)) between 4 and 80
       and exists (
@@ -6440,6 +6460,7 @@ BEGIN
         )
         FROM clips c
         WHERE c.video_id = p_video_id
+          AND NOT c.gone_from_twitch
       ),
       '[]'::jsonb
     )
@@ -7926,7 +7947,8 @@ BEGIN
   RETURN QUERY
   SELECT c.*
     FROM public.clips c
-   WHERE (p_user_id IS NULL OR c.user_id = p_user_id)
+   WHERE NOT c.gone_from_twitch
+     AND (p_user_id IS NULL OR c.user_id = p_user_id)
      AND (p_broadcaster_id IS NULL OR c.broadcaster_id = p_broadcaster_id)
      AND (p_clip_twitch_ids IS NULL OR c.twitch_clip_id = ANY (p_clip_twitch_ids))
      AND (array_length(p_game_ids, 1) IS NULL OR c.game_id = ANY (p_game_ids))

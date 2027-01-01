@@ -4,6 +4,8 @@ import type { Database } from "../types/supabase";
 import { deleteAssetFolder, listAssetFolders, moveAssetsToFolder, renameAssetRow, updateAssetFolder } from "../queries/assets/folders";
 import { listAssetUses } from "../queries/assets/uses";
 import { isUserAdmin } from "../queries/auth/roles";
+import { getClipFolderClipCounts } from "../queries/clips/clips";
+import { hideGoneClips, listClipsToLookUp } from "../queries/clips/gone-clips";
 import { getClipSync } from "../queries/clips/sync";
 import {
   claimAlertPosts,
@@ -331,6 +333,9 @@ const QUERIES: [run: (client: Client) => Promise<unknown>, empty: Answer, nothin
   [(c) => getBroadcasterProfile(c), NO_ROW, null],
   [(c) => getStreamVideoId(c, "stream"), NO_ROW, null],
   [(c) => getClipsByVideoId(c, "video"), NO_ROWS, []],
+  [(c) => listClipsToLookUp(c, ID, { before: new Date(), madeBefore: new Date(), limit: 10 }), NO_ROWS, []],
+  [(c) => hideGoneClips(c, ID, ["clip"], new Date()), NO_ROWS, undefined],
+  [(c) => getClipFolderClipCounts(c), NO_ROWS, {}],
   // Streamers' Discord servers: which there are and what they may do
   [(c) => getServerState(c, "guild"), NO_ROW, null, [found(SERVER), NO_ROW, NO_ROW]],
   [(c) => getServer(c, "guild"), NO_ROW, null],

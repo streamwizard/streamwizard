@@ -80,7 +80,7 @@ src/
     live-diagnostics/ routes.ts, checks and stores a diagnostics bundle, deletes old ones
     live-sessions/ routes.ts (`/api/live`), sessions.ts (open, renew, end, keys), cloud-obs*.ts (state, start, the socket's address), reset-latency.ts, and what every StreamWizard Live route shares: who has access, the regions and which ingest node a session gets, session ids and secrets, the delay, minimum app and plugin builds, failed calls as metrics
     obs-plugin/   the StreamWizard plugin in OBS: routes.ts, its token, who a call belongs to and how often it may call (authorize.ts), sessions, which ingest node it uses (node.ts), feeds
-    streams/      routes.ts (clip sync mount), clip sync, viewer-count poller, stream video lookup
+    streams/      routes.ts (clip sync mount), clip sync, hiding clips that were deleted on Twitch (gone-clips.ts), viewer-count poller, stream video lookup
     social-stats/ jobs.ts (6-hourly sync of our own social channel stats), youtube/ (client, schemas, sync)
     secrets/      moves stored secrets onto the current token key
     workflows/    intake.ts (stream.online and stream.offline start workflows)

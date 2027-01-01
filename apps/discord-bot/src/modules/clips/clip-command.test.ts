@@ -15,7 +15,7 @@ const OWNER = `owner-of-${SERVER}`;
 
 /** Most viewed first, as the database would give them. */
 const clip = (id: string, title: string | null, patch: Row = {}) =>
-  rowsOf("clips").push({ id: `row-${id}`, twitch_clip_id: id, user_id: OWNER, title, creator_name: "Koala", broadcaster_name: "Streamer", view_count: 5, ...patch });
+  rowsOf("clips").push({ id: `row-${id}`, twitch_clip_id: id, user_id: OWNER, title, creator_name: "Koala", broadcaster_name: "Streamer", view_count: 5, gone_from_twitch: false, ...patch });
 
 type Body = { type?: number; data?: { content?: string; flags?: number; allowed_mentions?: Row; choices?: { name: string; value: string }[] } };
 const bodies = () => bot.sent.filter(({ path }) => path.startsWith("/interactions/")).map(({ body }) => (body as Body).data ?? {});
