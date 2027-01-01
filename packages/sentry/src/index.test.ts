@@ -327,6 +327,10 @@ describe("getSentryOptions", () => {
   it("sends no traces from production", () => {
     expect(options("production", "web-overlay").tracesSampleRate).toBeUndefined();
     expect(options("production", "rest-api").tracesSampleRate).toBeUndefined();
-    expect(options("staging", "rest-api").tracesSampleRate).toBe(1);
+  });
+
+  it("sends one in five traces from staging", () => {
+    expect(options("staging", "rest-api").tracesSampleRate).toBe(0.2);
+    expect(options("development", "rest-api").tracesSampleRate).toBe(1);
   });
 });
