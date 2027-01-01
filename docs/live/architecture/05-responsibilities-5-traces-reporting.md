@@ -182,7 +182,10 @@
     any thread, to `NativeSender.onRustPanic` as `Rust panic on thread '…'
     at <file>:<line>:<col>: <message>` before it unwinds (JNI calls still
     throw `IllegalStateException`); logcat gets the thread and location
-    only, never the message. Collected: stack trace and exception
+    only, never the message. A native crash is read with the symbols of that
+    build: `libphone_ffi.so` has a build ID, and
+    `scripts/android/upload-symbols.sh` uploads it after a release build
+    (SWIRL-519). Collected: stack trace and exception
     message, app version and build type, device model, Android version,
     device state, breadcrumbs (screens, foreground/background, network and
     battery changes). Not collected: screenshots, view hierarchy, taps,

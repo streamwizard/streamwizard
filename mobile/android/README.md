@@ -78,7 +78,13 @@ swirl.signInHost=streamwizard.org
 swirl.sentryDsn=<DSN of the Android project in Sentry>
 ```
 
-Do the steps under [Sign-in link](#sign-in-link) before you use the first one. CI builds a release for every pull request that touches the app, with made-up values.
+Do the steps under [Sign-in link](#sign-in-link) before you use the first one. Then send the function names of the Rust part to Sentry, or a crash in it can't be read. Do it after every release build, with a token from Sentry (**Settings > Organization Tokens**):
+
+```bash
+SENTRY_AUTH_TOKEN=<token> ../../scripts/android/upload-symbols.sh
+```
+
+CI builds a release for every pull request that touches the app, with made-up values.
 
 ## Good to know
 

@@ -49,6 +49,10 @@ if [[ "$profile" == release ]]; then
   release_flag=(--release)
 fi
 
+# File names and line numbers for a crash report (upload-symbols.sh). They
+# stay out of the app: Gradle strips the library.
+export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
+
 cd "$REPO_ROOT"
 cargo ndk "${targets[@]}" -P "$PLATFORM" -o "$OUT" build -p phone-ffi --locked "${release_flag[@]}"
 
