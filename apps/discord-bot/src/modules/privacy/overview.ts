@@ -3,6 +3,7 @@ import type { MemberData, MemberRow } from "@repo/supabase/queries/discord/membe
 import { formatDuration, formatNumber } from "@/lib/activity/activity-format";
 import { DISCORD_BLURPLE } from "@/lib/branding";
 import { env } from "@/lib/env";
+import { dateInWords } from "@/modules/birthdays/dates";
 
 /** Where people tell us, and not the streamer, that something is wrong with the bot. Discord wants every bot to have one. */
 export const CONTACT = "support@streamwizard.org";
@@ -44,6 +45,7 @@ function activityLine(what: string, rows: MemberRow[]): string {
 export function whatWeKeep(data: MemberPrivacy["data"]): string[] {
   const lines = new Map<string, { single: boolean; things: Set<unknown> }>();
   const activity: string[] = [];
+  const others: string[] = [];
   for (const [{ key, what, per, single }, rows] of data) {
     // Whether somebody is counted has a place of its own in the answer.
     if (rows.length === 0 || key === "discord_activity_opt_outs") continue;
@@ -51,11 +53,15 @@ export function whatWeKeep(data: MemberPrivacy["data"]): string[] {
       activity.push(activityLine(what, rows));
       continue;
     }
+    if (key === "discord_birthday") {
+      for (const { month, day } of rows) others.push(`${what}: ${dateInWords({ month: Number(month), day: Number(day) })}`);
+      continue;
+    }
     const line = lines.get(what) ?? { single: single === true, things: new Set() };
     rows.forEach((row, index) => line.things.add(per ? row[per] : `${key} ${index}`));
     lines.set(what, line);
   }
-  return [...activity, ...[...lines].map(([what, { single, things }]) => (single ? what : `${what}: ${formatNumber(things.size)}`))];
+  return [...activity, ...others, ...[...lines].map(([what, { single, things }]) => (single ? what : `${what}: ${formatNumber(things.size)}`))];
 }
 
 /** Whether there is something /privacy delete deletes. */
@@ -75,7 +81,7 @@ export function privacyOverview({ own, counts, optedOut, data }: MemberPrivacy):
       {
         name: "Want something gone?",
         value:
-          "The button below deletes your activity here. " +
+          "The button below deletes your activity here, and your birthday if you filled it in. " +
           `You undo a connected Twitch account on [this page](${site("/discord/link")}). ` +
           `For tickets and anything else, ask the people who run this server, or email ${CONTACT}. ` +
           "That is also the place for what isn't on this list, like what a workflow of the streamer saved when you used a command.",

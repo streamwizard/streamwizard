@@ -4,6 +4,7 @@ import { stopLogWorker } from "@/lib/log-channel/worker";
 import { stopTicketSweeper } from "@/lib/tickets/automation/sweeper";
 import { stopHistory } from "@/modules/analytics/history";
 import { stopAnalytics } from "@/modules/analytics/jobs";
+import { stopBirthdays } from "@/modules/birthdays/jobs";
 import { stopInvites } from "@/modules/invites/checks";
 import { stopMessageSchedules } from "@/modules/message-schedules/jobs";
 import { stopLeaverChecks } from "@/modules/privacy/leavers";
@@ -22,7 +23,7 @@ const STOP_MS = 3_000;
  * still has to be saved, or the next try posts it twice.
  */
 export async function stopJobs(requests: Promise<void>): Promise<void> {
-  const everyServer = Promise.allSettled([requests, stopServerChecks(), stopTicketSweeper(), stopMessageSchedules(), stopQueueRounds(), stopInvites(), stopAnalytics(), stopHistory(), stopLeaverChecks()]);
+  const everyServer = Promise.allSettled([requests, stopServerChecks(), stopTicketSweeper(), stopMessageSchedules(), stopQueueRounds(), stopBirthdays(), stopInvites(), stopAnalytics(), stopHistory(), stopLeaverChecks()]);
   await stopLogWorker();
   await stopAnnouncementScheduler();
   // Closes open voice sessions, so nobody loses the time they spent there.

@@ -53,6 +53,13 @@ export const DISCORD_FEATURES: readonly DiscordFeature[] = [
       leave_channel_id && leave_message ? null : "No channel is picked yet. Pick one and save.",
   },
   {
+    key: "birthdays",
+    label: "Birthdays",
+    description: "Posts your message in the morning when it's somebody's birthday.",
+    page: "birthdays",
+    missing: ({ birthday_channel_id }) => (birthday_channel_id ? null : "No channel is picked yet. Pick one and save."),
+  },
+  {
     key: "schedule",
     label: "Stream schedule",
     description: "Puts your Twitch schedule in your server's events.",

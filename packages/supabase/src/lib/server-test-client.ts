@@ -74,6 +74,32 @@ function compare(a: unknown, b: unknown): number {
   return x < y ? -1 : x > y ? 1 : 0;
 }
 
+/** The alternatives of an or(). One is a term, or `and(...)` with more of them. */
+const orTerms = (terms: string): string[][] =>
+  [...terms.matchAll(/and\(([^)]*)\)|[^,]+/g)].map(([term, all]) => (all ?? term).split(","));
+
+/** Only `<column>.is.null`, and lt, gt, eq and gte with a number or a timestamp. */
+function holdsTerm(row: TestRow, term: string): boolean {
+  const [column = "", operator, ...rest] = term.split(".");
+  const actual = row[column] ?? null;
+  if (operator === "is") return actual === null;
+  if (actual === null) return false;
+  const value = rest.join(".");
+  const difference = compare(actual, typeof actual === "number" ? Number(value) : value);
+  switch (operator) {
+    case "lt":
+      return difference < 0;
+    case "gt":
+      return difference > 0;
+    case "eq":
+      return difference === 0;
+    case "gte":
+      return difference >= 0;
+    default:
+      throw new Error(`or() term not supported: ${term}`);
+  }
+}
+
 /**
  * In-memory database for the tests of streamers' Discord servers: it applies
  * the filters, order, pages, writes and unique keys a query asks for, so a
@@ -201,17 +227,7 @@ export function createServerTestClient(tables: Partial<Record<TableName, TestRow
       gte: (column: string, value: unknown) => compareWith(column, value, (difference) => difference >= 0),
       lte: (column: string, value: unknown) => compareWith(column, value, (difference) => difference <= 0),
       lt: (column: string, value: unknown) => compareWith(column, value, (difference) => difference < 0),
-      // Only "<column>.is.null", "<column>.lt.<timestamp>" and "<column>.gt.<timestamp>".
-      or: (terms: string) =>
-        where((row) =>
-          terms.split(",").some((term) => {
-            const [column = "", operator, ...value] = term.split(".");
-            const actual = row[column] ?? null;
-            if (operator === "is") return actual === null;
-            if (operator !== "lt" && operator !== "gt") throw new Error(`or() term not supported: ${term}`);
-            return actual !== null && compare(actual, value.join(".")) * (operator === "lt" ? -1 : 1) > 0;
-          }),
-        ),
+      or: (terms: string) => where((row) => orTerms(terms).some((all) => all.every((term) => holdsTerm(row, term)))),
       order: (column: string, { ascending = true }: { ascending?: boolean } = {}) => {
         orders.push({ column, ascending });
         return chain;

@@ -69,8 +69,8 @@ describe("when the bot starts", () => {
     bot.inServer(OWN_SERVER);
     startCommandSync(client);
     await bot.settle();
-    // All but /clip, which is about the channel of a streamer.
-    expect(namesIn(OWN_SERVER)).toEqual([...client.commands.keys()].filter((name) => name !== "clip").sort());
+    // All but /clip, which is about the channel of a streamer, and /birthday, which is for their servers.
+    expect(namesIn(OWN_SERVER)).toEqual([...client.commands.keys()].filter((name) => name !== "clip" && name !== "birthday").sort());
     expect(changes()).toEqual(["PUT"]);
   });
 

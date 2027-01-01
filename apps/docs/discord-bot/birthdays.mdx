@@ -1,0 +1,110 @@
+---
+title: "Celebrate your members' birthdays"
+description: "Let the StreamWizard bot post a birthday message in your Discord server, give a birthday role for a day and celebrate on stream."
+---
+
+The Discord bot can post a message in the morning when it's somebody's birthday,
+and give them a role for the day. Your members fill in their own birthday, once.
+
+## Before you start
+
+- The [bot is in your server](/discord-bot/overview).
+- You have a channel for the birthday messages, or you let the bot make one.
+- For a role: the bot's own role sits above it in your Discord settings.
+
+## Turn on birthdays
+
+<Steps>
+  <Step title="Open Birthdays">
+    Open **Discord bot** in the sidebar, pick your server, then **Birthdays**.
+  </Step>
+  <Step title="Pick a channel">
+    Pick one under **Post it in**, or make a new one there.
+  </Step>
+  <Step title="Check the message">
+    There's one ready. Change it if you like, and keep `{birthdays}` in it: that
+    becomes the names.
+  </Step>
+  <Step title="Pick the time">
+    Set the **Time**. Your own **Time zone** is filled in for you.
+  </Step>
+  <Step title="Save">
+    Select **Save and switch on**. Then select **Send a test** to see it in Discord.
+  </Step>
+</Steps>
+
+## Ask for birthdays
+
+The bot only knows a birthday when somebody fills it in themselves. You can't add
+one for them.
+
+- **With a button:** select **Make a message with the button**, then post that
+  message in a channel. The birthday message has the same button under it.
+- **With a command:** members type `/birthday set`.
+
+They fill in a day and a month. The bot never asks for the year, so it doesn't
+know how old somebody is.
+
+| Command | What it does |
+| --- | --- |
+| `/birthday set` | Fills in or changes your birthday |
+| `/birthday show` | Shows what you filled in. Only you see it |
+| `/birthday remove` | Deletes your birthday from this server |
+| `/birthday next` | Shows the next birthdays, if you allow it |
+
+## Choose what happens on the day
+
+| Setting | What it does |
+| --- | --- |
+| **Ping them** | Whoever has their birthday gets a notification |
+| **Role for the day** | They get a role with the message. It comes off after 24 hours |
+| **Show the next birthdays** | Everybody can use `/birthday next`. Off until you turn it on |
+| **Server birthdays** | Also says who joined your server exactly 1, 2 or more years ago |
+
+No role yet? Select **Make a birthday role**. **Show the next birthdays** only has
+people who filled in their birthday after you turned it on, because they were told
+that others can see it.
+
+Birthdays on the same day go in one message. Somebody born on 29 February gets
+theirs on 28 February in other years.
+
+## Celebrate on stream
+
+In [workflows](/workflows/overview), pick the template **Celebrate a birthday on
+stream**. It says happy birthday in your chat and on your overlay. If you're
+offline, it waits until you go live, up to 24 hours.
+
+To build your own, start with **Someone has a birthday**.
+
+## If it doesn't work
+
+<AccordionGroup>
+  <Accordion title="No message came">
+    Check that birthdays are on and that somebody has their birthday today. A
+    message on the **Birthdays** page says what the bot is missing, such as a
+    permission in the channel.
+  </Accordion>
+  <Accordion title="Somebody filled it in today">
+    They get their message about ten minutes later, as long as it's past the time
+    you picked.
+  </Accordion>
+  <Accordion title="Somebody didn't get the role">
+    Drag the bot's role above the birthday role in your Discord server settings.
+    The bot tries again by itself.
+  </Accordion>
+  <Accordion title="A member can't find /birthday">
+    The command is only there while birthdays are on. To delete a birthday when
+    they are off, use `/privacy delete`.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Roles and welcome" href="/discord-bot/roles-and-welcome">
+    Greet people when they join.
+  </Card>
+  <Card title="Fix a problem" href="/discord-bot/troubleshooting">
+    When the bot stays quiet.
+  </Card>
+</CardGroup>

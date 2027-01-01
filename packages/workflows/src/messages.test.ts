@@ -50,7 +50,7 @@ describe("a test of a workflow that starts in Discord", () => {
   const samples = listSteps({ kind: "trigger", provider: "discord", includeHidden: true }).flatMap((step) => (step.kind === "trigger" ? [step] : []));
 
   test("happens in the streamer's own server, by themselves", () => {
-    expect(samples.length).toBe(9);
+    expect(samples.length).toBe(10);
     for (const trigger of samples) {
       const event = tryItEvent(trigger.sample, {}, { ...ME, discord });
       expect(NeutralEventSchema.safeParse(event).success).toBe(true);

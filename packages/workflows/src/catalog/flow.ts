@@ -3,7 +3,7 @@ import { ConditionSchema } from "../conditions/evaluate";
 import { OTHERWISE_LABEL, PathsSchema, storedPaths } from "../conditions/paths";
 import { pathShares, RandomPathsSchema, storedRandomPaths } from "../conditions/random-split";
 import { pathEdgeKind } from "../definition/schema";
-import { BUTTON_EVENT, WAITABLE_EVENTS, type WaitableEvent } from "../waits/waits";
+import { BUTTON_EVENT, LIVE_EVENT, WAITABLE_EVENTS, type WaitableEvent } from "../waits/waits";
 import { BUTTON_NAME_MAX } from "./discord-fields";
 import { defineAction, defineCondition, type StepDef } from "./types";
 
@@ -93,7 +93,8 @@ export const flowWait = defineAction({
 /** A label inside a sentence. Names in it, like Discord, keep their capital. */
 const midSentence = (label: string) => label.charAt(0).toLowerCase() + label.slice(1);
 
-const TWITCH_EVENTS = WAITABLE_EVENTS.map((e) => e.value).filter((event) => event !== BUTTON_EVENT);
+/** Something a viewer does on Twitch. */
+const TWITCH_EVENTS = WAITABLE_EVENTS.map((e) => e.value).filter((event) => event !== BUTTON_EVENT && event !== LIVE_EVENT);
 
 export const flowWaitFor = defineAction({
   type: "flow.wait_for",
@@ -126,6 +127,7 @@ export const flowWaitFor = defineAction({
         { value: "anyone", label: "Anyone" },
         { value: "same", label: "The same person as the trigger" },
       ],
+      showWhen: { key: "event", in: [...TWITCH_EVENTS, BUTTON_EVENT] },
     },
     { key: "command", label: "Command", input: "text", placeholder: "!yes", help: "Only a message starting with this. Leave empty for any message.", showWhen: { key: "event", in: ["stream.chat_message"] } },
     {
@@ -144,7 +146,7 @@ export const flowWaitFor = defineAction({
     { kind: "no" as const, label: "Time ran out" },
   ],
   outputs: [
-    { key: "name", label: "Their name", type: "string" },
+    { key: "name", label: "Their name", type: "string", showWhen: { key: "event", in: [...TWITCH_EVENTS, BUTTON_EVENT] } },
     { key: "id", label: "Their Twitch id", type: "string", person: "Person who did it", hidden: true, showWhen: { key: "event", in: TWITCH_EVENTS } },
     { key: "id", label: "Their Discord id", type: "string", discordPerson: "Person who pressed it", hidden: true, showWhen: { key: "event", in: [BUTTON_EVENT] } },
     { key: "text", label: "What they wrote", type: "string", typed: true, showWhen: { key: "event", in: TWITCH_EVENTS } },

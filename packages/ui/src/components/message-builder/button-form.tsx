@@ -150,6 +150,11 @@ function TargetField({ button, choices, onChange }: { button: TargetButton; choi
       />
     );
   }
+  if (button.kind === "birthday") {
+    return (
+      <p className="text-xs text-muted-foreground">Opens a small form for the day and the month. It only works while Birthdays is switched on.</p>
+    );
+  }
   return (
     <PickField
       label="Action"

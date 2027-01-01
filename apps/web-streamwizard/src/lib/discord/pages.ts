@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import {
+  Cake,
   ChartNoAxesColumn,
   DoorOpen,
   Link2,
@@ -63,6 +64,7 @@ export const DISCORD_MODULES: readonly DiscordModule[] = [
   },
   { segment: "boost", label: "Boost message", icon: Rocket, description: "Thanks whoever boosts your server." },
   { segment: "messages", label: "Messages", icon: MessageSquareText, description: "Your links or news, posted by the bot." },
+  { segment: "birthdays", label: "Birthdays", icon: Cake, description: "Celebrates the birthdays of your members." },
   {
     segment: "tickets",
     label: "Tickets",

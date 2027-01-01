@@ -53,10 +53,11 @@ INSERT INTO public.discord_servers (guild_id, user_id, name, added_by_discord_us
 INSERT INTO public.discord_built_messages (guild_id, name, draft, published) VALUES
   ('990000000000000001', 'Rules', '{}', jsonb_build_object('image', pg_temp.url('f1'))),
   ('990000000000000002', 'Rules of B', jsonb_build_object('image', pg_temp.url('f1')), NULL);
-INSERT INTO public.discord_server_settings (guild_id, welcome_message, leave_message, boost_message)
+INSERT INTO public.discord_server_settings (guild_id, welcome_message, leave_message, boost_message, birthday_message)
   VALUES ('990000000000000001', jsonb_build_object('image', pg_temp.url('f1')), jsonb_build_object('image', pg_temp.url('f1')),
-    jsonb_build_object('image', pg_temp.url('f1')))
-  ON CONFLICT (guild_id) DO UPDATE SET welcome_message = excluded.welcome_message, leave_message = excluded.leave_message, boost_message = excluded.boost_message;
+    jsonb_build_object('image', pg_temp.url('f1')), jsonb_build_object('image', pg_temp.url('f1')))
+  ON CONFLICT (guild_id) DO UPDATE SET welcome_message = excluded.welcome_message, leave_message = excluded.leave_message, boost_message = excluded.boost_message,
+    birthday_message = excluded.birthday_message;
 INSERT INTO public.discord_ticket_panels (guild_id, name, panel) VALUES
   ('990000000000000001', 'Help', jsonb_build_object('image', pg_temp.url('f1'))),
   ('990000000000000001', 'More help', jsonb_build_object('image', pg_temp.url('f1')));
@@ -69,7 +70,7 @@ SELECT ok(has_function_privilege('service_role', 'public.user_asset_uses(uuid, u
 
 -- What it finds --------------------------------------------------------------------
 SET LOCAL ROLE service_role;
-SELECT is((SELECT count(*)::int FROM pg_temp.uses('a1', 'f1')), 9, 'every place of A, and nothing of B');
+SELECT is((SELECT count(*)::int FROM pg_temp.uses('a1', 'f1')), 10, 'every place of A, and nothing of B');
 SELECT results_eq($$SELECT name FROM pg_temp.uses('a1', 'f1') WHERE kind = 'overlay' ORDER BY name$$,
   ARRAY['Fields', 'Main'], 'overlays once each, also through the settings of a widget in them');
 SELECT results_eq($$SELECT name FROM pg_temp.uses('a1', 'f1') WHERE kind = 'widget'$$, ARRAY['Badge'], 'the code of a widget');
@@ -77,9 +78,9 @@ SELECT results_eq($$SELECT name FROM pg_temp.uses('a1', 'f1') WHERE kind = 'work
   ARRAY['Raid sound'], 'a workflow, and not one that only used it before');
 SELECT results_eq($$SELECT name, guild_id FROM pg_temp.uses('a1', 'f1') WHERE kind = 'discord_message'$$,
   $$VALUES ('Rules', '990000000000000001')$$, 'a Discord message that was posted');
-SELECT results_eq($$SELECT kind, guild_id FROM pg_temp.uses('a1', 'f1') WHERE kind IN ('discord_welcome', 'discord_leave', 'discord_boost', 'discord_tickets') ORDER BY kind$$,
-  $$VALUES ('discord_boost', '990000000000000001'), ('discord_leave', '990000000000000001'), ('discord_tickets', '990000000000000001'), ('discord_welcome', '990000000000000001')$$,
-  'the join message, the leave message, the boost message, and the tickets once');
+SELECT results_eq($$SELECT kind, guild_id FROM pg_temp.uses('a1', 'f1') WHERE kind IN ('discord_welcome', 'discord_leave', 'discord_boost', 'discord_birthday', 'discord_tickets') ORDER BY kind$$,
+  $$VALUES ('discord_birthday', '990000000000000001'), ('discord_boost', '990000000000000001'), ('discord_leave', '990000000000000001'), ('discord_tickets', '990000000000000001'), ('discord_welcome', '990000000000000001')$$,
+  'the join, leave, boost and birthday messages, and the tickets once');
 SELECT results_eq($$SELECT kind, name, files FROM pg_temp.uses('a1', 'f1', 'f2') WHERE files = 2$$,
   $$VALUES ('overlay', 'Main', 2)$$, 'two files in one overlay are one place');
 SELECT results_eq($$SELECT kind, name FROM pg_temp.uses('b1', 'f1') ORDER BY kind$$,

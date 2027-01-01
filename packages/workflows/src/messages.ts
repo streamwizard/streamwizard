@@ -99,6 +99,7 @@ function discordTryIt(event: DiscordEvent, config: Record<string, unknown>, me: 
       return { ...event, data: { ...event.data, ...place, role: { ...event.data.role, id: chosen("roleId", event.data.role.id) } } };
     case "discord.role_lost":
       return { ...event, data: { ...event.data, ...place, role: { ...event.data.role, id: chosen("roleId", event.data.role.id) } } };
+    case "discord.member_birthday":
     case "discord.account_linked":
       return { ...event, data: { ...event.data, ...place, user } };
     case "discord.member_joined":
@@ -149,6 +150,7 @@ export function tryItEvent(
     case "discord.role_gained":
     case "discord.role_lost":
     case "discord.account_linked":
+    case "discord.member_birthday":
       return discordTryIt({ ...sample, ...head }, triggerConfig, discord, streamer, now);
     default:
       return "user" in sample.data && sample.data.user

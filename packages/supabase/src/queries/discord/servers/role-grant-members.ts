@@ -10,12 +10,12 @@ type Grants = Database["public"]["Tables"]["discord_role_grants"];
 
 // Role grants of people who leave a streamer's server or come back to it.
 // Discord takes all roles of somebody who leaves. What they are on Twitch, or
-// being live, is asked again when they are back. A role from a reward or a
+// being live, is asked again when they are back, and a birthday is over. A role from a reward or a
 // workflow waits for them, and its days go on. Without an end it waits half a
 // year at most: that is how long we keep who they are for it.
 
 const WAITS_FOR_THEM = ["reward", "workflow"];
-const ASKED_AGAIN = ["live", "twitch"];
+const OVER_FOR_THEM = ["live", "twitch", "birthday"];
 
 const DAY_MS = 86_400_000;
 /** How long a role without an end waits for somebody who left. */
@@ -57,7 +57,7 @@ async function release(
   const waits = { state: "waiting", ...fromTheStart(now) };
   const atMost = new Date(now.getTime() + LEAVER_WAIT_DAYS * DAY_MS).toISOString();
 
-  await change(ASKED_AGAIN, UNFINISHED_GRANT_STATES, { state: "done" });
+  await change(OVER_FOR_THEM, UNFINISHED_GRANT_STATES, { state: "done" });
   await change(WAITS_FOR_THEM, ["take"], { state: "done" });
   // On its way to them: the time they have to claim it goes on, if it has one.
   await change(WAITS_FOR_THEM, ["give"], { ...waits, give_before: atMost }, ["give_before", "expires_at"]);

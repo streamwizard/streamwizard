@@ -268,6 +268,16 @@ export const DiscordRoleLostEventSchema = envelope("discord.role_lost", z.object
 /** A member of the server linked their Twitch account: the one event that has both accounts. */
 export const DiscordAccountLinkedEventSchema = envelope("discord.account_linked", z.object({ ...inServer, user: UserRefSchema }));
 
+/** It is a member's birthday, and the server was just told. Never a year: we don't know how old they are. */
+export const DiscordMemberBirthdayEventSchema = envelope(
+  "discord.member_birthday",
+  z.object({
+    ...inServer,
+    /** The Twitch account they connected, or null. */
+    user: UserRefSchema.nullable(),
+  }),
+);
+
 /**
  * Someone used a command of the Commands page that starts a workflow, on
  * either platform. The bot looked at who may use it and at its cooldown.
@@ -368,6 +378,7 @@ export const NeutralEventSchema = z.discriminatedUnion("type", [
   DiscordRoleGainedEventSchema,
   DiscordRoleLostEventSchema,
   DiscordAccountLinkedEventSchema,
+  DiscordMemberBirthdayEventSchema,
   CommandUsedEventSchema,
   QueueTurnEventSchema,
   ButtonPressedEventSchema,

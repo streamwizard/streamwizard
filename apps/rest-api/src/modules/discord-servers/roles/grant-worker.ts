@@ -57,6 +57,7 @@ const GIVE_REASONS: Record<RoleGrantSource, string> = {
   twitch: "Role for Twitch followers, subs, VIPs or moderators",
   reward: "Redeemed a channel point reward",
   workflow: "Given by a StreamWizard workflow",
+  birthday: "It is their birthday",
 };
 const TAKE_REASON = "The reason for this role is over";
 
@@ -264,10 +265,10 @@ class ServerRound {
   private roleKey = ({ state, role_id: roleId }: ClaimedRoleGrant): string => `${state}:${roleId}`;
 
   private placeOf({ source, state, rule_id: ruleId, role_id: roleId }: ClaimedRoleGrant): ProblemPlace {
-    const feature = source === "live" ? "live_role" : "twitch_roles";
+    const feature = source === "live" ? "live_role" : source === "birthday" ? "birthdays" : "twitch_roles";
     // A role that comes off can be one the streamer no longer has chosen anywhere.
     if (state === "take") return { guildId: this.guildId, feature, subjectId: roleId };
-    return { guildId: this.guildId, feature, subjectId: source === "live" ? undefined : (ruleId ?? roleId) };
+    return { guildId: this.guildId, feature, subjectId: source === "live" || source === "birthday" ? undefined : (ruleId ?? roleId) };
   }
 }
 

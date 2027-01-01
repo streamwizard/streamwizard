@@ -190,3 +190,20 @@ describe("who left our own server while the bot was away", () => {
     expect(bot.reported.map(({ area }) => area)).toEqual(["discord-bot privacy: missed leaves"]);
   });
 });
+
+describe("the birthday of somebody who leaves", () => {
+  const leaves = async (guildId: string) => {
+    bot.gateway("GUILD_MEMBER_REMOVE", { guild_id: guildId, user: { id: MEMBER_ID, username: "gone", discriminator: "0" } });
+    await bot.settle();
+  };
+
+  test.each([
+    ["with birthdays off", { birthdays_enabled: false }, {}],
+    ["without a plan", {}, { has_plan: false }],
+  ])("goes, also %s, and only of that server", async (_what, switches, row) => {
+    setUp(STREAMER, switches, row);
+    rowsOf("discord_birthdays").push(...[STREAMER, OWN_SERVER].map((guild_id) => ({ guild_id, discord_user_id: MEMBER_ID, month: 5, day: 3 })), { guild_id: STREAMER, discord_user_id: OTHER_ID, month: 5, day: 3 });
+    await leaves(STREAMER);
+    expect(rowsOf("discord_birthdays")).toMatchObject([{ guild_id: OWN_SERVER }, { discord_user_id: OTHER_ID }]);
+  });
+});

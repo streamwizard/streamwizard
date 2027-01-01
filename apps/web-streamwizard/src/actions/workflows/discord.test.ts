@@ -259,7 +259,7 @@ describe("the bot hears about a change to what starts a workflow in Discord", ()
     expect((await refreshes()).sort()).toEqual([HOME, SECOND]);
   });
 
-  test.each(["discord.button_clicked", "discord.member_joined", "discord.role_gained", "discord.role_lost", "discord.account_linked"])(
+  test.each(["discord.button_clicked", "discord.member_joined", "discord.role_gained", "discord.role_lost", "discord.account_linked", "discord.member_birthday"])(
     "also about %s",
     async (type) => {
       saved = { enabled: true, definition: definitionWithTrigger(type, { serverId: HOME }) };

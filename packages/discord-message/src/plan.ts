@@ -1,7 +1,7 @@
 import { toDiscordEmoji } from "@repo/schemas/discord-emoji";
 import type { DiscordActionRow, DiscordButton, DiscordCollapsible, DiscordMessageComponent } from "@repo/discord-api";
 import { DISCORD_LIMITS, embedCharacterCount } from "./limits";
-import { API_BUTTON_STYLE, buttonCustomId, roleButtonCustomId, roleMenuCustomId, workflowButtonCustomId } from "./buttons";
+import { API_BUTTON_STYLE, birthdayButtonCustomId, buttonCustomId, roleButtonCustomId, roleMenuCustomId, workflowButtonCustomId } from "./buttons";
 import { countComponents } from "./components";
 import { apiFields } from "./fields";
 import type { BannerElement, BuiltMessage, ButtonsElement, EmbedElement, FoldoutElement, MessageButton, MessagePicture, PictureKey, RoleMenuElement } from "./schema";
@@ -48,6 +48,7 @@ export type PlannedMessage =
 function customIdOf(button: Exclude<MessageButton, { kind: "link" }>): string {
   if (button.kind === "role") return roleButtonCustomId(button.id, button.roleId);
   if (button.kind === "workflow") return workflowButtonCustomId(button.id, button.name);
+  if (button.kind === "birthday") return birthdayButtonCustomId(button.id);
   return buttonCustomId(button.action, button.id);
 }
 

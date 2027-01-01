@@ -20,6 +20,7 @@ export function eventPerson(event: NeutralEvent): { id: string; name: string } |
     case "stream.automod_hold":
     case "stream.unban_request":
     case "discord.account_linked":
+    case "discord.member_birthday":
     case "command.used":
       return event.data.user;
     default:
@@ -39,6 +40,7 @@ export function eventMember(event: NeutralEvent): { id: string; name: string } |
     case "discord.role_gained":
     case "discord.role_lost":
     case "discord.account_linked":
+    case "discord.member_birthday":
     case "command.used":
       return event.data.member;
     default:

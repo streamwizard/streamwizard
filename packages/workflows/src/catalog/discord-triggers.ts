@@ -223,4 +223,20 @@ export const discordAccountLinked = defineTrigger({
   summary: () => "When someone connects Twitch and Discord",
 });
 
-export const DISCORD_TRIGGERS: readonly StepDef[] = [discordCommandUsed, discordButtonClicked, discordMemberJoined, discordMemberLeft, discordRulesAgreed, discordServerBoosted, discordRoleGained, discordRoleLost, discordAccountLinked];
+export const discordMemberBirthday = defineTrigger({
+  ...COMMON,
+  type: "discord.member_birthday",
+  category: "Community",
+  event: "discord.member_birthday",
+  label: "Someone has a birthday",
+  icon: "cake",
+  help: "Runs for everybody whose birthday it is, right after the bot says so in your Discord server. Birthdays has to be on there: switch it on on the Birthdays page. If you're offline then, use the step Wait for something to wait until you go live.",
+  config: z.object({ serverId: DiscordServerSchema, filter }),
+  fields: [SERVER_FIELD],
+  // The Twitch account is empty for somebody who didn't connect one.
+  outputs: [...MEMBER_OUTPUTS, ...userOutputs("user", "Connected viewer"), ...SERVER_OUTPUTS],
+  sample: { ...HEAD, type: "discord.member_birthday", data: { server: SERVER, member: MEMBER, user: SAMPLE_USER } },
+  summary: () => "When someone has a birthday",
+});
+
+export const DISCORD_TRIGGERS: readonly StepDef[] = [discordCommandUsed, discordButtonClicked, discordMemberJoined, discordMemberLeft, discordRulesAgreed, discordServerBoosted, discordRoleGained, discordRoleLost, discordAccountLinked, discordMemberBirthday];

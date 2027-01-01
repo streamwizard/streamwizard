@@ -12,6 +12,7 @@ describe("starting points", () => {
       ["rules", []],
       ["links", []],
       ["roles", ["button_incomplete"]],
+      ["birthdays", []],
       ["announcement", []],
       ["blank", []],
     ]);

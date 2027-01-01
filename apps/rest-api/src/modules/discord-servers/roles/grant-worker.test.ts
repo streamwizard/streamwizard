@@ -431,6 +431,21 @@ describe("people who aren't in the server", () => {
     expect(reported).not.toHaveBeenCalled();
   });
 
+  it("files a birthday role under birthdays, and takes it off when the day is over", async () => {
+    const grant = db.addGrant({ discord_user_id: "anna", source: "birthday", source_key: "birthday:1:anna:2027", expires_at: new Date(Date.now() + 24 * 60 * MINUTE).toISOString() });
+    discord.rules.instead = (method) => (method === "PUT" ? refuse(403, DiscordErrorCode.MissingPermissions) : null);
+    await pass();
+    expect(db.shown().map((line) => line.split(" ").slice(0, 2))).toEqual([["1", "birthdays"]]);
+    discord.rules.instead = () => null;
+    await run(16 * MINUTE);
+    expect(discord.rolesOf("1", "anna")).toEqual(["10"]);
+    expect(db.shown()).toEqual([]);
+    later(24 * 60 * MINUTE);
+    await pass();
+    expect(discord.rolesOf("1", "anna")).toEqual([]);
+    expect(grant.state).toBe("done");
+  });
+
   it("tells a streamer who isn't in their own server, and waits for them", async () => {
     const grant = db.addGrant({ discord_user_id: "streamer", source: "live", source_key: "live:1:s1:10" });
     await run(5 * MINUTE);

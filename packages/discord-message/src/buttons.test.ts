@@ -3,7 +3,9 @@ import {
   BUTTON_ACTIONS,
   CUSTOM_ID_MAX,
   WORKFLOW_BUTTON_NAME_MAX,
+  birthdayButtonCustomId,
   buttonCustomId,
+  isBirthdayButtonId,
   parseButtonCustomId,
   parseRoleButtonId,
   parseWorkflowButtonId,
@@ -35,6 +37,9 @@ describe("custom ids", () => {
   test("round trip, and other ids are left alone", () => {
     expect(parseButtonCustomId(buttonCustomId("link_account", "abc"))).toEqual({ action: "link_account" });
     expect(parseButtonCustomId("ticket:open")).toBeNull();
+    expect(isBirthdayButtonId(birthdayButtonCustomId("abc"))).toBe(true);
+    expect(parseButtonCustomId(birthdayButtonCustomId("abc"))).toBeNull();
+    expect(["built:birthday", "built:link_account:abc", "built:birthday:abc:1"].some(isBirthdayButtonId)).toBe(false);
     expect(parseButtonCustomId("built")).toBeNull();
   });
 

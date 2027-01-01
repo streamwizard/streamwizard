@@ -3,7 +3,7 @@ import type { Database } from "../../../types/supabase";
 import { restartAlertTargets } from "./alerts";
 import { restartClipRules } from "./clips";
 import { clearProblems } from "./problems";
-import { endRoleGrants } from "./role-grants";
+import { endRoleGrants, type RoleGrantSource } from "./role-grants";
 
 type DBClient = SupabaseClient<Database>;
 
@@ -27,6 +27,7 @@ export const DISCORD_SERVER_SWITCHES = [
   "analytics",
   "analytics_members",
   "analytics_leaderboard",
+  "birthdays",
 ] as const;
 export type DiscordServerSwitch = (typeof DISCORD_SERVER_SWITCHES)[number];
 /** Tickets have their switch in the ticket settings. */
@@ -44,7 +45,11 @@ export async function getServerSettings(client: DBClient, guildId: string): Prom
 export type ServerSettingsPatch = Partial<Omit<DiscordServerSettings, "guild_id" | "created_at" | "updated_at">>;
 
 /** Roles we gave for a feature, by the reason they were given for. They come off when its switch goes off. */
-const GRANTS_OF: Partial<Record<DiscordServerSwitch, "live" | "twitch">> = { live_role: "live", twitch_roles: "twitch" };
+const GRANTS_OF: Partial<Record<DiscordServerSwitch, RoleGrantSource>> = {
+  live_role: "live",
+  twitch_roles: "twitch",
+  birthdays: "birthday",
+};
 
 /**
  * Saves settings, with what belongs to a switch: one that goes on posts from

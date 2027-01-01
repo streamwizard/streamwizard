@@ -1,14 +1,16 @@
 import type { Client, Guild } from "discord.js";
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
+import { deleteBirthday } from "@repo/supabase/queries/discord/servers/birthdays";
 import { forgetDepartedMembers } from "@repo/supabase/queries/discord/servers/member-numbers";
 import { startWorkLoop, type WorkLoop } from "@repo/work-loop";
 import { eraseMemberActivity } from "@/lib/activity/member-privacy";
 import { hasMemberNumbers, memberIsGone } from "@/modules/analytics/departed";
-import { dropMemberList, readMemberList } from "@/modules/members/member-list";
+import { dropMemberList, readEverybody } from "@/modules/members/member-list";
 import { isOwnServer, readServerAccess } from "@/modules/servers/access";
 
-// What we counted about somebody goes when they leave, in every server. Whoever
+// What we counted about somebody goes when they leave, in every server, and so
+// does their birthday. Whoever
 // said no with /privacy stays on that list, so they aren't counted when they
 // come back.
 //
@@ -18,12 +20,14 @@ import { isOwnServer, readServerAccess } from "@/modules/servers/access";
 // and then every few hours, which also catches a leave that couldn't be saved.
 
 const INTERVAL_MS = 6 * 60 * 60_000;
-/** Discord's clock and ours differ a little. */
-const CLOCKS_MS = 10_000;
 
 /** Somebody left. */
 export async function forgetLeaver(guildId: string, userId: string): Promise<void> {
   const access = await readServerAccess(guildId);
+  // Also while birthdays are off: what somebody filled in is still there then.
+  if (access?.kind === "active" || access?.kind === "ended") {
+    await deleteBirthday(supabase, guildId, userId).catch((error) => reportError(error, "discord-bot privacy: birthday of who left", { guildId }));
+  }
   if (hasMemberNumbers(access)) return memberIsGone(guildId, userId);
   if (access?.kind !== "own") return;
   await eraseMemberActivity(guildId, userId, { optOut: false }).catch((error) => reportError(error, "discord-bot privacy: erase who left", { guildId }));
@@ -33,9 +37,7 @@ export async function forgetLeaver(guildId: string, userId: string): Promise<voi
 async function forgetMissedLeavers(guild: Guild): Promise<void> {
   // Another feature may have read it before the leave we are looking for.
   dropMemberList(guild);
-  const { memberIds, askedAt } = await readMemberList(guild);
-  const justJoined = guild.members.cache.filter(({ joinedTimestamp }) => (joinedTimestamp ?? 0) >= askedAt.getTime() - CLOCKS_MS);
-  await forgetDepartedMembers(supabase, guild.id, [...memberIds, ...justJoined.keys()]);
+  await forgetDepartedMembers(supabase, guild.id, (await readEverybody(guild)).memberIds);
 }
 
 /** Compares every server that is our own. That is one, and on a developer's machine it can be more. */

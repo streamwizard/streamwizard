@@ -1,4 +1,4 @@
-import { BUTTON_ACTIONS, createButton, type ButtonActionDefinition, type ButtonStyle, type MessageButton } from "@repo/discord-message";
+import { BIRTHDAY_BUTTON_LABEL, BUTTON_ACTIONS, createButton, type ButtonActionDefinition, type ButtonStyle, type MessageButton } from "@repo/discord-message";
 import type { ButtonChoices } from "./types";
 
 // Which kinds of button the form offers, and what a button becomes when its
@@ -11,6 +11,7 @@ const KIND_NAME: Record<ButtonKind, string> = {
   action: "Runs an action",
   role: "Gives a role",
   workflow: "Starts a workflow",
+  birthday: "Asks a birthday",
 };
 
 /** What a button says until someone types a label. */
@@ -27,6 +28,7 @@ export function offeredKinds(choices: ButtonChoices, current: ButtonKind): { kin
     action: offeredActions(choices).length > 0,
     role: choices.roles !== undefined,
     workflow: choices.workflows !== undefined,
+    birthday: choices.birthdays === true,
   };
   return (Object.keys(KIND_NAME) as ButtonKind[]).filter((kind) => offered[kind] || kind === current).map((kind) => ({ kind, name: KIND_NAME[kind] }));
 }
@@ -39,8 +41,9 @@ export function withKind(button: MessageButton, kind: ButtonKind, choices: Butto
   if (kind === "link") return { ...base, kind, url: "" };
   if (kind === "role") return { ...base, kind, roleId: "", style };
   if (kind === "workflow") return { ...base, kind, name: "", style };
-  const [action] = offeredActions(choices);
-  // A button nobody named yet takes the action's wording.
+  // A button nobody named yet takes the wording of what it does.
   const named = button.label.trim() !== "" && button.label !== NEW_BUTTON_LABEL;
+  if (kind === "birthday") return { ...base, label: named ? button.label : BIRTHDAY_BUTTON_LABEL, kind, style };
+  const [action] = offeredActions(choices);
   return { ...base, label: named ? button.label : (action?.defaultLabel ?? button.label), kind, action: action?.key ?? "", style };
 }

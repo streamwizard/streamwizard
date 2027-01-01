@@ -76,6 +76,12 @@ export const BOOST_VARIABLES: VariableDefinition[] = [
   { key: "member_count", label: "Member count", sample: "1,204" },
 ];
 
+/** For the message on somebody's birthday. */
+export const BIRTHDAY_VARIABLES: VariableDefinition[] = [
+  { key: "birthdays", label: "Whose birthday it is", sample: "@Wumpus and @Clyde", plainSample: "Wumpus and Clyde" },
+  { key: "server", label: "Server name", sample: "Wumpus Wizards" },
+];
+
 export type VariableValues = Record<string, string>;
 
 const DOTTED = /\[([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)\](?!\()/g;

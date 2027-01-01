@@ -23,10 +23,10 @@ const DOWNLOAD = button("download", "Download", ButtonStyle.Secondary);
 
 const ASK_AGAIN = {
   content:
-    "This deletes your messages, reactions and voice time in this server, and we stop counting them. " +
+    "This deletes your messages, reactions and voice time in this server, and we stop counting them. Your birthday goes too, if you filled it in. " +
     "You start from zero and you're off the leaderboard. You can't undo this.\n\nTickets and roles stay.",
   embeds: [],
-  components: row(button("delete-now", "Delete my activity", ButtonStyle.Danger), button("cancel", "Cancel", ButtonStyle.Secondary)),
+  components: row(button("delete-now", "Delete it all", ButtonStyle.Danger), button("cancel", "Cancel", ButtonStyle.Secondary)),
 };
 const said = (content: string) => ({ content, embeds: [], components: [] });
 
@@ -99,7 +99,7 @@ export async function privacyButtons(interaction: ButtonInteraction): Promise<vo
     case "privacy:delete-now":
       await interaction.deferUpdate();
       await eraseMemberActivity(guildId, user.id, { optOut: true });
-      await interaction.editReply(said("Done. Your activity in this server is gone and nothing new is counted. Changed your mind? Use `/privacy resume`."));
+      await interaction.editReply(said("Done. Your activity and your birthday in this server are gone, and nothing new is counted. Changed your mind? Use `/privacy resume`."));
       return;
     case "privacy:download":
       await sendDownload(interaction);

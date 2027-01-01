@@ -169,7 +169,7 @@ const OWN: Record<string, string[]> = {
 
 /** Which linked viewers are in the server, and what happens to the roles they were given. */
 const VIEWER_JOINS = ["database update discord_role_grants"];
-const VIEWER_LEAVES = ["database delete discord_server_viewers", ...Array<string>(6).fill("database update discord_role_grants")];
+const VIEWER_LEAVES = ["database delete discord_birthdays", "database delete discord_server_viewers", ...Array<string>(6).fill("database update discord_role_grants")];
 
 /** What starts something, and what is left of it without a plan. */
 const STARTS: Record<string, string[]> = { "an invite is made": [], "somebody joins": VIEWER_JOINS, "somebody accepts the rules": [], "somebody joins the lobby": [] };

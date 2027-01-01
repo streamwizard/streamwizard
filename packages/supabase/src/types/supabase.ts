@@ -2625,6 +2625,85 @@ export type Database = {
         }
         Relationships: []
       }
+      discord_birthday_posts: {
+        Row: {
+          claimed_at: string | null
+          day: string
+          first_tried_at: string | null
+          guild_id: string
+          kind: string
+          next_try_at: string | null
+          posts: number
+        }
+        Insert: {
+          claimed_at?: string | null
+          day: string
+          first_tried_at?: string | null
+          guild_id: string
+          kind: string
+          next_try_at?: string | null
+          posts?: number
+        }
+        Update: {
+          claimed_at?: string | null
+          day?: string
+          first_tried_at?: string | null
+          guild_id?: string
+          kind?: string
+          next_try_at?: string | null
+          posts?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_birthday_posts_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
+      discord_birthdays: {
+        Row: {
+          celebrated_year: number | null
+          created_at: string
+          day: number
+          discord_user_id: string
+          guild_id: string
+          listed: boolean
+          month: number
+          updated_at: string
+        }
+        Insert: {
+          celebrated_year?: number | null
+          created_at?: string
+          day: number
+          discord_user_id: string
+          guild_id: string
+          listed?: boolean
+          month: number
+          updated_at?: string
+        }
+        Update: {
+          celebrated_year?: number | null
+          created_at?: string
+          day?: number
+          discord_user_id?: string
+          guild_id?: string
+          listed?: boolean
+          month?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_birthdays_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
       discord_blocked_servers: {
         Row: {
           blocked_by: string | null
@@ -3640,6 +3719,15 @@ export type Database = {
           analytics_leaderboard_enabled: boolean
           analytics_members_enabled: boolean
           analytics_time_zone: string
+          birthday_channel_id: string | null
+          birthday_hour: number
+          birthday_list: boolean
+          birthday_message: Json | null
+          birthday_ping: boolean
+          birthday_role_id: string | null
+          birthday_server_years: boolean
+          birthday_time_zone: string
+          birthdays_enabled: boolean
           boost_channel_id: string | null
           boost_enabled: boolean
           boost_message: Json | null
@@ -3677,6 +3765,15 @@ export type Database = {
           analytics_leaderboard_enabled?: boolean
           analytics_members_enabled?: boolean
           analytics_time_zone?: string
+          birthday_channel_id?: string | null
+          birthday_hour?: number
+          birthday_list?: boolean
+          birthday_message?: Json | null
+          birthday_ping?: boolean
+          birthday_role_id?: string | null
+          birthday_server_years?: boolean
+          birthday_time_zone?: string
+          birthdays_enabled?: boolean
           boost_channel_id?: string | null
           boost_enabled?: boolean
           boost_message?: Json | null
@@ -3714,6 +3811,15 @@ export type Database = {
           analytics_leaderboard_enabled?: boolean
           analytics_members_enabled?: boolean
           analytics_time_zone?: string
+          birthday_channel_id?: string | null
+          birthday_hour?: number
+          birthday_list?: boolean
+          birthday_message?: Json | null
+          birthday_ping?: boolean
+          birthday_role_id?: string | null
+          birthday_server_years?: boolean
+          birthday_time_zone?: string
+          birthdays_enabled?: boolean
           boost_channel_id?: string | null
           boost_enabled?: boolean
           boost_message?: Json | null
@@ -8990,6 +9096,24 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      claim_discord_birthday_posts: {
+        Args: { p_limit?: number }
+        Returns: {
+          claimed_at: string | null
+          day: string
+          first_tried_at: string | null
+          guild_id: string
+          kind: string
+          next_try_at: string | null
+          posts: number
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "discord_birthday_posts"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       claim_discord_clip_posts: {
         Args: { p_limit?: number }
         Returns: {
@@ -10023,6 +10147,10 @@ export type Database = {
       discord_recap_ended_at: {
         Args: { p_stream_ids: string[] }
         Returns: string
+      }
+      due_discord_birthdays: {
+        Args: { p_day: string; p_guild_id: string }
+        Returns: string[]
       }
       emit_platform_event: {
         Args: {

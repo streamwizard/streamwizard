@@ -5,6 +5,7 @@ import {
   closeDeletedRoleGrants,
   endRoleGrants,
   redeemRewardRole,
+  requestBirthdayRoles,
   requestLiveRole,
   requestWorkflowRole,
 } from "./role-grants";
@@ -28,6 +29,20 @@ const grant = (id: string, values: TestRow): TestRow => ({
 });
 const brief = (rows: TestRow[] | undefined) =>
   rows?.map((row) => `${row.source_key} ${row.state} ${row.already_had}`).sort();
+
+describe("requestBirthdayRoles", () => {
+  const request = { guildId: "one", discordUserIds: ["5", "6"], roleId: "r1", year: 2027 };
+
+  it("asks for a role for 24 hours, once a year per person", async () => {
+    const { client, tables } = createServerTestClient({});
+    await requestBirthdayRoles(client, request, NOW);
+    await requestBirthdayRoles(client, request, new Date(inDays(2)));
+    expect(brief(tables.discord_role_grants)).toEqual(["birthday:one:5:2027 give null", "birthday:one:6:2027 give null"]);
+    expect(tables.discord_role_grants?.map((row) => row.expires_at)).toEqual([inDays(1), inDays(1)]);
+    await requestBirthdayRoles(client, { ...request, year: 2028 }, NOW);
+    expect(tables.discord_role_grants).toHaveLength(4);
+  });
+});
 
 describe("applyTwitchAnswers", () => {
   const rule = { id: "rule", role_id: "r1" };

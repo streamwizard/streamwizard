@@ -139,8 +139,8 @@ export function DataDeletionContent() {
           <li>
             In the servers of other streamers, for the Discord account you
             linked and the one you connected as a viewer: the images, form
-            answers and feedback comment from your tickets, your remembered
-            voice channel settings, a block on renaming channels, and your
+            answers and feedback comment from your tickets, your birthday, your
+            remembered voice channel settings, a block on renaming channels, and your
             Discord ID with the invite links you used or made. Your messages in
             those tickets are anonymised.
           </li>

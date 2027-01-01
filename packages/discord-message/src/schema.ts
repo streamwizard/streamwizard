@@ -152,6 +152,8 @@ export const messageButtonSchema = z.discriminatedUnion("kind", [
   z.object({ ...buttonBase, kind: z.literal("role"), roleId: z.string().max(32), style: z.enum(BUTTON_STYLES) }),
   /** Starts the workflows that listen for a button with this name. Empty until one is picked. */
   z.object({ ...buttonBase, kind: z.literal("workflow"), name: z.string().max(100), style: z.enum(BUTTON_STYLES) }),
+  /** Opens the form to fill in your birthday. Only in a streamer's server. */
+  z.object({ ...buttonBase, kind: z.literal("birthday"), style: z.enum(BUTTON_STYLES) }),
 ]);
 
 /** One row of buttons. It sits under the embeds right before it, or stands alone as a message of its own. */

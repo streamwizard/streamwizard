@@ -435,8 +435,10 @@ describe("the invite tracker in the bot", () => {
       expect(joinRows().map((row) => row.left)).toEqual([true, false]);
     });
 
-    it("also takes the numbers per member away, without any invite link", async () => {
-      begin({ invites_enabled: false, analytics_enabled: true, analytics_members_enabled: true });
+    it.each(["numbers", "birthdays"])("also takes the %s of members away, without any invite link", async (what) => {
+      const counts = what === "numbers";
+      begin({ invites_enabled: false, analytics_enabled: counts, analytics_members_enabled: counts });
+      if (!counts) rowsOf("discord_birthdays").push({ guild_id: guildId, discord_user_id: NEWCOMER_ID, month: 5, day: 3 });
       servers.get(guildId)!.members.delete(NEWCOMER_ID);
       functions.discord_invite_stats = () => [];
       const kept: unknown[] = [];

@@ -10,6 +10,7 @@ import { reportError } from "@repo/sentry";
 import { startHistory } from "@/modules/analytics/history";
 import { startAnalytics } from "@/modules/analytics/jobs";
 import { startCommandSync } from "@/modules/commands/sync";
+import { startBirthdays } from "@/modules/birthdays/jobs";
 import { startInviteChecks } from "@/modules/invites/checks";
 import { startMessageSchedules } from "@/modules/message-schedules/jobs";
 import { startLeaverChecks } from "@/modules/privacy/leavers";
@@ -57,6 +58,8 @@ export default {
 
     // The viewer queues of streamers: their cards, and who is up.
     startQueueRounds(client);
+    // Say whose birthday it is, in the morning of each server.
+    startBirthdays(client);
 
     // Add up how busy the servers are that want to know.
     startAnalytics(client);

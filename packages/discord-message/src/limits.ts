@@ -215,6 +215,8 @@ function missingFromButton(button: MessageButton): string | null {
       return parseRoleButtonId(roleButtonCustomId(button.id, button.roleId)) ? null : "needs a role. Pick one.";
     case "workflow":
       return parseWorkflowButtonId(workflowButtonCustomId(button.id, button.name)) ? null : "needs a workflow. Pick one.";
+    case "birthday":
+      return null;
   }
 }
 

@@ -98,3 +98,12 @@ export function accountLinked(e: Happened & { user: UserRef }): NeutralEventOf<"
     data: { server: named(e.server), member: memberRef(e.member), user: e.user },
   };
 }
+
+/** `year` is the one it is celebrated in: once a year per member, whatever they change their birthday to. `user`: the Twitch account they connected. */
+export function memberBirthday(e: Happened & { user: UserRef | null; year: number }): NeutralEventOf<"discord.member_birthday"> {
+  return {
+    ...head(e, "birthday", e.server.id, e.member.id, String(e.year)),
+    type: "discord.member_birthday",
+    data: { server: named(e.server), member: named(e.member), user: e.user },
+  };
+}

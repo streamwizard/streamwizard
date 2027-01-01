@@ -196,6 +196,7 @@ export const DISCORD_EXPORT_TABLES: ExportSpec[] = [
   { key: "discord_daily_activity", table: "discord_daily_activity", column: "user_id", owner: "discord", orderBy: ["activity_date", "id"] },
   { key: "discord_voice_sessions", table: "discord_voice_sessions", column: "user_id", owner: "discord", orderBy: ["joined_at", "id"] },
   { key: "discord_server_membership", table: "discord_guild_members", column: "user_id", owner: "discord", orderBy: ["id"] },
+  { key: "discord_birthday", table: "discord_birthdays", column: "discord_user_id", owner: "discord", orderBy: ["guild_id", "discord_user_id"] },
   { key: "discord_voice_preferences", table: "discord_voice_owner_prefs", column: "discord_user_id", owner: "discord", orderBy: ["hub_id", "discord_user_id"] },
   { key: "discord_voice_rename_blocks", table: "discord_voice_rename_blocks", column: "discord_user_id", owner: "discord", orderBy: ["guild_id", "discord_user_id"] },
   // A ticket can be handed to somebody else. What its form holds belongs to the

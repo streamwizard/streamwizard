@@ -16,6 +16,7 @@ describe("what the form offers", () => {
     expect(kinds({ roles: [{ id: "1", name: "Pings" }] }, "link")).toEqual(["link", "action", "role"]);
     expect(kinds({ actions: [], roles: [], workflows: [] }, "link")).toEqual(["link", "role", "workflow"]);
     expect(kinds({ actions: [] }, "link")).toEqual(["link"]);
+    expect(kinds({ actions: [], birthdays: true }, "link")).toEqual(["link", "birthday"]);
   });
 
   test("only the actions the app names", () => {
@@ -33,6 +34,8 @@ describe("changing the kind", () => {
     expect(withKind(role, "link", {})).toEqual({ id: "b", kind: "link", label: "Pings", url: "" });
     expect(withKind(link, "role", {})).toEqual({ id: "b", kind: "role", label: "Site", roleId: "", style: "primary" });
     expect(withKind(role, "role", {})).toBe(role);
+    expect(withKind(role, "birthday", {})).toEqual({ id: "b", kind: "birthday", label: "Pings", style: "danger" });
+    expect(withKind({ ...link, label: NEW_BUTTON_LABEL }, "birthday", {})).toMatchObject({ label: "Add my birthday" });
   });
 
   test("starts on the first action the app offers, and names a button nobody named", () => {

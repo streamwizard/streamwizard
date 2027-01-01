@@ -75,6 +75,8 @@ export function describeEvent(event: NeutralEvent): string {
       return `You pressed the button "${event.data.name}"`;
     case "phone.photo":
       return event.data.key ? "A photo of your stream was taken" : "No photo of your stream was taken";
+    case "discord.member_birthday":
+      return `It was ${event.data.member.name}'s birthday in ${event.data.server.name}`;
     case "schedule.time":
       return `Scheduled: ${event.data.weekday} ${event.data.time}`;
   }

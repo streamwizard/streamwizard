@@ -40,7 +40,7 @@ function WithRoles({ workflowButtons, twitchRoleIds, ...builder }: DesignFieldPr
 
   return (
     <>
-      <DesignBuilder {...builder} buttonChoices={{ actions: [], roles, workflows }} />
+      <DesignBuilder {...builder} buttonChoices={{ actions: [], roles, workflows, birthdays: true }} />
       <ProblemList problems={[...new Set(problems)]} />
     </>
   );
@@ -50,7 +50,7 @@ function WithRoles({ workflowButtons, twitchRoleIds, ...builder }: DesignFieldPr
 export function DesignField(props: DesignFieldProps) {
   return (
     <div className="space-y-3">
-      <Suspense fallback={<DesignBuilder {...props} buttonChoices={{ actions: [], roles: [] }} disabled />}>
+      <Suspense fallback={<DesignBuilder {...props} buttonChoices={{ actions: [], roles: [], birthdays: true }} disabled />}>
         <WithRoles {...props} />
       </Suspense>
     </div>

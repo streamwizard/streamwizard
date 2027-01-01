@@ -1,6 +1,6 @@
 # The Discord bot in streamers' servers
 
-For the team that builds, runs and supports it. Streamers who are invited can put the StreamWizard bot in their own Discord server. It posts when they go live, shares clips and recaps, gives roles to viewers from Twitch, welcomes people, keeps numbers in channel names, copies the Twitch schedule, tracks invite links, and runs tickets and temporary voice channels. Their workflows can also use it: slash commands and buttons that start something, messages, threads, forum posts, events and roles. The commands on their Commands page work in Twitch chat, and in their server with `/`.
+For the team that builds, runs and supports it. Streamers who are invited can put the StreamWizard bot in their own Discord server. It posts when they go live, shares clips and recaps, gives roles to viewers from Twitch, welcomes people, celebrates birthdays, keeps numbers in channel names, copies the Twitch schedule, tracks invite links, and runs tickets and temporary voice channels. Their workflows can also use it: slash commands and buttons that start something, messages, threads, forum posts, events and roles. The commands on their Commands page work in Twitch chat, and in their server with `/`.
 
 It's free and invite only for now.
 
@@ -8,6 +8,7 @@ It's free and invite only for now.
 - [Inviting somebody](#inviting-somebody)
 - [Limits](#limits)
 - [What we keep](#what-we-keep)
+- [Birthdays](#birthdays)
 - [How the parts talk](#how-the-parts-talk)
 - [A streamer says it doesn't work](#a-streamer-says-it-doesnt-work)
 - [Turning it off](#turning-it-off)
@@ -86,6 +87,7 @@ Settings stay until the streamer changes them. The rest has a period, and [secti
 | Which link somebody came in through | As long as the server is with us. When they leave, we empty their Discord id |
 | How busy a server is: totals only, no member ids | 90 days per hour, 24 months per day, channel, emoji and stream |
 | How active each member is, where the streamer counts that | 90 days, or until they leave, say no with `/privacy delete`, or the streamer turns it off |
+| A member's birthday: the day and the month | Until they remove it or leave the server. It stays when the streamer switches birthdays off |
 | A viewer's linked Twitch and Discord account | Until they unlink or delete their account |
 | Somebody's place in the queue to play along | Until the queue is over: 30 minutes after the stream, a day without one, or when the streamer empties it |
 
@@ -123,13 +125,28 @@ The list of most active members needs a count per member. It has a switch of its
 - **Saying no:** `/privacy delete` erases somebody's numbers in that server and remembers that they don't want to be counted. The database checks that at every save.
 - **What goes when:** after 90 days, when somebody leaves (also when that happened while the bot was away), and everything at once when the switch goes off or the counting stops. The totals stay.
 
+## Birthdays
+
+Members fill in their own birthday, and the bot celebrates it. It's for streamers' servers, not for our own. The code is in `src/modules/birthdays/` of the bot.
+
+- **Only they can fill it in,** with `/birthday set` or a button in a message. We save a day and a month, never a year. Nobody can add somebody else's, staff included.
+- **It counts per server.** Somebody in two servers with the bot fills it in twice.
+- **One post a day,** at the hour and in the time zone the streamer picked, with everybody of that day in it. Who fills it in on the day itself gets another post after 10 minutes, with at most 5 a day. 29 February is on 28 February in other years.
+- **Once a year per person.** `celebrated_year` holds that, so a changed date doesn't give two parties.
+- **The role** goes through `discord_role_grants` (source `birthday`) and comes off after 24 hours. The bot can't use a role that it already gives for something else.
+- **The list of next birthdays** (`/birthday next`) is off until the streamer allows it. It only has who filled in the form while the form said that others can see it (`listed`).
+- **Server birthdays** say who joined a whole number of years ago. That comes from Discord's member list and nothing about it is saved. It pings nobody.
+- **The dashboard shows how many** members filled it in, never who.
+- **Switched off, or the plan ended:** nothing is posted and `/birthday` is gone. What was saved stays, and `/privacy delete` still deletes it.
+- **Workflows** can start with "Someone has a birthday" (`discord.member_birthday`), once a year per member.
+
 ## What members can do with their own data
 
 Most members have no StreamWizard account. So `/privacy` is in every server with the bot, also where nothing is counted, and it stays when a plan ends: what was saved is still there for a while then.
 
 - **`/privacy info`** shows what we keep about them in that server, if their activity is counted, and where to report a problem with the bot. That goes to us, not to the streamer.
 - **`/privacy download`** gives the same as a file, without anybody else's name or message.
-- **`/privacy delete`** and **`/privacy resume`** stop the counting and start it again. Deleting takes their activity. Tickets and roles stay.
+- **`/privacy delete`** and **`/privacy resume`** stop the counting and start it again. Deleting takes their activity and their birthday. Tickets and roles stay.
 
 `MEMBER_DATA` in `packages/supabase/src/queries/discord/member-data.ts` says for each table what it is, if `/privacy delete` deletes it and what happens when somebody leaves. **A new feature that saves a member's Discord id adds a line there.** The tests fail until it does, and until `delete_discord_member_activity()` and `forget_departed_discord_members()` delete what the list promises.
 
@@ -190,13 +207,15 @@ The other way round, the bot tells an open dashboard that something changed in D
 
 They're in `discord_server_problems`, with the feature they belong to. A problem goes away by itself once it works again. For a post that means the next one that gets through, so it can stay on the page for a while after it's fixed.
 
-**Channels and messages** (alerts, clips, recap, messages, welcome, leave message, boost message)
+**Channels and messages** (alerts, clips, recap, messages, welcome, leave message, boost message, birthdays)
 
 | Code | What to do |
 |---|---|
 | `missing_permission` | Give the bot View Channel, Send Messages and Embed Links in that channel. A message with a picture also needs Attach Files. Alerts, clips and recaps that are still of use go out by themselves after that |
 | `channel_gone` | The channel was deleted. Pick another one. What is still of use goes out there |
 | `no_channel`, `no_message` | Pick a channel, or write the join message |
+| `no_birthday_channel` | Pick a channel on the **Birthdays** page |
+| `birthday_not_sent` | Discord didn't answer in time, so one birthday message may be missing. The next one goes out as usual |
 | `message_refused` | Discord didn't take the message. For alerts, clips and recaps it's in Sentry, and ours to fix. For a message they made themselves: check its links and pictures, and save it again |
 | `not_sent` | Discord didn't answer in time, so one post may be missing. The next one goes out as usual |
 | `design` | A timed message can't be sent as it's saved. The text says why. Open it, fix that and save it |
@@ -204,7 +223,7 @@ They're in `discord_server_problems`, with the feature they belong to. A problem
 | `folder_gone` | The clip folder of the rule is gone. Pick another one |
 | `clip_sync_off` | Automatic clip sync is off, so new clips only show up after a sync by hand. Turn it on in the settings |
 
-**Roles** (live role, Twitch roles, join role, buttons and dropdowns)
+**Roles** (live role, Twitch roles, join role, birthday role, buttons and dropdowns)
 
 | Code | What to do |
 |---|---|
@@ -462,41 +481,49 @@ None of this could be tried with the real Discord and Twitch before the release:
 | 25 | Change the message and press **Update in Discord**. Then choose **Take out of Discord** | First there is a new message at the bottom of the channel, without "(edited)", and the old one is gone. Then it's gone from Discord, and still a draft on the page |
 | 26 | Give a message a time a few minutes from now | It's posted at that time, once |
 
+**Birthdays**
+
+| # | Do this | You should see |
+|---|---|---|
+| 27 | **Birthdays**: pick a channel, press **Make a birthday role**, set the time to an hour that is already over, and save. Press **Send a test** | The message is in the channel with your name. It pings nobody and nobody gets a role |
+| 28 | With the second account, use `/birthday set` and fill in today | Only they see the answer. The message with their name comes within a quarter of an hour, and they have the role |
+| 29 | With the second account, use `/privacy info` and then `/birthday remove` | The first one shows their birthday. After the second one it's gone |
+
 **Clips, recap and schedule**
 
 | # | Do this | You should see |
 |---|---|---|
-| 27 | **Twitch → Clips**: make a rule, go live and make a clip. Automatic clip sync has to be on in your settings | The clip is in the channel within about ten minutes, with a player that works |
-| 28 | **Twitch → Stream recap**: pick a channel and save, stream a while and end it | The recap comes a bit more than 20 minutes after the end. The numbers are right, and the part that folds out opens |
-| 29 | **Twitch → Stream schedule**: switch it on, with a stream on your Twitch schedule in the next two weeks | The event is in Discord within about ten minutes, at the right time. Move the stream on Twitch, and the event moves too |
-| 30 | **Twitch → Live role**: pick a role, with your own Discord connected, and go live | You have the role while you're live, and lose it after |
+| 30 | **Twitch → Clips**: make a rule, go live and make a clip. Automatic clip sync has to be on in your settings | The clip is in the channel within about ten minutes, with a player that works |
+| 31 | **Twitch → Stream recap**: pick a channel and save, stream a while and end it | The recap comes a bit more than 20 minutes after the end. The numbers are right, and the part that folds out opens |
+| 32 | **Twitch → Stream schedule**: switch it on, with a stream on your Twitch schedule in the next two weeks | The event is in Discord within about ten minutes, at the right time. Move the stream on Twitch, and the event moves too |
+| 33 | **Twitch → Live role**: pick a role, with your own Discord connected, and go live | You have the role while you're live, and lose it after |
 
 **Invite links**
 
 | # | Do this | You should see |
 |---|---|---|
-| 31 | **Invite tracker → Switch on** | It counts from now on, without a visit to Discord |
-| 32 | Make two links with **New link**. Let the second account join through one of them, leave, and join through the other | Each link counts one person. The first one doesn't count as still here |
+| 34 | **Invite tracker → Switch on** | It counts from now on, without a visit to Discord |
+| 35 | Make two links with **New link**. Let the second account join through one of them, leave, and join through the other | Each link counts one person. The first one doesn't count as still here |
 
 **Workflows**
 
 | # | Do this | You should see |
 |---|---|---|
-| 33 | Make a command that starts a new workflow, let that send a Discord message, and switch it on | The command is in the server within a minute. Use it with the second account: the message comes, and the run is in the history |
-| 34 | Give that message a button, and make a second workflow that starts with it | Pressing the button starts the second workflow once |
-| 35 | Make a workflow that gives a role, and one that starts when somebody gets that role | Give the role by hand: the second one starts. Let the first one give it: the second one doesn't |
-| 36 | Make a workflow with a Discord forum post and an event | A new post in the forum with its tags, and an event with the right time |
-| 37 | Send a text with `@everyone` in it through a workflow, without choosing a ping | The text is there, and nobody gets a ping |
+| 36 | Make a command that starts a new workflow, let that send a Discord message, and switch it on | The command is in the server within a minute. Use it with the second account: the message comes, and the run is in the history |
+| 37 | Give that message a button, and make a second workflow that starts with it | Pressing the button starts the second workflow once |
+| 38 | Make a workflow that gives a role, and one that starts when somebody gets that role | Give the role by hand: the second one starts. Let the first one give it: the second one doesn't |
+| 39 | Make a workflow with a Discord forum post and an event | A new post in the forum with its tags, and an event with the right time |
+| 40 | Send a text with `@everyone` in it through a workflow, without choosing a ping | The text is there, and nobody gets a ping |
 
 **On a phone, and leaving**
 
 | # | Do this | You should see |
 |---|---|---|
-| 38 | Do steps 11 and 12 on a phone with the Discord app | The same. When Discord opens another browser, the page says to start again from there, and that works |
-| 39 | In Discord, kick the bot from the server | After a reload the server says **Bot removed** on the dashboard. Adding it again brings your settings back |
-| 40 | Withdraw the invite in web-admin while a ticket is open | The server is **Ended**. No new ticket can be opened, and the open one can still be closed |
-| 41 | Invite the account again. Then press **Danger zone → Remove the bot** on the dashboard | The server goes on with the same settings. After **Remove the bot** it leaves and takes back the roles it gave |
-| 42 | Press **Danger zone → Delete this server's data** | The server is gone from the dashboard and from web-admin |
+| 41 | Do steps 11 and 12 on a phone with the Discord app | The same. When Discord opens another browser, the page says to start again from there, and that works |
+| 42 | In Discord, kick the bot from the server | After a reload the server says **Bot removed** on the dashboard. Adding it again brings your settings back |
+| 43 | Withdraw the invite in web-admin while a ticket is open | The server is **Ended**. No new ticket can be opened, and the open one can still be closed |
+| 44 | Invite the account again. Then press **Danger zone → Remove the bot** on the dashboard | The server goes on with the same settings. After **Remove the bot** it leaves and takes back the roles it gave |
+| 45 | Press **Danger zone → Delete this server's data** | The server is gone from the dashboard and from web-admin |
 
 ### 8. The first streamers
 

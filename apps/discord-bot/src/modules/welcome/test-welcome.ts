@@ -1,18 +1,15 @@
-import type { Guild, GuildMember } from "discord.js";
+import type { Guild } from "discord.js";
 import { supabase } from "@repo/supabase";
 import { getServerSettings, type DiscordServerSettings } from "@repo/supabase/queries/discord/servers/settings";
 import { BotRefusalError } from "@/http/server-route";
 import { BuiltMessageError } from "@/lib/built-message";
-import { findBotMember, findMember } from "@/lib/find-member";
 import { createOneAtATime } from "@/lib/one-at-a-time";
 import { postAboutMember } from "./greeting";
 import { boostPost, findPostSetup, leavePost, welcomePost, type MemberPost } from "./member-post";
 import { POST_PROBLEMS, problemsOver } from "./problems";
+import { refuseTestPlace, refuseTestPost, whoToTestWith } from "./test-refusals";
 
-const inWords = new Intl.ListFormat("en");
 const alone = createOneAtATime();
-
-const CHANNEL_GONE = "That channel is gone, or it isn't a text channel. Pick another one and save it.";
 
 /** What the dashboard calls it. */
 const NAMES = { welcome: "join message", leave: "leave message", boost: "boost message" } as const;
@@ -57,34 +54,16 @@ async function run(guild: Guild, memberId: string | null, postOf: PostOf): Promi
       throw new BotRefusalError("not_found", `There is no ${name} yet. Write one and save it first.`);
     if (setup.problem === "no_channel")
       throw new BotRefusalError("channel", `Pick a channel for the ${name} and save it first.`);
-    if (setup.problem === "channel_gone") throw new BotRefusalError("channel", CHANNEL_GONE);
-    // Of a channel the bot can't see, Discord hides which permissions it has.
-    const missing = setup.missing?.length ? inWords.format(setup.missing) : "View Channel";
-    throw new BotRefusalError("channel", `The bot can't post in that channel. Give it ${missing} there.`);
+    throw refuseTestPlace(setup);
   }
 
-  const member = await whoToName(guild, memberId);
+  const member = await whoToTestWith(guild, memberId);
   const problem = await postAboutMember(setup.channel, member, setup.message, { feature: post.feature, isTest: true }).catch((error: unknown) => {
     // Says which part it is, like a picture that isn't in the media library.
     if (error instanceof BuiltMessageError) throw new BotRefusalError("design", error.message);
     throw error;
   });
-  if (problem === "channel_gone") throw new BotRefusalError("channel", CHANNEL_GONE);
-  if (problem === "missing_permission") {
-    throw new BotRefusalError(
-      "channel",
-      `Discord doesn't let the bot post in #${setup.channel.name}. Check its permissions there.`,
-    );
-  }
-  if (problem)
-    throw new BotRefusalError(
-      "design",
-      "Discord doesn't take this message as it is. Check its texts, links and images, then save it again.",
-    );
+  if (problem) throw refuseTestPost(problem, setup.channel);
   await problemsOver({ guildId: guild.id, feature: post.feature }, POST_PROBLEMS);
   return { channelId: setup.channel.id };
 }
-
-/** Who the test is about. When they aren't in the server any more, it is about the bot itself. */
-const whoToName = async (guild: Guild, memberId: string | null): Promise<GuildMember> =>
-  (memberId && (await findMember(guild, memberId))) || findBotMember(guild);

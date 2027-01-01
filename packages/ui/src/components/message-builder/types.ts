@@ -28,6 +28,8 @@ export interface ButtonChoices {
   roles?: readonly { id: string; name: string }[];
   /** Names of buttons that workflows here start on. */
   workflows?: readonly string[];
+  /** Members can fill in their birthday here. */
+  birthdays?: boolean;
 }
 
 /** A picture the bot can put on a banner or in a text block. `url` is what the preview shows: an example for one that differs per member. */

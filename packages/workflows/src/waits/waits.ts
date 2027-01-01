@@ -17,6 +17,8 @@ export const BUTTON_EVENT = "discord.button_clicked";
 
 /** What a "Take a photo of my stream" step waits for. */
 export const PHOTO_EVENT = "phone.photo";
+/** The streamer goes live: nobody did it, so there is no person in it. */
+export const LIVE_EVENT = "stream.online";
 
 /** Events a run can wait for, with how the step names them. */
 export const WAITABLE_EVENTS = [
@@ -27,6 +29,7 @@ export const WAITABLE_EVENTS = [
   { value: "stream.redemption", label: "A channel point redemption" },
   { value: "stream.chat_message", label: "A chat message or command" },
   { value: "stream.raid", label: "A raid" },
+  { value: LIVE_EVENT, label: "My stream going live" },
   { value: BUTTON_EVENT, label: "A button press in Discord", product: "discord_bot" },
 ] as const satisfies readonly { value: NeutralEventType; label: string; product?: StepProduct }[];
 
@@ -72,6 +75,8 @@ export function waitMatchFor(
   settings: WaitSettings,
   run: { startedBy: NeutralEvent; definition: Pick<WorkflowDefinition, "nodes">; outputs: Record<string, Record<string, unknown>> },
 ): WaitMatch | null {
+  // Left from another event: going live is about nobody.
+  if (settings.event === LIVE_EVENT) return {};
   const inDiscord = settings.event === BUTTON_EVENT;
   const person = settings.who === "same" ? (inDiscord ? eventMember(run.startedBy) : eventPerson(run.startedBy)) : null;
   // Nobody at all (a schedule, an anonymous gifter) means anyone. Somebody without an account over there doesn't.

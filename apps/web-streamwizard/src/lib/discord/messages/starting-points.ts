@@ -1,5 +1,6 @@
 import {
   banner,
+  BIRTHDAY_BUTTON_LABEL,
   BLANK_BANNER_PRESET,
   BLANK_EMBED_PRESET,
   type BuiltMessage,
@@ -29,6 +30,8 @@ const link = (label: string, url: string): ButtonDraft => ({ kind: "link", label
 /** Without a role: which one is theirs to pick. */
 const role = (label: string): ButtonDraft => ({ kind: "role", label, roleId: "", style: "primary" });
 
+const birthday: ButtonDraft = { kind: "birthday", label: BIRTHDAY_BUTTON_LABEL, style: "primary" };
+
 const RULES_TEXT = [
   "1. Be kind. No harassment, hate speech or personal attacks.",
   "2. No spam, and no self-promo outside the channel for it.",
@@ -43,7 +46,7 @@ const HELLO = textBlock("Good to have you in [server.name]", "This is where we h
 
 const ROLES = textBlock("Pick your roles", "Press a button to get the role. Press it again to take it off.");
 
-export const STARTING_POINT_IDS = ["rules", "links", "roles", "announcement", "blank"] as const;
+export const STARTING_POINT_IDS = ["rules", "links", "roles", "birthdays", "announcement", "blank"] as const;
 export type StartingPointId = (typeof STARTING_POINT_IDS)[number];
 
 export interface StartingPoint {
@@ -88,6 +91,16 @@ export const STARTING_POINTS: readonly StartingPoint[] = [
     elements: [ROLES, buttonRow(role("Stream alerts"), role("Events"))],
   },
   {
+    id: "birthdays",
+    label: "Birthdays",
+    description: "A button to fill in your birthday.",
+    name: "Birthdays",
+    elements: [
+      textBlock("When is your birthday?", "Add the day and the month, and we'll celebrate it here. Changed your mind? Use `/birthday remove`."),
+      buttonRow(birthday),
+    ],
+  },
+  {
     id: "announcement",
     label: "Announcement",
     description: "One piece of news: what happens, when and where.",
@@ -112,7 +125,7 @@ export function startingPoint(id: StartingPointId): StartingPoint {
 }
 
 /** What a new message can start from. The rules have a page of their own. */
-export const NEW_MESSAGE_IDS = ["links", "roles", "announcement", "blank"] as const satisfies readonly StartingPointId[];
+export const NEW_MESSAGE_IDS = ["links", "roles", "birthdays", "announcement", "blank"] as const satisfies readonly StartingPointId[];
 
 /** A fresh message, with ids of its own. */
 export function startMessage(id: StartingPointId): { name: string; message: BuiltMessage } {

@@ -1,20 +1,14 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { Link2, type LucideIcon, Megaphone, Square, UserRoundPlus } from "lucide-react";
-import { toast } from "sonner";
+import { Cake, Link2, type LucideIcon, Megaphone, Square, UserRoundPlus } from "lucide-react";
 import { Card } from "@repo/ui";
-import { createDiscordMessage } from "@/actions/discord/messages";
-import { useActionTransition } from "@/hooks/use-action-transition";
-import { requestOrFail } from "@/lib/actions/guard-request";
 import { NEW_MESSAGE_IDS, startingPoint } from "@/lib/discord/messages/starting-points";
-import { discordServerPath } from "@/lib/discord/pages";
-
-type NewMessageId = (typeof NEW_MESSAGE_IDS)[number];
+import { type NewMessageId, useNewMessage } from "./use-new-message";
 
 const ICONS: Record<NewMessageId, LucideIcon> = {
   links: Link2,
   roles: UserRoundPlus,
+  birthdays: Cake,
   announcement: Megaphone,
   blank: Square,
 };
@@ -24,20 +18,7 @@ const TILE =
 
 /** What a new message starts from. Picking one makes it and opens it. Nothing goes to Discord. */
 export function StartingPoints({ guildId }: { guildId: string }) {
-  const router = useRouter();
-  const [pending, startTransition] = useActionTransition();
-
-  function create(start: NewMessageId) {
-    startTransition(async () => {
-      const answer = await requestOrFail(
-        () => createDiscordMessage({ guildId, start }),
-        (error) => ({ success: false as const, error }),
-        "StreamWizard didn't answer. Reload the page to see if the new message is there before you try again.",
-      );
-      if (answer.success) router.push(discordServerPath(guildId, `messages/${answer.id}`));
-      else toast.error(answer.error, { duration: 10_000 });
-    });
-  }
+  const { pending, create } = useNewMessage(guildId);
 
   return (
     <ul className="grid gap-3 sm:grid-cols-2">

@@ -6,13 +6,13 @@ import { Label } from "@repo/ui/components/ui/label";
 import type { saveDiscordWelcome, testDiscordWelcome } from "@/actions/discord/welcome";
 import { DesignBuilder } from "@/components/discord/messages/design-builder";
 import { ChannelPicker } from "@/components/discord/parts/channel-picker";
+import { SendTest } from "@/components/discord/parts/send-test";
 import { SettingsFormFrame } from "@/components/discord/parts/settings-form-frame";
 import { useSettingsForm } from "@/components/discord/parts/use-settings-form";
 import { type ExampleMember, WELCOME_MAX_ELEMENTS, WUMPUS, welcomePictures } from "@/lib/discord/welcome/message";
 import type { MemberTemplate } from "@/lib/discord/welcome/templates";
 import type { DiscordMemberMessageForm } from "@/schemas/discord/welcome";
 import type { MessageNotesProps } from "./message-notes";
-import { SendTest } from "./send-test";
 
 /** No buttons that do something: the bot has none on these messages. */
 const LINKS_ONLY = { actions: [] };
@@ -70,7 +70,7 @@ export function MemberMessageForm({ kind, guildId, serverName, serverIcon, membe
     <SettingsFormFrame
       form={form}
       saveLabel={switchesOn && draft.channelId ? "Save and switch on" : undefined}
-      actions={<SendTest guildId={guildId} test={kind.test} channelId={draft.channelId} canTest={canTest} switchesOn={switchesOn} form={form} />}
+      actions={<SendTest test={() => kind.test({ guildId })} channelId={draft.channelId} canTest={canTest} switchesOn={switchesOn} form={form} />}
     >
       <div className="-mx-4 border-b px-4 pb-4 sm:flex sm:items-start sm:gap-4">
         <Label htmlFor="member-message-channel" className="mb-2 shrink-0 sm:mb-0 sm:h-9">

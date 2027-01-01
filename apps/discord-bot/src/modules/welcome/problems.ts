@@ -6,7 +6,7 @@ import { TtlCache } from "@repo/ttl-cache";
 /** What a problem is about. */
 export interface ProblemPlace {
   guildId: string;
-  feature: "welcome" | "leave" | "boost" | "join_role" | "messages";
+  feature: "welcome" | "leave" | "boost" | "join_role" | "messages" | "birthdays";
   /** The role of a button. Left out: the whole feature. */
   subjectId?: string;
 }
@@ -18,6 +18,8 @@ const DETAILS = {
   channel_gone: "This channel was deleted in Discord. Pick another one.",
   missing_permission: "The bot may not post in this channel.",
   message_refused: "Discord doesn't take this message as it is. Open it, fix what is marked and save it again.",
+  no_birthday_channel: "No channel is chosen yet. Pick the channel for the birthday message.",
+  birthday_not_sent: "Discord had trouble, so today's birthday message may be missing. Check the channel.",
   no_role_chosen: "No role is chosen yet. Pick the role that new members get.",
   rules_not_posted:
     "New members get their role after they agree to the rules, but the rules aren't in Discord. Post them, or give the role right away.",

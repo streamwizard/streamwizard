@@ -57,6 +57,7 @@ INSERT INTO public.discord_guild_members (guild_id, user_id, join_number) SELECT
 INSERT INTO public.discord_daily_activity (guild_id, user_id, activity_date) SELECT '981000000000000081', id, current_date FROM people;
 INSERT INTO public.discord_voice_sessions (guild_id, user_id, channel_id) SELECT '981000000000000081', id, '1' FROM people;
 INSERT INTO public.discord_activity_opt_outs (guild_id, user_id) SELECT '981000000000000081', id FROM people;
+INSERT INTO public.discord_birthdays (guild_id, discord_user_id, month, day) SELECT '981000000000000011', id, 5, 3 FROM people;
 INSERT INTO public.discord_live_roles (discord_user_id, broadcaster_id, role_id) SELECT id, 'swtest-981a', '1' FROM people;
 INSERT INTO public.discord_settings_audit (guild_id, section, changed_by_discord_id) SELECT '981000000000000081', 'welcome', id FROM people;
 INSERT INTO public.discord_voice_rename_blocks (guild_id, discord_user_id, username, blocked_by_discord_user_id, blocked_by_username)

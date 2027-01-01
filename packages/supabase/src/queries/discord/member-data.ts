@@ -63,6 +63,8 @@ export const MEMBER_DATA: readonly MemberData[] = [
   { key: "discord_daily_activity", what: "How active you are", onDelete: "deleted", onLeave: "deleted" },
   { key: "discord_voice_sessions", what: "Visits to voice channels", onDelete: "deleted", onLeave: "deleted" },
   { key: "discord_server_membership", what: "Which member number you got", single: true, onDelete: "deleted", onLeave: "deleted" },
+  // The day itself, in overview.ts of the bot.
+  { key: "discord_birthday", what: "Your birthday", single: true, onDelete: "deleted", onLeave: "deleted" },
   {
     key: "discord_activity_opt_outs",
     what: "That you don't want to be counted",

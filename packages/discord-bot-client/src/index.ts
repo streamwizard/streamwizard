@@ -205,6 +205,7 @@ export function createDiscordBotClient({ baseUrl, authorization }: DiscordBotCli
     testLeave: (guildId: string) => askServer(SERVER_ROUTES.testLeave, guildId, {}, { timeoutMs: PUBLISH_TIMEOUT_MS }),
 
     testBoost: (guildId: string) => askServer(SERVER_ROUTES.testBoost, guildId, {}, { timeoutMs: PUBLISH_TIMEOUT_MS }),
+    testBirthday: (guildId: string) => askServer(SERVER_ROUTES.testBirthday, guildId, {}, { timeoutMs: PUBLISH_TIMEOUT_MS }),
 
     /** For a list on a page: a page that is waiting is worth less than a list without names. */
     readMemberNames: (guildId: string, userIds: string[]) =>

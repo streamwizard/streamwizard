@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { eventJobId } from "../queues";
 import { eventActor, eventMember, eventPerson } from "./person";
-import { accountLinked, buttonClicked, commandUsed, memberJoined, memberLeft, roleChanged, rulesAgreed, serverBoosted } from "./discord";
+import { accountLinked, buttonClicked, commandUsed, memberBirthday, memberJoined, memberLeft, roleChanged, rulesAgreed, serverBoosted } from "./discord";
 import { COMMAND_TEXT_MAX, eventProvider, type NeutralEvent, NeutralEventSchema } from "./types";
 
 const at = new Date("2026-12-24T20:00:30.000Z");
@@ -22,6 +22,8 @@ const EVENTS: NeutralEvent[] = [
   roleChanged({ ...e, role, change: "gained" }),
   roleChanged({ ...e, role, change: "lost" }),
   accountLinked({ ...e, user }),
+  memberBirthday({ ...e, user, year: 2027 }),
+  memberBirthday({ ...e, member: { id: "200000000000000009", name: "Mem" }, user: null, year: 2027 }),
 ];
 
 describe("events from a Discord server", () => {
@@ -50,6 +52,12 @@ describe("events from a Discord server", () => {
     expect(rulesAgreed({ ...e, joinedAt: later(3600).at }).id).not.toBe(first);
   });
 
+  test("a birthday is once a year, whatever moment it is handed in", () => {
+    const id = (year: number, seconds = 0) => memberBirthday({ ...later(seconds), user: null, year }).id;
+    expect(id(2027, 600)).toBe(id(2027));
+    expect(id(2028)).not.toBe(id(2027));
+  });
+
   test("a role that goes on and off starts a workflow at most once a minute each way", () => {
     const gained = (seconds: number, change: "gained" | "lost" = "gained") => roleChanged({ ...later(seconds), role, change }).id;
     expect(gained(20)).toBe(gained(0));
@@ -71,11 +79,13 @@ describe("events from a Discord server", () => {
     expect(NeutralEventSchema.parse(memberJoined(e)).data).toEqual({ server: e.server, member: e.member });
   });
 
-  test("a member is never taken for a Twitch viewer; linking their accounts is the one event with both", () => {
+  test("a member is never taken for a Twitch viewer; both accounts are only in an event about a link they made", () => {
     for (const event of EVENTS) {
-      expect(eventMember(event)).toEqual(e.member);
-      expect(eventActor(event)).toEqual(e.member);
-      expect(eventPerson(event)).toEqual(event.type === "discord.account_linked" ? user : null);
+      const member = "member" in event.data ? event.data.member : null;
+      expect(member).not.toBeNull();
+      expect(eventMember(event)).toEqual(member);
+      expect(eventActor(event)).toEqual(member);
+      expect(eventPerson(event)).toEqual("user" in event.data ? event.data.user : null);
     }
   });
 });

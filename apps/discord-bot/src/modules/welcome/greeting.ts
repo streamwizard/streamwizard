@@ -11,6 +11,7 @@ import {
 } from "@/lib/built-message";
 import type { MessageChannel } from "@/lib/channel-checks";
 import { mediaBaseOf, PICTURE, serverPictures } from "@/modules/messages/message-facts";
+import { namingChannel } from "@/modules/messages/naming-channel";
 import { getServerAccess } from "@/modules/servers/access";
 import type { MemberPostFeature } from "./member-post";
 import { postProblem, type POST_PERMISSIONS } from "./post-place";
@@ -33,45 +34,17 @@ interface PostOptions {
 }
 
 /**
- * The channel as publishBuiltMessage sees it, with what is special about a
- * message about one member:
- *
- * - Whoever joined or boosts is pinged once, by the first message that names them. Discord
- *   notifies nobody for a name inside an embed, and shows it as a number to
- *   whoever doesn't know the member yet, so that message also gets their name
- *   on a line of its own.
- * - Whoever left is never pinged.
- * - Every message has a nonce made of the time they joined. Of a boost it
- *   is the same each time: Discord only looks a few minutes back. During a deploy two
- *   copies of the bot hear about the same join or leave, and Discord gives the
- *   second one the message that is already there.
+ * Whoever joined or boosts is pinged once, whoever left never. The nonce is
+ * made of the time they joined. Of a boost it is the same each time: Discord
+ * only looks a few minutes back. During a deploy two copies of the bot hear
+ * about the same join or leave, and Discord gives the second one the message
+ * that is already there.
  */
-function memberChannel(
-  channel: MessageChannel,
-  member: GuildMember | PartialGuildMember,
-  { feature, isTest }: Required<PostOptions>,
-): BuiltMessageChannel {
-  const mention = `<@${member.id}>`;
+function memberChannel(channel: MessageChannel, member: GuildMember | PartialGuildMember, { feature, isTest }: Required<PostOptions>): BuiltMessageChannel {
   // A test isn't about a real one, and every one of them is a new message.
   const moment = isTest ? randomUUID() : feature === "boost" ? "" : String(member.joinedTimestamp);
-  let named = false;
-  let sent = 0;
-  return {
-    id: channel.id,
-    messages: channel.messages,
-    send(payload) {
-      const first =
-        feature !== "leave" && !named && JSON.stringify("embeds" in payload ? payload.embeds : payload.components).includes(mention);
-      named ||= first;
-      return channel.send({
-        ...payload,
-        ...(first && "embeds" in payload && { content: mention }),
-        allowedMentions: { parse: [], users: first && !isTest ? [member.id] : [] },
-        nonce: discordNonce(feature, member.guild.id, member.id, moment, String(sent++)),
-        enforceNonce: true,
-      });
-    },
-  };
+  const named = { line: feature === "leave" ? "" : `<@${member.id}>`, ping: isTest ? [] : [member.id] };
+  return namingChannel(channel, named, (index) => discordNonce(feature, member.guild.id, member.id, moment, String(index)));
 }
 
 /**

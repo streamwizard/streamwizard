@@ -162,7 +162,7 @@ There are two purples and the split is deliberate.
 
 Do not swap them to fix a contrast problem. If a purple fails on a background, change the background or use a foreground token.
 
-Discord has a third rule on top: purple means StreamWizard is talking, blurple means it is a Discord utility. Welcome, stats, rank, leaderboard, and recap are Discord-native and take blurple. Anything reporting on a Twitch stream takes Twitch purple.
+Discord has a third rule on top: purple means StreamWizard is talking, blurple means it is a Discord utility. Welcome, birthdays, stats, rank, leaderboard, and recap are Discord-native and take blurple. Anything reporting on a Twitch stream takes Twitch purple.
 
 ### Gradient set
 
@@ -426,7 +426,7 @@ Links live in `socialLinks` in `apps/web-streamwizard/src/lib/constant.ts`. Add 
 Two visual registers, and the split is the same one as the two purples:
 
 - StreamWizard-authored embeds (anything reporting on a Twitch stream) use `TWITCH_PURPLE` `0x9146ff` from `apps/discord-bot/src/lib/branding.ts`.
-- Discord-native utilities (welcome, stats, rank, leaderboard, recap, and server log events such as joins, bans and message deletes) use blurple `#5865F2`, `DISCORD_BLURPLE`.
+- Discord-native utilities (welcome, birthdays, stats, rank, leaderboard, recap, and server log events such as joins, bans and message deletes) use blurple `#5865F2`, `DISCORD_BLURPLE`.
 
 Purple means StreamWizard is talking. Blurple means it is a Discord utility.
 

@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { twitchChatMessage, twitchFollow, twitchGiftSub } from "../catalog/twitch";
 import type { NeutralEvent } from "../events/types";
-import { discordAccountLinked, discordButtonClicked, discordCommandUsed } from "../catalog/discord-triggers";
+import { twitchStreamOnline } from "../catalog/twitch-stream";
+import { isFieldShown } from "../catalog/types";
+import { discordAccountLinked, discordButtonClicked, discordCommandUsed, discordMemberBirthday } from "../catalog/discord-triggers";
 import { flowWaitFor } from "../catalog/flow";
 import { flowSchedule } from "../catalog/schedule";
 import { waitMatches, waitMatchFor, type WaitSettings, waitValues } from "./waits";
@@ -31,6 +33,23 @@ describe("waits", () => {
 
   test("gives who did it and what they wrote", () => {
     expect(waitValues(chat("!yes I'm in"))).toEqual({ name: "Viewer", id: "67890", text: "!yes I'm in" });
+  });
+});
+
+describe("waiting to go live", () => {
+  const live: WaitSettings = { event: "stream.online", who: "same", command: "!yes", button: "" };
+
+  test("is about nobody, so what is left from another event doesn't matter", () => {
+    const match = waitMatchFor(live, { startedBy: discordMemberBirthday.sample, definition: { nodes: [] }, outputs: {} });
+    expect(match).toEqual({});
+    expect(waitMatches(match!, twitchStreamOnline.sample)).toBe(true);
+    expect(waitValues(twitchStreamOnline.sample)).toEqual({ name: "", id: "", text: "" });
+  });
+
+  test("has no person to pick, and no values of one", () => {
+    const shown = (list: readonly { key: string }[]) => list.filter((item) => isFieldShown(item, live, flowWaitFor)).map(({ key }) => key);
+    expect(shown(flowWaitFor.fields)).toEqual(["event", "seconds"]);
+    expect(shown(flowWaitFor.outputs ?? [])).toEqual([]);
   });
 });
 

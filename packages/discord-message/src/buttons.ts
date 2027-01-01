@@ -7,6 +7,7 @@ import { isSnowflake } from "@repo/schemas/ids";
 // something the bot knows how to answer. A new action is a row here plus its
 // handler. A role button gives a role and a workflow button starts a workflow;
 // the builder only offers those two where the app has roles or workflows to pick.
+// A birthday button opens the form of the birthdays of a streamer's server.
 
 export interface ButtonActionDefinition {
   key: string;
@@ -52,6 +53,7 @@ export const API_BUTTON_STYLE = { primary: 1, secondary: 2, success: 3, danger: 
 //
 //   built:<action>:<button id>
 //   built:role:<button id>:<role id>
+//   built:birthday:<button id>
 //   wf:<button id>:<name>
 //   roles:<dropdown id>
 //
@@ -60,6 +62,7 @@ export const API_BUTTON_STYLE = { primary: 1, secondary: 2, success: 3, danger: 
 // so each of these fits.
 const BUILT_PREFIX = "built";
 const ROLE_ACTION = "role";
+const BIRTHDAY_ACTION = "birthday";
 const WORKFLOW_PREFIX = "wf";
 const ROLE_MENU_PREFIX = "roles";
 
@@ -73,7 +76,7 @@ export const buttonCustomId = (action: string, buttonId: string): string => `${B
 /** The action a pressed button asks for. Null when it isn't an action button of ours. */
 export function parseButtonCustomId(customId: string): { action: string } | null {
   const [prefix, action] = customId.split(":");
-  return prefix === BUILT_PREFIX && action && action !== ROLE_ACTION ? { action } : null;
+  return prefix === BUILT_PREFIX && action && action !== ROLE_ACTION && action !== BIRTHDAY_ACTION ? { action } : null;
 }
 
 /** A name both the button and the workflow can hold: one line, no spaces around it, short enough for the custom id. */
@@ -89,6 +92,17 @@ export function parseRoleButtonId(customId: string): { buttonId: string; roleId:
   const [prefix, action, buttonId, roleId, ...rest] = customId.split(":");
   if (prefix !== BUILT_PREFIX || action !== ROLE_ACTION || rest.length > 0) return null;
   return isButtonId(buttonId) && isSnowflake(roleId) ? { buttonId, roleId } : null;
+}
+
+/** What a birthday button says until somebody changes it. */
+export const BIRTHDAY_BUTTON_LABEL = "Add my birthday";
+
+export const birthdayButtonCustomId = (buttonId: string): string => buttonCustomId(BIRTHDAY_ACTION, buttonId);
+
+/** Whether a pressed button opens the birthday form. */
+export function isBirthdayButtonId(customId: string): boolean {
+  const [prefix, action, buttonId, ...rest] = customId.split(":");
+  return prefix === BUILT_PREFIX && action === BIRTHDAY_ACTION && rest.length === 0 && isButtonId(buttonId);
 }
 
 export const roleMenuCustomId = (menuId: string): string => `${ROLE_MENU_PREFIX}:${menuId}`;

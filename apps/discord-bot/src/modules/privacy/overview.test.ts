@@ -20,6 +20,12 @@ test("a ticket that was handed on still counts once, by what somebody filled in"
   expect(whatWeKeep(data)).toEqual(["Tickets: 1", "Messages in tickets: 2"]);
 });
 
+test("shows the birthday itself, and says it goes too", () => {
+  const data = dataOf({ discord_birthday: [{ month: 5, day: 3 }] });
+  expect(whatWeKeep(data)).toEqual(["Your birthday: 3 May"]);
+  expect(JSON.stringify(privacyOverview({ own: false, counts: false, optedOut: false, data }).toJSON())).toContain("and your birthday if you filled it in");
+});
+
 test("the answer fits in Discord with everything in it, and always says who to tell", () => {
   const everything = dataOf(Object.fromEntries(MEMBER_DATA.map(({ key }) => [key, Array.from({ length: 3 }, (_, id) => ({ id, activity_date: "2026-12-01" }))])));
   for (const own of [true, false]) {

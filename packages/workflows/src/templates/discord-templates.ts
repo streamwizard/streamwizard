@@ -1,5 +1,7 @@
-import { DEFINITION_SCHEMA_VERSION } from "../definition/schema";
-import { player, type WorkflowTemplate } from "./template";
+import { MAX_WAIT_SECONDS } from "../catalog/flow";
+import { DEFINITION_SCHEMA_VERSION, type WorkflowNode } from "../definition/schema";
+import { LIVE_EVENT } from "../waits/waits";
+import { player, type TemplateOptions, type WorkflowTemplate } from "./template";
 
 // Starter workflows with something of the streamer's Discord server in them.
 
@@ -154,6 +156,45 @@ export const discordBoostAlert: WorkflowTemplate = {
   }),
 };
 
+const birthdaySteps = (when: string, options: TemplateOptions): WorkflowNode[] => [
+  { id: `${when}-chat`, type: "twitch.send_chat", config: { message: "It's {{ event.member.name }}'s birthday today! Happy birthday 🎂", sendAs: "bot" } },
+  { id: `${when}-show`, type: "overlay.show_message", config: { ...player(options), text: "Happy birthday, {{ event.member.name }}!", imageUrl: "", seconds: 10 } },
+];
+
+/** The birthday message goes up in the morning, and most streams are later that day. */
+export const birthdayOnStream: WorkflowTemplate = {
+  slug: "birthday-on-stream",
+  name: "Celebrate a birthday on stream",
+  description: "When it's somebody's birthday in your Discord, say so in chat and on stream. Offline then? It waits until you go live, up to 24 hours.",
+  icon: "cake",
+  needsOverlayPlayer: true,
+  build: (o) => ({
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    nodes: [
+      { id: "trigger", type: "discord.member_birthday", config: {} },
+      { id: "stream", type: "twitch.stream_now", config: {} },
+      { id: "live", type: "flow.condition", config: { when: { all: [{ field: "steps.stream.live", op: "eq", value: true }] } } },
+      ...birthdaySteps("now", o),
+      { id: "wait", type: "flow.wait_for", config: { event: LIVE_EVENT, who: "anyone", command: "", seconds: MAX_WAIT_SECONDS } },
+      // Then there are people to say it to.
+      { id: "settle", type: "flow.wait", config: { seconds: 600 } },
+      ...birthdaySteps("later", o),
+      { id: "end", type: "flow.end", config: {} },
+    ],
+    edges: [
+      { from: "trigger", to: "stream", kind: "next" },
+      { from: "stream", to: "live", kind: "next" },
+      { from: "live", to: "now-chat", kind: "yes" },
+      { from: "now-chat", to: "now-show", kind: "next" },
+      { from: "live", to: "wait", kind: "no" },
+      { from: "wait", to: "settle", kind: "yes" },
+      { from: "wait", to: "end", kind: "no" },
+      { from: "settle", to: "later-chat", kind: "next" },
+      { from: "later-chat", to: "later-show", kind: "next" },
+    ],
+  }),
+};
+
 export const DISCORD_TEMPLATES: readonly WorkflowTemplate[] = [
   discordNewcomerOnStream,
   discordRandomWelcome,
@@ -162,4 +203,5 @@ export const DISCORD_TEMPLATES: readonly WorkflowTemplate[] = [
   discordSoundButton,
   discordHelpNewcomers,
   discordBoostAlert,
+  birthdayOnStream,
 ];

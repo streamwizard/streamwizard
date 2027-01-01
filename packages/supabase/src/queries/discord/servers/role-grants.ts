@@ -10,7 +10,7 @@ type DBClient = SupabaseClient<Database>;
 type Grants = Database["public"]["Tables"]["discord_role_grants"];
 
 export type DiscordRoleGrant = Grants["Row"];
-export type RoleGrantSource = "live" | "twitch" | "reward" | "workflow";
+export type RoleGrantSource = "live" | "twitch" | "reward" | "workflow" | "birthday";
 
 // Roles we give in streamers' servers: one row per person, role and reason.
 // Whoever has a reason asks for the role here and ends it here. The calls to
@@ -207,6 +207,38 @@ export async function requestWorkflowRole(
   });
   if (error && !isDuplicateRow(error)) throw error;
   return error === null;
+}
+
+/** How long a birthday role stays. */
+const BIRTHDAY_MS = DAY_MS;
+
+export interface BirthdayRoleRequest {
+  guildId: string;
+  discordUserIds: string[];
+  roleId: string;
+  year: number;
+}
+
+/** The role for somebody's birthday, for 24 hours from now. Asked again for the same year it changes nothing. */
+export async function requestBirthdayRoles(
+  client: DBClient,
+  { guildId, discordUserIds, roleId, year }: BirthdayRoleRequest,
+  now = new Date(),
+): Promise<void> {
+  if (discordUserIds.length === 0) return;
+  const { error } = await client.from("discord_role_grants").upsert(
+    discordUserIds.map((discordUserId) => ({
+      guild_id: guildId,
+      discord_user_id: discordUserId,
+      role_id: roleId,
+      source: "birthday",
+      source_key: `birthday:${guildId}:${discordUserId}:${year}`,
+      state: "give",
+      expires_at: new Date(now.getTime() + BIRTHDAY_MS).toISOString(),
+    })),
+    { onConflict: "source_key", ignoreDuplicates: true },
+  );
+  if (error) throw error;
 }
 
 // ---------------------------------------------------------------------------

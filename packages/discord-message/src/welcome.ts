@@ -1,13 +1,11 @@
-import { breakMentions } from "@repo/discord-api/mentions";
-import { validateMessage, type MessageIssue } from "./limits";
+import type { MessageIssue } from "./limits";
+import { fillWithMention, validateFilled } from "./mention-text";
 import type { BuiltMessage } from "./schema";
 import { escapeMarkdown } from "./text";
-import { BOOST_VARIABLES, LEAVE_VARIABLES, WELCOME_VARIABLES, mapMessageTexts, replaceVariables, tokenize, type TextSpot } from "./variables";
+import { BOOST_VARIABLES, LEAVE_VARIABLES, mapMessageTexts, type TextSpot, type VariableDefinition, WELCOME_VARIABLES } from "./variables";
 
 // Fills in a streamer's join, leave or boost message. {user} becomes a mention of the
-// member it is about, which our code writes itself: anything in the streamer's
-// text or in a name that looks like a mention is broken up, so nothing else in
-// the message can ping.
+// member it is about. See mention-text.ts for what in it can ping.
 
 export interface WelcomeFacts {
   userId: string;
@@ -31,8 +29,6 @@ const count = (value: number): string => value.toLocaleString("en-US");
 /** 1st, 22nd, 1,204th. */
 const ordinal = (value: number): string => count(value) + (ENDINGS[PLURAL.select(value)] ?? "th");
 
-const KEYS = WELCOME_VARIABLES.map((variable) => variable.key);
-
 /**
  * One text with every variable filled in. `spot` says
  * what Discord makes of the text: only "rich" shows a mention, and "plain"
@@ -49,14 +45,7 @@ export function fillWelcomeText(text: string, facts: WelcomeFacts, spot: TextSpo
     boost_count: count(facts.boostCount ?? 0),
     member_number: ordinal(facts.memberCount),
   };
-  if (spot !== "rich") return breakMentions(replaceVariables(text, { ...values, user: shown(facts.userName) }));
-
-  const runs = [""];
-  for (const segment of tokenize(text, KEYS)) {
-    if (segment.type === "variable" && segment.key === "user") runs.push("");
-    else runs[runs.length - 1] += segment.type === "text" ? segment.value : replaceVariables(segment.raw, values);
-  }
-  return runs.map(breakMentions).join(`<@${facts.userId}>`);
+  return fillWithMention(text, { key: "user", mention: `<@${facts.userId}>`, name: shown(facts.userName), values }, spot);
 }
 
 /** The whole message filled in. Send it with `allowed_mentions` for that one user and nobody else. */
@@ -73,26 +62,20 @@ const LONGEST_MEMBER = {
   boostCount: 99_999,
 };
 
-/** Everything wrong with a join message, for the save. */
-export const validateWelcome = (message: BuiltMessage, serverName: string): MessageIssue[] => validateFilled(message, serverName, KEYS);
-
-/** Everything wrong with a leave message, for the save. */
-export const validateLeave = (message: BuiltMessage, serverName: string): MessageIssue[] =>
-  validateFilled(message, serverName, LEAVE_VARIABLES.map((variable) => variable.key));
-
-/** Everything wrong with a boost message, for the save. */
-export const validateBoost = (message: BuiltMessage, serverName: string): MessageIssue[] =>
-  validateFilled(message, serverName, BOOST_VARIABLES.map((variable) => variable.key));
-
 /**
  * A text that fits as typed can still be too long with a name in it, and then
  * only the members with a long name would get no message.
  */
-function validateFilled(message: BuiltMessage, serverName: string, allowedVariables: string[]): MessageIssue[] {
-  const issues = validateMessage(message, { allowedVariables });
-  if (issues.length > 0) return issues;
-  return validateMessage(resolveWelcome(message, { ...LONGEST_MEMBER, serverName })).map((issue) => ({
-    ...issue,
-    message: `With a long name filled in: ${issue.message}`,
-  }));
-}
+const validator =
+  (variables: readonly VariableDefinition[]) =>
+  (message: BuiltMessage, serverName: string): MessageIssue[] =>
+    validateFilled(message, variables, () => resolveWelcome(message, { ...LONGEST_MEMBER, serverName }), "With a long name filled in");
+
+/** Everything wrong with a join message, for the save. */
+export const validateWelcome = validator(WELCOME_VARIABLES);
+
+/** Everything wrong with a leave message, for the save. */
+export const validateLeave = validator(LEAVE_VARIABLES);
+
+/** Everything wrong with a boost message, for the save. */
+export const validateBoost = validator(BOOST_VARIABLES);

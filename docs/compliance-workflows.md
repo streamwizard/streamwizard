@@ -124,6 +124,8 @@ What a streamer set up for their Discord server stays until they change it, dele
 
 In our own Discord server the same job deletes a member's activity counts and voice sessions (`discord_daily_activity`, `discord_voice_sessions`) after 13 months. Their member number (`discord_guild_members`) has no period. All three go earlier when the member leaves the server, runs `/privacy delete` or deletes their account. The bot looks for people who left while it was away when it starts and every 6 hours after that (`modules/privacy/leavers.ts`), and deletes nothing when Discord's member list isn't complete.
 
+A member's birthday (`discord_birthdays`: Discord id, day and month, never a year) has no period. It goes when they remove it, run `/privacy delete`, leave the server or delete their account, and with the rest of a server that the bot has left. It stays when the streamer switches birthdays off, so they can switch them on again. `discord_birthday_posts` has one row per server and kind that says when the last message went out, without anything about members.
+
 An ingest session that nobody ends is ended by `close_stale_ingest_sessions()` (pg_cron, every 5 minutes): after 1 hour without stats when its node was deleted or did send stats of other sessions, else after 24 hours without stats. A node that starts again ends what it left open right away. Its end is its last stats row, or its start without one, and the periods above count from there.
 
 ### 1.4 Automatic deletion after a Twitch disconnect
@@ -202,7 +204,7 @@ In the Supabase SQL editor (runs as `postgres`):
 SELECT public.delete_user_data_by_user_id('<uuid>', 'requested');
 ```
 
-It returns the user's UUID, or NULL when there is no such account or its rows are already gone. It works with or without a Twitch link. Besides the account rows, media library included, it deletes their Discord servers with everything in them, and the rows of both their Discord accounts from `discord_daily_activity`, `discord_voice_sessions`, `discord_guild_members`, `discord_voice_owner_prefs` and `discord_voice_rename_blocks`, and anonymises their tickets and ticket messages, with the ticket card and the form answers. It also clears what they wrote from the event log (feedback title, ticket text, the subjects of a renamed ticket) and from the timeline of their tickets (feedback comment, renamed subjects), takes their Discord id off the settings changes they made (`discord_settings_audit`), and deletes their ingest stream keys with the sessions and output keys that hang on them. What it does with their roles and links in other streamers' servers is in section 1.
+It returns the user's UUID, or NULL when there is no such account or its rows are already gone. It works with or without a Twitch link. Besides the account rows, media library included, it deletes their Discord servers with everything in them, and the rows of both their Discord accounts from `discord_daily_activity`, `discord_voice_sessions`, `discord_guild_members`, `discord_birthdays`, `discord_voice_owner_prefs` and `discord_voice_rename_blocks`, and anonymises their tickets and ticket messages, with the ticket card and the form answers. It also clears what they wrote from the event log (feedback title, ticket text, the subjects of a renamed ticket) and from the timeline of their tickets (feedback comment, renamed subjects), takes their Discord id off the settings changes they made (`discord_settings_audit`), and deletes their ingest stream keys with the sessions and output keys that hang on them. What it does with their roles and links in other streamers' servers is in section 1.
 
 Then delete the auth user: **Dashboard → Authentication → Users → Delete**, or `auth.admin.deleteUser(userId)` with the service role. The Cloud OBS and remaining per-user tables cascade from `auth.users`, and so do clip folders, overlay widgets, widget instances and widget library entries.
 
@@ -219,6 +221,7 @@ FROM public.discord_guild_settings;
 DELETE FROM public.discord_daily_activity WHERE user_id = '<discord id>';
 DELETE FROM public.discord_voice_sessions WHERE user_id = '<discord id>';
 DELETE FROM public.discord_guild_members WHERE user_id = '<discord id>';
+DELETE FROM public.discord_birthdays WHERE discord_user_id = '<discord id>';
 
 -- Voice channels: one that is still open keeps its row, without an owner
 UPDATE public.discord_voice_channels SET owner_discord_user_id = channel_id WHERE owner_discord_user_id = '<discord id>';
@@ -282,6 +285,7 @@ SELECT * FROM auth.users WHERE id = '<uuid>'; -- expect 0 rows
 SELECT * FROM public.obs_instances WHERE user_id = '<uuid>'; -- expect 0 rows
 SELECT name FROM storage.objects WHERE bucket_id = 'live-diagnostics' AND name LIKE '<uuid>/%'; -- expect 0 rows
 SELECT count(*) FROM public.discord_daily_activity WHERE user_id = '<discord id>'; -- expect 0
+SELECT count(*) FROM public.discord_birthdays WHERE discord_user_id = '<discord id>'; -- expect 0
 SELECT count(*) FROM public.discord_tickets WHERE '<discord id>' IN (opener_discord_user_id, form_discord_user_id); -- expect 0
 SELECT count(*) FROM public.discord_ticket_messages WHERE author_discord_id = '<discord id>'; -- expect 0
 SELECT count(*) FROM public.discord_viewer_links WHERE discord_user_id = '<discord id>' OR twitch_user_id = '<twitch user id>'; -- expect 0
@@ -297,7 +301,7 @@ Backups: production backups may retain data until rotation (see Privacy Policy �
 
 ### 2.6 Viewers and Discord members without an account
 
-Viewers (people who chat, follow, subscribe or redeem in a streamer's channel) and Discord members have no StreamWizard account, so the self-service in section 1 can't reach their data. A Discord member can use `/privacy` in every server with our bot, also after its plan ended: it shows what we keep about them there, gives it as a file, deletes their activity counts and stops the counting. Tickets, logged messages and workflow runs are not part of the deletion, and the last two are not in the file. What it covers is one list, `packages/supabase/src/queries/discord/member-data.ts`; a test fails when a table with a member's id isn't in it. For everything else they email us with their Twitch or Discord username. Reply within **30 days**.
+Viewers (people who chat, follow, subscribe or redeem in a streamer's channel) and Discord members have no StreamWizard account, so the self-service in section 1 can't reach their data. A Discord member can use `/privacy` in every server with our bot, also after its plan ended: it shows what we keep about them there, gives it as a file, deletes their activity counts and their birthday, and stops the counting. Tickets, logged messages and workflow runs are not part of the deletion, and the last two are not in the file. What it covers is one list, `packages/supabase/src/queries/discord/member-data.ts`; a test fails when a table with a member's id isn't in it. For everything else they email us with their Twitch or Discord username. Reply within **30 days**.
 
 1. Find their Twitch user id from the username (Twitch API `GET /helix/users?login=<name>`, or a stream event that names them).
 2. Find their rows across channels:
@@ -333,6 +337,7 @@ Viewers (people who chat, follow, subscribe or redeem in a streamer's channel) a
    SELECT * FROM public.discord_server_viewers WHERE discord_user_id = '<discord id>';
    SELECT * FROM public.discord_invite_joins WHERE discord_user_id = '<discord id>';
    SELECT * FROM public.discord_guild_members WHERE user_id = '<discord id>';
+   SELECT * FROM public.discord_birthdays WHERE discord_user_id = '<discord id>';
    SELECT * FROM public.discord_daily_activity WHERE user_id = '<discord id>';
    SELECT * FROM public.discord_voice_sessions WHERE user_id = '<discord id>';
    SELECT * FROM public.discord_voice_owner_prefs WHERE discord_user_id = '<discord id>';

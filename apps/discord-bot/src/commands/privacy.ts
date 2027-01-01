@@ -9,7 +9,7 @@ export default {
     .setContexts(InteractionContextType.Guild)
     .addSubcommand((sub) => sub.setName("info").setDescription("What we keep about you in this server. Only you see the answer."))
     .addSubcommand((sub) => sub.setName("download").setDescription("Get what we keep about you in this server as a file"))
-    .addSubcommand((sub) => sub.setName("delete").setDescription("Delete your activity in this server and stop the counting"))
+    .addSubcommand((sub) => sub.setName("delete").setDescription("Delete your activity and birthday in this server, and stop the counting"))
     .addSubcommand((sub) => sub.setName("resume").setDescription("Let your activity in this server count again")),
   async execute(interaction) {
     if (!interaction.inCachedGuild()) {

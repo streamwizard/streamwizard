@@ -81,6 +81,16 @@ export function readMemberList(guild: Guild): Promise<MemberList> {
   return list;
 }
 
+/** Discord's clock and ours differ a little. */
+const CLOCKS_MS = 10_000;
+
+/** Everybody on the list, and who joined while it was read: they are in the server too. */
+export async function readEverybody(guild: Guild): Promise<MemberList> {
+  const { memberIds, askedAt } = await readMemberList(guild);
+  const justJoined = guild.members.cache.filter(({ joinedTimestamp }) => (joinedTimestamp ?? 0) >= askedAt.getTime() - CLOCKS_MS);
+  return { memberIds: [...memberIds, ...justJoined.keys()], askedAt };
+}
+
 /** Somebody left. Call it before anything else is done about it. */
 export const leftDuringReading = (guild: Guild, discordUserId: string): void => void readings.get(guild)?.left.add(discordUserId);
 

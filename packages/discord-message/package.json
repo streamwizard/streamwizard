@@ -27,6 +27,10 @@
       "types": "./src/welcome.ts",
       "default": "./src/welcome.ts"
     },
+    "./birthday": {
+      "types": "./src/birthday.ts",
+      "default": "./src/birthday.ts"
+    },
     "./text": {
       "types": "./src/text.ts",
       "default": "./src/text.ts"

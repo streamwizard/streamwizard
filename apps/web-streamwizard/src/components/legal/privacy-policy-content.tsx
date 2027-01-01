@@ -324,6 +324,17 @@ function NormalContent() {
           streamer turns the counting per member off.
         </p>
         <p className="text-muted-foreground leading-relaxed mb-4">
+          <span className="text-foreground font-medium">Birthdays.</span> If the
+          streamer has birthdays on, you can tell the bot your birthday. Only
+          you can fill it in. We save your Discord ID, the day and the month. We
+          don&apos;t ask for the year, so we don&apos;t know your age. On the
+          day, the bot can post a message with your name in that server, and
+          give you a role for the day. Everybody in the server can see that. If
+          the streamer allows it, everybody there can also ask the bot for the
+          next birthdays. We delete your birthday when you remove it or leave
+          the server.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
           We don&apos;t keep a moderation log in these servers. That only
           happens in our own server. We don&apos;t send what you do there to our
           analytics.
@@ -634,8 +645,8 @@ function NormalContent() {
               <tr>
                 <td className="py-2 pr-4">
                   Running our bot for the members of that server: tickets,
-                  roles, invite links, voice channels, workflows and activity
-                  numbers
+                  roles, invite links, voice channels, workflows, birthdays and
+                  activity numbers
                 </td>
                 <td className="py-2">Legitimate interest (Art. 6(1)(f))</td>
               </tr>
@@ -918,6 +929,10 @@ function NormalContent() {
             /privacy delete, or the streamer turns it off.
           </li>
           <li>
+            Your birthday in a streamer&apos;s Discord server: until you remove
+            it or leave the server.
+          </li>
+          <li>
             How active you are in our own Discord server: 13 months, or until
             you leave or use /privacy delete.
           </li>
@@ -1055,8 +1070,8 @@ function NormalContent() {
         <p className="text-muted-foreground leading-relaxed mt-4">
           In a server with our bot,{" "}
           <span className="text-foreground font-medium">/privacy</span>{" "}
-          shows what we keep about you there. You can delete your numbers, stop
-          the counting, and download what we have. You don&apos;t need a
+          shows what we keep about you there. You can delete your numbers and
+          your birthday, stop the counting, and download what we have. You don&apos;t need a
           StreamWizard account for it, and only you see the answers. For
           tickets, for a server you already left, or for anything else, email us
           with your Discord ID, or ask the streamer. We may ask you to show that
@@ -1501,6 +1516,15 @@ function GenZContent() {
           counting per member off.
         </p>
         <p className="text-muted-foreground leading-relaxed mb-4">
+          <span className="text-foreground font-medium">birthdays.</span> if the
+          streamer has birthdays on, u can tell the bot when urs is. only u can
+          fill it in. we save ur Discord ID, the day and the month. no year, so
+          we don&apos;t know how old u are. on the day the bot can post a message
+          with ur name and give u a role, and everybody in that server sees it.
+          if the streamer allows it, everybody there can also ask the bot whose
+          birthday is next. remove it or leave the server and it&apos;s gone.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
           there&apos;s no mod log of ours in these servers, that&apos;s only in
           our own server. what u do there doesn&apos;t go to our analytics
           either.
@@ -1763,7 +1787,8 @@ function GenZContent() {
               <tr>
                 <td className="py-2 pr-4">
                   running our bot for the ppl in that server: tickets, roles,
-                  invite links, voice channels, workflows and activity numbers
+                  invite links, voice channels, workflows, birthdays and
+                  activity numbers
                 </td>
                 <td className="py-2">legitimate interest (Art. 6(1)(f))</td>
               </tr>
@@ -2029,6 +2054,10 @@ function GenZContent() {
             delete, or the streamer turns it off.
           </li>
           <li>
+            ur birthday in a streamer&apos;s Discord server: until u remove it
+            or leave the server.
+          </li>
+          <li>
             how active u are in our own Discord: 13 months, or until u leave or
             use /privacy delete.
           </li>
@@ -2164,8 +2193,8 @@ function GenZContent() {
         <p className="text-muted-foreground leading-relaxed mt-4">
           in a server with our bot,{" "}
           <span className="text-foreground font-medium">/privacy</span>{" "}
-          shows what we keep about u there. u can delete ur numbers, stop the
-          counting, and download what we have. no StreamWizard account needed,
+          shows what we keep about u there. u can delete ur numbers and
+          birthday, stop the counting, and download what we have. no StreamWizard account needed,
           and only u see the answers. for tickets, a server u already left, or
           anything else: email us with ur Discord ID, or ask the streamer. we
           might ask u to show that the Discord account is urs.

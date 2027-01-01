@@ -4,7 +4,7 @@ import { TtlCache } from "@repo/ttl-cache";
 
 export interface ProblemPlace {
   guildId: string;
-  feature: "live_role" | "twitch_roles";
+  feature: "live_role" | "twitch_roles" | "birthdays";
   /**
    * The rule whose role can't be given, or the Discord role itself when it
    * can't be taken off or a workflow gives it. Left out: the whole feature.

@@ -4,33 +4,31 @@ import { useState } from "react";
 import { Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui";
-import type { testDiscordWelcome } from "@/actions/discord/welcome";
 import type { SettingsForm } from "@/components/discord/parts/use-settings-form";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { cn } from "@/lib/utils";
 
 interface SendTestProps {
-  guildId: string;
-  /** Has the bot post what is saved. */
-  test: typeof testDiscordWelcome;
+  /** The action that has the bot post it. */
+  test(): Promise<{ success: true } | { success: false; error: string }>;
   /** The channel they picked, saved or not. */
   channelId: string | null;
   /** A message and a channel are saved, so the bot has something to post. */
   canTest: boolean;
-  /** Saving also switches the message on, which a test shouldn't do unasked. */
+  /** Saving also switches the feature on, which a test shouldn't do unasked. */
   switchesOn: boolean;
   form: Pick<SettingsForm<object>, "dirty" | "pending" | "saveThen">;
 }
 
-/** Posts the message in its channel. The bot only knows what is saved, so it saves first when something changed. */
-export function SendTest({ guildId, test, channelId, canTest, switchesOn, form }: SendTestProps) {
+/** Posts the message of a feature in its channel, to see it there. The bot only knows what is saved, so it saves first when something changed. */
+export function SendTest({ test, channelId, canTest, switchesOn, form }: SendTestProps) {
   const [pending, startTransition] = useActionTransition();
   const [asked, setAsked] = useState(false);
   const missing = !channelId ? "Pick a channel first." : switchesOn ? "Save and switch it on first." : !canTest && !form.dirty ? "Change something and save it first." : null;
 
   const send = () =>
     startTransition(async () => {
-      const answer = await test({ guildId });
+      const answer = await test();
       if (answer.success) toast.success("The test is in your channel.");
       else toast.error(answer.error, { duration: 10_000 });
     }, "StreamWizard didn't answer. Look in the channel before you send another one.");

@@ -361,6 +361,7 @@ export const EXPORT_EXCLUSIONS: Record<string, string> = {
   cms_authors: "Staff author profiles for the blog, not streamer accounts; handled by hand on request.",
   banned_identities: "The sign-in ids of a banned account; same reason as banned_accounts.",
   discord_blocked_servers: "Which Discord servers staff switched the bot off for, and why; handled by hand on request.",
+  discord_birthday_posts: "Which day the birthday post of a server is at, for our bot; the birthdays themselves are in discord_birthday.",
   discord_role_marks: "A note our bot keeps for a day about a role it just changed; the roles themselves are in discord_role_grants.",
   user_state_op_log: "Which workflow steps already saved their value, kept for two days so a retried step counts once.",
   users: "Read on its own by exportUserData: it is the profile at the top of the file.",
