@@ -43,6 +43,9 @@ export function periodOf({ days }: AnalyticsRange, timeZone: string, now = new D
   return { before: addDays(today, -2 * days), from: addDays(today, -days), to: addDays(today, -1), today };
 }
 
+/** Whether the period before this one was counted. The first day doesn't count: it started somewhere halfway. */
+export const hasPeriodBefore = (firstDay: string | null, { before }: Period): boolean => firstDay !== null && firstDay < before;
+
 const written = (options: Intl.DateTimeFormatOptions) => {
   const format = new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" });
   return (day: string): string => format.format(new Date(`${day}T00:00:00Z`));

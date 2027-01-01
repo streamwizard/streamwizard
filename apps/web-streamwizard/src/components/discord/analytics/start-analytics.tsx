@@ -15,7 +15,7 @@ export function StartAnalytics({ guildId, wasOn }: { guildId: string; /** There 
     startTransition(async () => {
       const answer = await startDiscordAnalytics({ guildId, timeZone: browserTimeZone() });
       if (!answer.success) toast.error(answer.error, { duration: 10_000 });
-      else toast.success(wasOn ? "We count from now on." : "We count from now on, and read your last 30 days.");
+      else toast.success("We count from now on.");
     }, "StreamWizard didn't answer. Reload the page to see if it's on before you try again.");
   }
 
@@ -35,7 +35,7 @@ export function StartAnalytics({ guildId, wasOn }: { guildId: string; /** There 
         <p className="text-muted-foreground" data-record="true">
           {wasOn
             ? "You stopped the counting. What we counted before is still there, and comes back when you start again."
-            : "When you start, we read the messages of your last 30 days once and add them up too. Time in voice and new members count from then on: Discord doesn't keep those."}
+            : "We count from the moment you start. What happened before that isn't in your numbers."}
         </p>
       </div>
       <Button variant="outline" className="h-11 self-start md:h-9" disabled={pending} onClick={start}>

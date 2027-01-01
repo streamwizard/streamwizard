@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { channelName, type CountableChannels, isCounted } from "./channels";
 import { busiestMoments, momentText, scaleText, scaleTop, usualText, weekMoments } from "./week";
 
-const hour = (weekday: number, at: number, messages: number, counted_seconds = 3600, voice_seconds = 0, read_seconds = 0) => ({ weekday, hour: at, messages, voice_seconds, counted_seconds, read_seconds });
+const hour = (weekday: number, at: number, messages: number, counted_seconds = 3600, voice_seconds = 0) => ({ weekday, hour: at, messages, voice_seconds, counted_seconds });
 
 test("an hour is as busy as it usually is, however often it was counted", () => {
   const moments = weekMoments([hour(5, 20, 100, 4 * 3600), hour(6, 20, 50), hour(1, 4, 0), hour(2, 4, 90, 60)], "messages");
@@ -31,12 +31,6 @@ test("for voice it is how many people talk at the same time", () => {
     "almost no messages",
     "about 45 messages",
   ]);
-});
-
-test("an hour that was read back counts for messages only", () => {
-  const hours = [hour(1, 20, 30, 3600, 3600, 2 * 3600), hour(2, 20, 8, 0, 0, 4 * 3600)];
-  expect([...weekMoments(hours, "messages").values()].map(({ value }) => value)).toEqual([10, 2]);
-  expect([...weekMoments(hours, "voice").values()].map(({ value }) => value)).toEqual([1]);
 });
 
 test("a private channel only counts when they want it, and a channel that is gone still has a row", () => {

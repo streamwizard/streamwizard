@@ -17,22 +17,17 @@ interface ActivityProps {
   points: DayPoint[];
   whole: Totals;
   before: Totals | null;
-  /** The same for voice and members, which nobody counted on days that were read back. */
-  countedBefore: Totals | null;
-  /** From when voice and members count, when that is a day in this period. */
-  since: string | null;
   /** How many members did something on a usual day, and before. Null: they weren't counted one by one on a whole day. */
   active: { now: number; before: number | null } | null;
 }
 
 /** The big numbers of the period, and the days of the one that is picked. */
-export function Activity({ points, whole, before, countedBefore, since, active, className }: ActivityProps) {
+export function Activity({ points, whole, before, active, className }: ActivityProps) {
   const [picked, setPicked] = useState<DayMetric>("messages");
   const today = useLiveToday();
   const now = totalsOf([whole, today.now]);
   // Until a whole day was counted, today is all there is.
   const shownActive = active ?? (today.active === null ? null : { now: today.active, before: null });
-  const from = since === null ? undefined : `since ${since}`;
   return (
     <Card className={cn("@container gap-5 p-4", className)}>
       <NumberCards<DayMetric>
@@ -44,8 +39,7 @@ export function Activity({ points, whole, before, countedBefore, since, active, 
             metric: "voice_seconds",
             label: "Time in voice",
             value: voiceTime(now.voice_seconds),
-            change: changeOf(whole.voice_seconds, countedBefore?.voice_seconds ?? null, TIME_WORDS),
-            extra: from,
+            change: changeOf(whole.voice_seconds, before?.voice_seconds ?? null, TIME_WORDS),
           },
           {
             metric: "reactions",
@@ -68,8 +62,7 @@ export function Activity({ points, whole, before, countedBefore, since, active, 
             metric: "joins",
             label: "New members",
             value: count(now.joins),
-            change: changeOf(whole.joins, countedBefore?.joins ?? null),
-            extra: from,
+            change: changeOf(whole.joins, before?.joins ?? null),
           },
         ]}
       />

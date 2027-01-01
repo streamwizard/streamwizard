@@ -7,7 +7,6 @@ import { reconcileOpenTickets } from "@/lib/tickets/transcript/reconcile";
 import { startTicketSweeper } from "@/lib/tickets/automation/sweeper";
 import { reconcileTempChannels } from "../lib/voice/lifecycle";
 import { reportError } from "@repo/sentry";
-import { startHistory } from "@/modules/analytics/history";
 import { startAnalytics } from "@/modules/analytics/jobs";
 import { startCommandSync } from "@/modules/commands/sync";
 import { startInviteChecks } from "@/modules/invites/checks";
@@ -60,7 +59,6 @@ export default {
 
     // Add up how busy the servers are that want to know.
     startAnalytics(client);
-    startHistory(client);
 
     // Forget who left our own server while the bot was away.
     startLeaverChecks(client);

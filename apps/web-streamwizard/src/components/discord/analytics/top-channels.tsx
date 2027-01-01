@@ -26,17 +26,16 @@ interface TopChannelsProps {
   channels: AnalyticsChannel[];
   names: Promise<CountableChannels>;
   /** Whether there is a period before to compare with. */
-  canCompare: Record<Metric, boolean>;
+  canCompare: boolean;
   /** Whole days: each channel then opens its own numbers, and we say where nothing happened. */
-  days?: { guildId: string; range: AnalyticsRange; choices: Record<string, boolean>; /** Old messages are still being read. */ reading: boolean };
+  days?: { guildId: string; range: AnalyticsRange; choices: Record<string, boolean> };
 }
 
 /** Where it happens: the busiest channels, and all of them in a window. */
-export function TopChannels({ channels: whole, names, canCompare: comparable, days, className }: TopChannelsProps) {
+export function TopChannels({ channels: whole, names, canCompare, days, className }: TopChannelsProps) {
   const channels = withToday(whole, useLiveToday().channels);
   const [metric, setMetric] = useState<Metric>("messages");
   const ranked = rankChannels(channels, metric);
-  const canCompare = comparable[metric];
   const first = ranked[0];
   const named = (id: string, name: ReactNode) => (days ? <ChannelWindow guildId={days.guildId} range={days.range} channelId={id} name={name} /> : name);
 
@@ -55,7 +54,7 @@ export function TopChannels({ channels: whole, names, canCompare: comparable, da
         <NoData shape={<RowsShape />}>{metric === "voice" ? "Nobody talked together in a voice channel in this time." : "Nobody wrote anything in this time."}</NoData>
       )}
       {ranked.length > SHOWN && <AllChannels ranked={ranked} metric={metric} names={names} canCompare={canCompare} named={named} />}
-      {days && !days.reading && <QuietChannels channels={channels} names={names} choices={days.choices} />}
+      {days && <QuietChannels channels={channels} names={names} choices={days.choices} />}
     </Panel>
   );
 }

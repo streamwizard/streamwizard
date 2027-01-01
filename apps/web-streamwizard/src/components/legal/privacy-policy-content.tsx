@@ -295,11 +295,6 @@ function NormalContent() {
           months.
         </p>
         <p className="text-muted-foreground leading-relaxed mb-4">
-          When they turn that on, our bot also reads the messages of the 30 days
-          before once, in the same channels, and adds them to those totals. We
-          don&apos;t save the messages or who wrote them.
-        </p>
-        <p className="text-muted-foreground leading-relaxed mb-4">
           The streamer can also choose to count per member. That is off until
           they turn it on, and the bot then first posts a message about it in
           their server. From then on we save, with your Discord ID and per day,
@@ -1465,11 +1460,6 @@ function GenZContent() {
           joined, and not what was said. private channels only count if the
           streamer picks that, and tickets never do. totals per hour are gone
           after 90 days, the others after 24 months.
-        </p>
-        <p className="text-muted-foreground leading-relaxed mb-4">
-          when they turn that on, our bot also reads the messages of the 30 days
-          before, one time, in the same channels, and adds them to those totals. we
-          don&apos;t save the messages or who wrote them.
         </p>
         <p className="text-muted-foreground leading-relaxed mb-4">
           the streamer can also pick counting per member. it&apos;s off until

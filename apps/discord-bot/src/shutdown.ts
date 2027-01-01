@@ -2,7 +2,6 @@ import { shutdownTracker } from "@/lib/activity/activity-tracker";
 import { stopAnnouncementScheduler } from "@/lib/announcements/scheduler";
 import { stopLogWorker } from "@/lib/log-channel/worker";
 import { stopTicketSweeper } from "@/lib/tickets/automation/sweeper";
-import { stopHistory } from "@/modules/analytics/history";
 import { stopAnalytics } from "@/modules/analytics/jobs";
 import { stopInvites } from "@/modules/invites/checks";
 import { stopMessageSchedules } from "@/modules/message-schedules/jobs";
@@ -24,7 +23,7 @@ const STOP_MS = 3_000;
  * and boost messages that wait for their turn.
  */
 export async function stopJobs(requests: Promise<void>): Promise<void> {
-  const everyServer = Promise.allSettled([requests, stopServerChecks(), stopTicketSweeper(), stopMessageSchedules(), stopQueueRounds(), stopInvites(), stopAnalytics(), stopHistory(), stopLeaverChecks(), finishMemberPosts()]);
+  const everyServer = Promise.allSettled([requests, stopServerChecks(), stopTicketSweeper(), stopMessageSchedules(), stopQueueRounds(), stopInvites(), stopAnalytics(), stopLeaverChecks(), finishMemberPosts()]);
   // Closes open voice sessions, so nobody loses the time they spent there. Next
   // to the others: a post that Discord doesn't answer can take a while.
   await Promise.all([shutdownTracker(), stopLogWorker(), stopAnnouncementScheduler()]);

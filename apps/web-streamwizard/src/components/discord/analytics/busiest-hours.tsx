@@ -18,15 +18,13 @@ const COLORS = ["var(--muted)", "color-mix(in oklab, var(--chart-1) 30%, var(--m
 
 interface BusiestHoursProps {
   hours: AnalyticsHour[];
-  /** From when voice counts, when that is a day in this period. */
-  since: string | null;
   timeZone: string;
   /** How much of the grid it takes. */
   className?: string;
 }
 
 /** When people are there: every hour of the week, the busy ones stronger. */
-export function BusiestHours({ hours, since, timeZone, className }: BusiestHoursProps) {
+export function BusiestHours({ hours, timeZone, className }: BusiestHoursProps) {
   const [metric, setMetric] = useState<Metric>("messages");
   const moments = weekMoments(hours, metric);
   const top = busiestMoments(moments, TOP);
@@ -55,7 +53,6 @@ export function BusiestHours({ hours, since, timeZone, className }: BusiestHours
       ) : (
         <NoData shape={<WeekShape />}>{metric === "voice" ? "Nobody talked together in a voice channel in this time." : "Nobody wrote anything in this time."}</NoData>
       )}
-      {metric === "voice" && since && <p className="text-muted-foreground text-sm">Time in voice counts since {since}.</p>}
     </Panel>
   );
 }

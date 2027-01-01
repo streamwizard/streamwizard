@@ -14,17 +14,15 @@ const VOICE = "Time in voice (minutes)";
 
 const COUNTED: Record<DayPoint["counted"], string> = { all: "Whole day", partly: "Part of the day", not: "Not counted", today: "Today so far" };
 
-/** What nobody counted is empty. Of a day that was read back only the messages are known. */
-function dayRow({ day, counted, readBack, messages, joins, leaves, voice_seconds }: DayPoint, startedHalfway: boolean): CsvCell[] {
+/** What nobody counted is empty. */
+function dayRow({ day, counted, messages, joins, leaves, voice_seconds }: DayPoint): CsvCell[] {
   if (counted === "not") return [day, null, null, null, null, COUNTED.not];
-  if (readBack) return [day, messages, null, null, null, "Messages only"];
-  return [day, messages, joins, leaves, minutes(voice_seconds), startedHalfway && counted === "all" ? COUNTED.partly : COUNTED[counted]];
+  return [day, messages, joins, leaves, minutes(voice_seconds), COUNTED[counted]];
 }
 
-/** `startDays`: when the counting started. The messages of before it were read back, but not who talked, joined or left. */
-export const dayRows = (points: readonly DayPoint[], startDays: readonly string[] = []): CsvCell[][] => [
+export const dayRows = (points: readonly DayPoint[]): CsvCell[][] => [
   ["Date", "Messages", "Joined", "Left", VOICE, "Counted"],
-  ...points.map((point) => dayRow(point, startDays.includes(point.day))),
+  ...points.map(dayRow),
 ];
 
 /** The channels where something happened, the one with the most messages first. */

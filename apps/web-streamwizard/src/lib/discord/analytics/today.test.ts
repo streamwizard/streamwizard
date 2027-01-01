@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { hourPoints } from "./numbers";
-import { progressText, sinceIn } from "./history";
 import { lastHour, todayPoint, withToday } from "./today";
 
 const channel = (channel_id: string, messages: number, messages_before = 0) => ({ channel_id, messages, reactions: 0, voice_seconds: 60, messages_before, voice_seconds_before: 0 });
@@ -14,13 +13,7 @@ test("a channel has today in its number, and is compared without it", () => {
 });
 
 test("today is never a whole day, also before anything happened", () => {
-  expect(todayPoint(null, "2027-03-08")).toMatchObject({ day: "2027-03-08", messages: 0, counted: "today", readBack: false });
-});
-
-test("says from when voice counts, only when that is in the period", () => {
-  const history = { since: "2027-03-05", sinceAt: "", done: 3, total: 12, finished: false };
-  expect([sinceIn(history, "2027-03-01"), sinceIn(history, "2027-03-05"), sinceIn(null, "2027-03-01")]).toEqual(["5 Mar", null, null]);
-  expect([progressText(history), progressText({ done: 0, total: null })]).toEqual(["3 of 12 channels done.", "This starts in a moment."]);
+  expect(todayPoint(null, "2027-03-08")).toMatchObject({ day: "2027-03-08", messages: 0, counted: "today" });
 });
 
 test("the line of today stops at the hour it is now", () => {

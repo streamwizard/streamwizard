@@ -76,12 +76,6 @@ describe.each([["normal", normal], ["Gen-Z", genz]])("the Discord bot in the %s 
     expect(section).toMatch(/list of members.*we don't save that list/);
   });
 
-  test("says that old messages are read once when the counting starts", () => {
-    const section = under(version, "discord servers of streamers");
-    expect(section).toMatch(/reads the messages of the 30 days before(,| ) ?(once|one time), in the same channels/);
-    expect(section).toMatch(/don't save the messages or who wrote them/);
-  });
-
   test("says what is counted per member there, that they are told first, and how to say no", () => {
     const section = under(version, "discord servers of streamers");
     for (const part of [

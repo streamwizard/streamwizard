@@ -20,8 +20,6 @@ interface TodayViewProps {
   members: ReactNode;
 }
 
-const NOTHING_BEFORE = { messages: false, voice: false };
-
 /** Today, hour by hour. It changes by itself while somebody looks at it. */
 export function TodayView({ timeZone, channels, members }: TodayViewProps) {
   const today = useLiveToday();
@@ -45,7 +43,7 @@ export function TodayView({ timeZone, channels, members }: TodayViewProps) {
         <HourTable points={today.hours} />
         <ClockNote timeZone={timeZone} />
       </Card>
-      <TopChannels channels={[]} names={channels} canCompare={NOTHING_BEFORE} className={ONE_THIRD} />
+      <TopChannels channels={[]} names={channels} canCompare={false} className={ONE_THIRD} />
       {members}
     </>
   );

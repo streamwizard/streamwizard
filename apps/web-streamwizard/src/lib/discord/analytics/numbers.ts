@@ -35,10 +35,8 @@ export interface DayPoint {
   members: number | null;
   /** They streamed that day. */
   live: boolean;
-  /** Whether we know the messages of the day: all of it, a part, or nothing. Today isn't over. */
+  /** Whether the day was counted: all of it, a part, or nothing. Today isn't over. */
   counted: "all" | "partly" | "not" | "today";
-  /** Only its messages were read back later: nobody counted voice or members. */
-  readBack: boolean;
 }
 
 /** From this much of a day on it counts as a whole one: a restart of the bot takes a moment. */
@@ -50,7 +48,7 @@ export function dayPoints(rows: readonly AnalyticsDay[], { from, to }: Pick<Peri
   const points: DayPoint[] = [];
   for (let day = from; day <= to; day = addDays(day, 1)) {
     const row = byDay.get(day);
-    const known = (row?.counted_seconds ?? 0) + (row?.read_seconds ?? 0);
+    const seconds = row?.counted_seconds ?? 0;
     points.push({
       day,
       messages: row?.messages ?? 0,
@@ -60,9 +58,8 @@ export function dayPoints(rows: readonly AnalyticsDay[], { from, to }: Pick<Peri
       leaves: row?.leaves ?? 0,
       active_members: row?.active_members ?? null,
       members: row?.members ?? null,
-      live: (row?.live_seconds ?? 0) + (row?.live_read_seconds ?? 0) > 0,
-      counted: known === 0 ? "not" : known < WHOLE_DAY_S ? "partly" : "all",
-      readBack: row?.counted_seconds === 0 && known > 0,
+      live: (row?.live_seconds ?? 0) > 0,
+      counted: seconds === 0 ? "not" : seconds < WHOLE_DAY_S ? "partly" : "all",
     });
   }
   return points;
@@ -155,8 +152,8 @@ export function gapsNote(points: readonly DayPoint[], firstDay: string): string 
 
 export interface LiveComparison {
   messages: { live: number; offline: number };
-  /** How many people are talking at the same time. Null until that was counted for an hour of both. */
-  talking: { live: number; offline: number } | null;
+  /** How many people are talking at the same time. */
+  talking: { live: number; offline: number };
 }
 
 /** Less than this says nothing yet. */
@@ -165,20 +162,14 @@ const ENOUGH_S = 3600;
 /** What happens per hour while they stream and while they don't. Null until there is an hour of both. */
 export function compareLive(rows: readonly AnalyticsDay[]): LiveComparison | null {
   const sum = (read: (row: AnalyticsDay) => number) => rows.reduce((total, row) => total + read(row), 0);
-  // Of the days that were read back only the messages are known.
-  const liveCounted = sum((row) => row.live_seconds);
-  const offlineCounted = sum((row) => row.counted_seconds) - liveCounted;
-  const live = liveCounted + sum((row) => row.live_read_seconds);
-  const offline = offlineCounted + sum((row) => row.read_seconds - row.live_read_seconds);
+  const live = sum((row) => row.live_seconds);
+  const offline = sum((row) => row.counted_seconds) - live;
   if (live < ENOUGH_S || offline < ENOUGH_S) return null;
   const liveMessages = sum((row) => row.live_messages);
   const liveVoice = sum((row) => row.live_voice_seconds);
   return {
     messages: { live: (liveMessages / live) * 3600, offline: ((sum((row) => row.messages) - liveMessages) / offline) * 3600 },
-    talking:
-      liveCounted < ENOUGH_S || offlineCounted < ENOUGH_S
-        ? null
-        : { live: liveVoice / liveCounted, offline: (sum((row) => row.voice_seconds) - liveVoice) / offlineCounted },
+    talking: { live: liveVoice / live, offline: (sum((row) => row.voice_seconds) - liveVoice) / offline },
   };
 }
 

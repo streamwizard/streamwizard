@@ -96,7 +96,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 - **Per member is `discord_daily_activity` and nothing else:** messages, reactions and voice per day, only where `analytics_members_enabled` is on. Never add a channel, an hour or a text to it, and don't save names. A new number per member needs a new privacy text and a new notice for the members first (`lib/discord/analytics/member-notice.ts`).
 - **Only `startDiscordMembers` turns that switch on,** because it tells the members first. Don't add it to `DISCORD_FEATURES`.
 - **Today is live.** After a save the bot calls `tellDashboard`; the page listens with `useServerMessages` and asks a server action again. The message never has numbers in it.
-- **Time that was read back is `read_seconds`, never `counted_seconds`** (`discord_analytics_hours` and `_days`). Only messages, reactions and what goes with them are known then: divide voice and members by `counted_seconds` only, and say from when they count (`sinceIn`).
+- **Nothing from before the counting started is counted.** Never read old messages to fill the page. Divide by `counted_seconds`, and show a day without it as not counted, never as zero.
 - **`where.ts` in the bot and `server/discord/analytics/channels.ts` in web-streamwizard decide the same thing:** whether a channel is private. Change both together.
 
 ## Adding a feature

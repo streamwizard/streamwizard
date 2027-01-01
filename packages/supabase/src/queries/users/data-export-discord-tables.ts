@@ -72,7 +72,6 @@ const OWN_SERVER_TABLES: ExportSpec[] = [
     owner: "server",
     orderBy: ["guild_id", "day", "channel_id"],
   },
-  { key: "discord_analytics_history", table: "discord_analytics_history", column: "guild_id", owner: "server", orderBy: ["guild_id"] },
   { key: "discord_analytics_emoji_days", table: "discord_analytics_emoji_days", column: "guild_id", owner: "server", orderBy: ["guild_id", "day", "emoji"] },
   {
     key: "discord_analytics_streams",
